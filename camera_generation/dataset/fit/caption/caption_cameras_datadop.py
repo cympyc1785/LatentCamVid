@@ -276,6 +276,25 @@ def load_datadop_json(json_path):
     return {"cam_gl_c2w": poses, "intrinsics": K}
 
 
+def entry_meanray(kind, npz_path, name):
+    """[R596] 장면 스케일 = 첫 카메라에서 장면 점까지의 평균 거리. 두 코퍼스에 같은 정의로 건다.
+
+    datadop: frame0 `_depth.npy` (z-depth) 를 광선 거리로 바꿔 평균 (`latentcam/main/dataset_datadop._shot_stats` 의 meanray 와 같은 식).
+    latentcam: `da3/avg_scale_context_first_cam/<seg>.json` = mean(|| context 점 - context 첫 카메라 ||) — 같은 정의를 소스 영상 점으로 잰 것.
+    """
+    if kind == "datadop":
+        meta = json.load(open(npz_path))
+        dep = np.load(npz_path.replace("_transforms_cleaning.json", "_depth.npy")).astype(np.float64)
+        h, w = dep.shape
+        ux = (np.arange(w) + 0.5 - float(meta["cx"])) / float(meta["fl_x"])
+        vy = (np.arange(h) + 0.5 - float(meta["cy"])) / float(meta["fl_y"])
+        return float((dep * np.sqrt(ux[None, :] ** 2 + vy[:, None] ** 2 + 1.0)).mean())
+    if kind == "latentcam":
+        f = path.join(path.dirname(npz_path), "avg_scale_context_first_cam", f"{name}.json")
+        return float(json.load(open(f)))
+    raise ValueError(f"pose_scale_mode meanray 는 datadop/latentcam 만: {kind}")
+
+
 def collect_entries(root, sets, latentcam_root=None, latentcam_split=None,
                     datadop_root=None, datadop_valid=None, datadop_out=None,
                     datadop_limit=0, datadop_seed=0):
@@ -402,6 +421,8 @@ def main():
     parser.add_argument("--no_llm", action="store_true")        # 태깅만 (outline 까지)
     # [R596] 위치에 곱할 배율 — 코퍼스 간 게이지가 달라 태거의 속도 임계 (static/diff) 가 한쪽에만 걸리는 것을 맞춘다. 1.0 = 옛 동작
     parser.add_argument("--pose_scale", type=float, default=1.0)
+    # [R596] meanray = 엔트리마다 1/장면스케일 (첫 카메라→장면 점 평균 거리) 을 곱한다 — 두 코퍼스를 같은 물리 기준으로 태깅. fixed = --pose_scale 그대로 (기본, 옛 동작)
+    parser.add_argument("--pose_scale_mode", default="fixed", choices=("fixed", "meanray"))
     parser.add_argument("--api_base", default=DEFAULT_API_BASE)
     parser.add_argument("--model", default=DEFAULT_MODEL)
     parser.add_argument("--overwrite", action="store_true")
@@ -453,10 +474,11 @@ def main():
                                     else dict(np.load(npz_path)))}   # scene 넘어가면 통째 교체
         data = npz_cache[npz_path]
         cam_c2w, focal = load_entry_cameras(data, cam_key, entry_index)
+        scale = args.pose_scale if args.pose_scale_mode == "fixed" else 1.0 / entry_meanray(kind, npz_path, name)
         # datadop 원본은 이미 OpenGL c2w -> flip 금지 (`tag_trajectory` docstring 참조)
         tag = tag_trajectory(cam_c2w, args.num_poses, seg_kwargs, args.shuffle_taxonomy,
-                             convert=(kind != "datadop"), pose_scale=args.pose_scale)
-        tag["pose_scale"] = args.pose_scale
+                             convert=(kind != "datadop"), pose_scale=scale)
+        tag["pose_scale"] = scale; tag["pose_scale_mode"] = args.pose_scale_mode
         tag.update(kind=kind, scene=scene, name=name, cam_key=cam_key, gendop_root=GENDOP_ROOT,
                    source_npz=(npz_path if kind in ("latentcam", "datadop")  # root 밖이라 relpath 불가
                                else path.relpath(npz_path, args.root)),

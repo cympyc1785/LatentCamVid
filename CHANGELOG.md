@@ -11,7 +11,7 @@
 
 ### Added
 
-- **`dataset/fit/caption/caption_cameras_datadop.py`** (R596). `--pose_scale`: 태깅 전에 카메라 위치에 곱할 배율 — 코퍼스 간 게이지 (DA3 vs MonST3R) 가 달라 GenDoP 태거의 속도 임계가 한쪽에만 걸리는 것을 맞춘다. `_tag.json` 에 `pose_scale` 기록. 기본 1.0 = 옛 동작.
+- **`dataset/fit/caption/caption_cameras_datadop.py`** (R596). `--pose_scale`: 태깅 전에 카메라 위치에 곱할 배율 — 코퍼스 간 게이지 (DA3 vs MonST3R) 가 달라 GenDoP 태거의 속도 임계가 한쪽에만 걸리는 것을 맞춘다. `_tag.json` 에 `pose_scale` 기록. 기본 1.0 = 옛 동작. `--pose_scale_mode meanray`: 엔트리마다 1/(첫 카메라→장면 점 평균 거리) 를 곱해 두 코퍼스를 같은 물리 기준으로 태깅 (DataDoP = frame0 depth meanray, latentcam = `da3/avg_scale_context_first_cam`). 기본 fixed = 옛 동작.
 
 - **`dataset/viz/viser_cloud.py`**. GUI `screenshot` 폴더: 지금 시점을 배경 투명 RGBA PNG 로 저장하는 버튼 (`client.get_render(transport_format="png")`, 해상도 입력, 저장 폴더 `--shot_dir` 기본 `results/viser_shots`). 다른 동작은 그대로.
 

@@ -276,6 +276,9 @@ def load_datadop_json(json_path):
     return {"cam_gl_c2w": poses, "intrinsics": K}
 
 
+MEANRAY_OVERRIDE = {}   # [R596] --meanray_json: scene -> 장면 스케일 (latentcam 을 DataDoP 와 같은 frame0 depth 정의로)
+
+
 def entry_meanray(kind, npz_path, name):
     """[R596] 장면 스케일 = 첫 카메라에서 장면 점까지의 평균 거리. 두 코퍼스에 같은 정의로 건다.
 
@@ -290,6 +293,9 @@ def entry_meanray(kind, npz_path, name):
         vy = (np.arange(h) + 0.5 - float(meta["cy"])) / float(meta["fl_y"])
         return float((dep * np.sqrt(ux[None, :] ** 2 + vy[:, None] ** 2 + 1.0)).mean())
     if kind == "latentcam":
+        scene = path.basename(path.dirname(path.dirname(npz_path)))
+        if scene in MEANRAY_OVERRIDE:
+            return float(MEANRAY_OVERRIDE[scene])
         f = path.join(path.dirname(npz_path), "avg_scale_context_first_cam", f"{name}.json")
         return float(json.load(open(f)))
     raise ValueError(f"pose_scale_mode meanray 는 datadop/latentcam 만: {kind}")
@@ -423,6 +429,8 @@ def main():
     parser.add_argument("--pose_scale", type=float, default=1.0)
     # [R596] meanray = 엔트리마다 1/장면스케일 (첫 카메라→장면 점 평균 거리) 을 곱한다 — 두 코퍼스를 같은 물리 기준으로 태깅. fixed = --pose_scale 그대로 (기본, 옛 동작)
     parser.add_argument("--pose_scale_mode", default="fixed", choices=("fixed", "meanray"))
+    # [R596] meanray 모드에서 latentcam 장면 스케일을 이 JSON ({scene: value 또는 [value, ...]}) 으로 덮는다. "" = avg_scale_context_first_cam (기본)
+    parser.add_argument("--meanray_json", default="")
     parser.add_argument("--api_base", default=DEFAULT_API_BASE)
     parser.add_argument("--model", default=DEFAULT_MODEL)
     parser.add_argument("--overwrite", action="store_true")
@@ -442,6 +450,8 @@ def main():
 
     latentcam_split = args.latentcam_split or path.join(args.latentcam_root,
                                                         "seg_list_vista4d_test.txt")
+    if args.meanray_json:
+        MEANRAY_OVERRIDE.update({k: (v[0] if isinstance(v, list) else v) for k, v in json.load(open(args.meanray_json)).items()})
     entries = collect_entries(args.root, args.sets, args.latentcam_root, latentcam_split,
                               args.datadop_root, args.datadop_valid, args.datadop_out,
                               args.datadop_limit, args.datadop_seed)

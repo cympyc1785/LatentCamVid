@@ -148,7 +148,7 @@ def build_outline(segments, shuffle_taxonomy=False):
     return outline, [(int(i), int(s), int(e)) for i, s, e in chunks]
 
 
-def tag_trajectory(cam_c2w, num_poses, seg_kwargs=None, shuffle_taxonomy=False, convert=True):
+def tag_trajectory(cam_c2w, num_poses, seg_kwargs=None, shuffle_taxonomy=False, convert=True, pose_scale=1.0):
     """`convert=False` 는 입력이 **이미 DataDoP(OpenGL) c2w** 일 때 쓴다.
 
     DataDoP 원본 `_transforms_cleaning.json` 이 그렇다 — 거기에 `[:3,1:3]*=-1` 을 또 걸면
@@ -158,6 +158,8 @@ def tag_trajectory(cam_c2w, num_poses, seg_kwargs=None, shuffle_taxonomy=False, 
     seg_kwargs = dict(SEG_DEFAULTS) if seg_kwargs is None else dict(seg_kwargs)
     poses = np.asarray(cam_c2w, dtype=np.float64) if not convert \
         else opencv_c2w_to_datadop(cam_c2w)
+    if pose_scale != 1.0:                   # [R596] 코퍼스 간 게이지 맞춤 — 위치만 곱한다 (회전 불변). 1.0 = 옛 동작
+        poses = poses.copy(); poses[:, :3, 3] *= pose_scale
     poses = resample_poses(poses, num_poses)
     segments = segment_rigidbody_trajectories(torch.tensor(poses, dtype=torch.float64),
                                               **seg_kwargs)
@@ -398,6 +400,8 @@ def main():
     # WHY: DataDoP 원본 세팅으로 만든 `captions/` 를 덮지 않으려고 출력 폴더를 나눈다.
     parser.add_argument("--out_subdir", default="captions")
     parser.add_argument("--no_llm", action="store_true")        # 태깅만 (outline 까지)
+    # [R596] 위치에 곱할 배율 — 코퍼스 간 게이지가 달라 태거의 속도 임계 (static/diff) 가 한쪽에만 걸리는 것을 맞춘다. 1.0 = 옛 동작
+    parser.add_argument("--pose_scale", type=float, default=1.0)
     parser.add_argument("--api_base", default=DEFAULT_API_BASE)
     parser.add_argument("--model", default=DEFAULT_MODEL)
     parser.add_argument("--overwrite", action="store_true")
@@ -451,7 +455,8 @@ def main():
         cam_c2w, focal = load_entry_cameras(data, cam_key, entry_index)
         # datadop 원본은 이미 OpenGL c2w -> flip 금지 (`tag_trajectory` docstring 참조)
         tag = tag_trajectory(cam_c2w, args.num_poses, seg_kwargs, args.shuffle_taxonomy,
-                             convert=(kind != "datadop"))
+                             convert=(kind != "datadop"), pose_scale=args.pose_scale)
+        tag["pose_scale"] = args.pose_scale
         tag.update(kind=kind, scene=scene, name=name, cam_key=cam_key, gendop_root=GENDOP_ROOT,
                    source_npz=(npz_path if kind in ("latentcam", "datadop")  # root 밖이라 relpath 불가
                                else path.relpath(npz_path, args.root)),

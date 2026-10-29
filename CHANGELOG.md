@@ -11,6 +11,8 @@
 
 ### Added
 
+- **`dataset/fit/caption/caption_cameras_datadop.py`** (R596). `--pose_scale`: 태깅 전에 카메라 위치에 곱할 배율 — 코퍼스 간 게이지 (DA3 vs MonST3R) 가 달라 GenDoP 태거의 속도 임계가 한쪽에만 걸리는 것을 맞춘다. `_tag.json` 에 `pose_scale` 기록. 기본 1.0 = 옛 동작.
+
 - **`dataset/viz/viser_cloud.py`**. GUI `screenshot` 폴더: 지금 시점을 배경 투명 RGBA PNG 로 저장하는 버튼 (`client.get_render(transport_format="png")`, 해상도 입력, 저장 폴더 `--shot_dir` 기본 `results/viser_shots`). 다른 동작은 그대로.
 
 - **`dataset/exec/chain_bank_rounds.py`** (R595). `--out_root`: graph 마커·강등·뱅크 완료 판정을 볼 산출 루트 (config 의 output_root 와 맞춘다). 기본값 `out_dynpose` = 옛 동작. v6 확장 (out_dynpose_v5) 체인에 사용.

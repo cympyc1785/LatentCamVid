@@ -34,7 +34,8 @@ class CameraDiffusionMMDiT(nn.Module):
                  video_latent_dim=2560, video_text_dim=2560, video_queries=4, video_patches=64, geo_latent_dim=54,
                  depth_vid_cond=True, depth_vid_dropout=0.1, srccam_dropout=0.1, dropout=0.1,
                  pc_cond=False, pc_dyn_queries=8, pc_dropout=0.1, video_point_pe=False,
-                 depth_vid_dense=False, depth_vid_dense_depth=True, depth_vid_dense_plucker=True, depth_vid_dense_q=16, **_unused):
+                 depth_vid_dense=False, depth_vid_dense_depth=True, depth_vid_dense_plucker=True, depth_vid_dense_q=16,
+                 track_xattn_dim=0, **_unused):
         super().__init__()
         self.cond_dim, self.hidden_dim, self.num_layers = int(cond_dim), hidden_dim, num_layers
         self.cam_in = nn.Linear(cam_dim + self.cond_dim, hidden_dim)
@@ -87,7 +88,14 @@ class CameraDiffusionMMDiT(nn.Module):
             self.vp_mlp = nn.Sequential(nn.Linear(fdim, hidden_dim), nn.SiLU(), nn.Linear(hidden_dim, hidden_dim))
             nn.init.zeros_(self.vp_mlp[-1].weight); nn.init.zeros_(self.vp_mlp[-1].bias)
             self.vp_none = nn.Parameter(torch.zeros(hidden_dim))           # depth 없는 패치
-        self.layers = MMDiT(depth=num_layers, dim_modalities=(hidden_dim,) * 4, dim_cond=hidden_dim, qk_rmsnorm=True, num_residual_streams=1,
+        # [R598] track·box 를 cam_in concat 대신 **별도 stream ⑤** 로 (DiT 판 R577 xattn 의 MMDiT 대응: 자기 QKV·AdaLN 을 가진 key/value 토큰).
+        # 49 프레임 (B,F,C) → MLP + 카메라 토큰과 같은 시간 PE (소스 프레임 번호). 0 = 예전 4 stream (state_dict·동작 동일).
+        self.track_xattn_dim = int(track_xattn_dim)
+        if self.track_xattn_dim > 0:
+            assert self.cond_dim == 0, "track_xattn_dim 과 cond_dim (concat) 은 같이 못 쓴다"
+            self.tx_in = nn.Sequential(nn.Linear(self.track_xattn_dim, hidden_dim), nn.SiLU(), nn.Linear(hidden_dim, hidden_dim))
+            self.tx_null = nn.Parameter(torch.zeros(1, 1, hidden_dim))
+        self.layers = MMDiT(depth=num_layers, dim_modalities=(hidden_dim,) * (5 if self.track_xattn_dim > 0 else 4), dim_cond=hidden_dim, qk_rmsnorm=True, num_residual_streams=1,
                             heads=num_heads)
         self.out = nn.Linear(hidden_dim, cam_dim)
         nn.init.zeros_(self.out.weight); nn.init.zeros_(self.out.bias)
@@ -196,5 +204,15 @@ class CameraDiffusionMMDiT(nn.Module):
         te = self.time_proj(self.time_mlp(t))
         if te.dim() == 3:
             te = te.mean(1)
+        if self.track_xattn_dim > 0:                                   # [R598] ⑤ track·box stream
+            if cond is not None and cond.shape[1] > 1:
+                Ft = cond.shape[1]
+                h_trk = self.tx_in(cond.to(dt)) + self._pe_at(torch.arange(Ft, device=dev, dtype=torch.float32) * (Fsrc - 1) / max(Ft - 1, 1), dt)[None]
+                h_trk = torch.cat([self.tx_null.to(dt).expand(B, -1, -1), h_trk], 1)
+            else:                                                      # 조건 없음 (drop_track) → null 토큰 하나
+                h_trk = self.tx_null.to(dt).expand(B, -1, -1)
+            m_trk = torch.ones(B, h_trk.shape[1], dtype=torch.bool, device=dev)
+            outs = self.layers(modality_tokens=(h_cam, h_txt, h_vid, h_geo, h_trk), modality_masks=(None, m_txt, m_vid, m_geo, m_trk), time_cond=te)
+            return self.out(outs[0])
         h_cam, _, _, _ = self.layers(modality_tokens=(h_cam, h_txt, h_vid, h_geo), modality_masks=(None, m_txt, m_vid, m_geo), time_cond=te)
         return self.out(h_cam)

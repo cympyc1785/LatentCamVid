@@ -1129,7 +1129,7 @@ def train():
               f"· sample guidance w={getattr(cfg, 'framing_guidance_w', 0.0)} box={getattr(cfg, 'framing_guidance_box', 0.35)}")
     if str(getattr(cfg, 'backbone', 'dit') or 'dit') == 'mmdit':   # [R580] MMDiT 판 (camera·text·Molmo2·기하 4 stream joint attention)
         from models.camera_diffusion_model_mmdit_v2 import CameraDiffusionMMDiT
-        model = CameraDiffusionMMDiT(cam_dim=cfg.cam_dim + _FR, cond_dim=_track_dim, **_geo_kw, **_vid_kw, **_sp_kw, **mmdit_kw(cfg))
+        model = CameraDiffusionMMDiT(cam_dim=cfg.cam_dim + _FR, **track_kw(cfg, _track_dim), **_geo_kw, **_vid_kw, **_sp_kw, **mmdit_kw(cfg))
         print(f"(model) backbone=mmdit: 4 stream (camera · text · Molmo2 · depth+srccam), params {sum(p.numel() for p in model.parameters()) / 1e6:.1f}M")
         if model.pc_cond or model.video_point_pe:                  # [R582] 모듈 확인 (R382 규칙)
             print(f"(model) scene_points4d: pc_cond={model.pc_cond} queries={model.pc_dq_n} dropout={model.pc_dropout} video_point_pe={model.video_point_pe} "

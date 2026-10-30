@@ -15,6 +15,8 @@
 
 ### Added
 
+- **`dataset/viz/viser_cloud.py`** (R609). `screenshot` 폴더에 `layered screenshot` 버튼 — 지금 시점에서 pin / cam_source / obb / points (static+dynamic) 레이어별 + pin+cam_source · obb+points 조합 + all, 투명 배경 PNG 7 장을 `<shot_dir>/<video>_<시각>_layers/` 에 한 번에. 레이어 사진은 그 묶음만 남기고 끝나면 원래 보임 상태로 복구.
+
 - **`dataset/viz/viser_cloud.py`** (R606). `motion` 폴더에 `recolor pin` 드롭다운 · `pin color` 피커 · `apply color` — pin 된 궤적마다 색을 따로 지정 (그 pin 만 다시 그림). pin 추가·해제 때 목록 자동 갱신. 기존 pin 색 규칙 (target start 스냅샷 / --pin_palette) 은 그대로.
 
 - **`dataset/viz/viser_cloud.py`** (R605). `--video_list` (파일 또는 콤마 목록): GUI `scene` 드롭다운 — 고르면 같은 인자에 `--video` 만 바꿔 같은 포트로 재기동 (브라우저 자동 재접속). 없으면 예전 그대로.

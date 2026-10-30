@@ -1486,6 +1486,7 @@ def main():
         gui_shot_w = server.gui.add_number("width (0=browser)", initial_value=0, min=0, max=4096, step=1)
         gui_shot_h = server.gui.add_number("height (0=browser)", initial_value=0, min=0, max=4096, step=1)
         gui_shot = server.gui.add_button("save PNG (transparent bg)")
+        gui_shot_layers = server.gui.add_button("layered screenshot")   # [R609] 레이어별 + 조합 PNG 를 한 번에
         gui_shot_info = server.gui.add_text("saved", initial_value="", disabled=True)
 
     def shown_frames():
@@ -1810,6 +1811,46 @@ def main():
         Image.fromarray(np.asarray(rgba, dtype=np.uint8), "RGBA" if rgba.shape[-1] == 4 else "RGB").save(out)
         gui_shot_info.value = out
         print(f"screenshot -> {out} {rgba.shape}", flush=True)
+
+    # [R609] layered screenshot — 사용자 10-30 "pin, cam_source, obb, (static+dynamic point) 레이어별 + pin+cam_source, obb+points 조합 + 전부".
+    # 레이어 = 지금 **보이는** handle 중 그 묶음만 남기고 나머지를 잠깐 끈 뒤 렌더, 끝나면 원래 보임 상태로 되돌린다.
+    # 활성 target (pin 안 한 현재 motion) · subject track 선 등 네 묶음 밖의 것은 레이어 사진에선 끄고 `all` 에만 남는다.
+    def _layer_groups():
+        def flat(x): return [h for h in x if h is not None]
+        pin = flat([h for pin in pins.values() for h in pin["handles"]] + [h for k, h in lines.items() if isinstance(k, tuple) and k[0] == "pin"])
+        src = flat([h for h, _r, _f in src_cams] + [lines.get("src")])
+        obb = flat([e["handle"] for e in obb_static + [x for fr in obb_dyn for x in fr]] + [h for _n, h in obb_labels] + [ground_handle])
+        pts = flat([static_handle] + list(dyn_handles))
+        other = flat(list(state["handles"]) + [h for h, _r, _f in state["cams"]] + list(state["now"])
+                     + [h for k, h in lines.items() if k != "src" and not (isinstance(k, tuple) and k[0] == "pin")])
+        return {"pin": pin, "cam_source": src, "obb": obb, "points": pts, "_other": other}
+
+    @gui_shot_layers.on_click
+    def _(event):
+        from PIL import Image
+        import os
+        if event.client is None:
+            return
+        cam = event.client.camera
+        W = int(gui_shot_w.value) or int(cam.image_width); H = int(gui_shot_h.value) or int(cam.image_height)
+        groups = _layer_groups()
+        every = {id(h): h for g in groups.values() for h in g}
+        orig = {k: bool(h.visible) for k, h in every.items()}
+        shots = [("pin", ["pin"]), ("cam_source", ["cam_source"]), ("obb", ["obb"]), ("points", ["points"]),
+                 ("pin+cam_source", ["pin", "cam_source"]), ("obb+points", ["obb", "points"]), ("all", None)]
+        d = path.join(args.shot_dir, f"{args.video}_{time.strftime('%Y%m%d_%H%M%S')}_layers"); os.makedirs(d, exist_ok=True)
+        try:
+            for name, keep in shots:
+                on = set(every) if keep is None else {id(h) for g in keep for h in groups[g]}
+                for k, h in every.items():
+                    h.visible = orig[k] and (k in on)
+                rgba = event.client.get_render(height=H, width=W, wxyz=cam.wxyz, position=cam.position, fov=cam.fov, transport_format="png")
+                Image.fromarray(np.asarray(rgba, dtype=np.uint8), "RGBA" if rgba.shape[-1] == 4 else "RGB").save(path.join(d, f"{name}.png"))
+        finally:
+            for k, h in every.items():
+                h.visible = orig[k]
+        gui_shot_info.value = d
+        print(f"layered screenshot -> {d} ({len(shots)} 장)", flush=True)
 
     probe_0 = make_probe(*_pose(src_gl[0], gl2cv), PROBE_FOV_DEG, cam_scale * 1.6,
                          bool(args.probe_on), bool(args.probe_on))

@@ -748,8 +748,13 @@ def main():
     # 소스 카메라(프러스텀 + 경로선)는 **기본 꺼짐**. 보려는 건 거의 항상 target 궤적인데,
     # 소스 49대가 원점 근처에 뭉쳐 앉아 target 프러스텀을 덮는다. 예전처럼 처음부터 켜려면
     # `--source_on` (띄운 뒤에는 GUI view > source cameras).
-    parser.add_argument("--source_on", action="store_true",
-                        help="소스 카메라를 처음부터 켠다 (기본 꺼짐, GUI view > source cameras)")
+    # [R607] 사용자 10-30 "source camera check box 를 default 를 on" → 기본 켬. 예전 (꺼짐) 은 --no_source_on.
+    parser.add_argument("--source_on", dest="source_on", action="store_true", default=True,
+                        help="소스 카메라를 처음부터 켠다 (기본 켬, GUI view > source cameras)")
+    parser.add_argument("--no_source_on", dest="source_on", action="store_false")
+    # [R607] dynamic frames 초기 모드 (기본 interval, 예전 = current frame) · camera thickness 초기값 (기본 0.05, 예전 = min(0.02, ...))
+    parser.add_argument("--dyn_frames", default="interval", choices=["current frame", "interval", "all frames"])
+    parser.add_argument("--cam_lw", default=0.05, type=float)
     parser.add_argument("--pin_palette", action="store_true",
                         help="pin 색을 PIN_COLORS 순환으로 (기본: target 피커의 현재 색)")
     # 어떤 노드를 프레임마다 갈아끼울지 (위 `node_animates` 주석이 근거다).
@@ -1352,7 +1357,7 @@ def main():
         # 기본은 `current frame` = 예전 동작 그대로.
         gui_dyn_mode = server.gui.add_dropdown(
             "dynamic frames (points+OBB)", options=["current frame", "interval", "all frames"],
-            initial_value="current frame")
+            initial_value=args.dyn_frames)
         gui_span_lo = server.gui.add_slider("range start", min=0, max=num_frames - 1, step=1,
                                             initial_value=0)
         gui_span_hi = server.gui.add_slider("range end", min=0, max=num_frames - 1, step=1,
@@ -1383,8 +1388,8 @@ def main():
                                             initial_value=float(args.cam_fov_deg),
                                             disabled=bool(args.cam_fov_src))
         gui_cam_lw = server.gui.add_slider("camera thickness", min=0.002,
-                                           max=max(0.05, cam_scale), step=0.002,
-                                           initial_value=min(0.02, max(0.05, cam_scale)))
+                                           max=max(0.05, cam_scale, float(args.cam_lw)), step=0.002,
+                                           initial_value=float(args.cam_lw))
         # 경로선 굵기 **배율**. 소스 0.08 / plan 0.10 처럼 원래 다른 값을 쓰던 비율을 유지한다.
         # 경로선 전체(소스·target·pin·subject track). 기본 꺼짐 — 49프레임 꺾은선이
         # 프러스텀보다 굵어 카메라 자세를 덮는다. 굵기 슬라이더는 켠 상태에서만 의미가 있다.

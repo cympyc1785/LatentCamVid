@@ -9,6 +9,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **`dataset/viz/viser_cloud.py`** (R607). GUI 기본값: `source cameras` 켬 (예전 꺼짐 = `--no_source_on`) · `dynamic frames` 초기 `interval` (`--dyn_frames`, 예전 current frame) · `camera thickness` 초기 0.05 (`--cam_lw`).
+
 ### Added
 
 - **`dataset/viz/viser_cloud.py`** (R606). `motion` 폴더에 `recolor pin` 드롭다운 · `pin color` 피커 · `apply color` — pin 된 궤적마다 색을 따로 지정 (그 pin 만 다시 그림). pin 추가·해제 때 목록 자동 갱신. 기존 pin 색 규칙 (target start 스냅샷 / --pin_palette) 은 그대로.

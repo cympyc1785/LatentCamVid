@@ -1237,7 +1237,7 @@ def main():
         """라벨 -> viser 노드 경로. `/` 가 계층 구분자라 라벨의 `bank/variant` 를 그대로 못 쓴다."""
         return "/pin/" + "".join(c if c.isalnum() or c in "_-" else "_" for c in label)
 
-    def add_pin(label: str, palette: bool = False):
+    def add_pin(label: str, palette: bool = False, color_override=None):
         """motion 하나를 고정 색으로 그려 두고 활성 motion 이 바뀌어도 남긴다.
 
         `palette` 는 **기동 `--pin` 전용**이다. 피커 스냅샷은 "방금 그 색으로 보던 궤적이 pin
@@ -1258,6 +1258,8 @@ def main():
         # pin 하면 그 pin 만 새 색을 갖는다 — 구분은 사용자가 직접 준다.
         color = (PIN_COLORS[pin_seq["n"] % len(PIN_COLORS)]
                  if (args.pin_palette or palette) else plan_colors()[0])
+        if color_override is not None:                          # [R606] 궤적별 색 지정 (pin color 피커)
+            color = tuple(int(c) for c in color_override)
         pin_seq["n"] += 1
         node, plan_gl = pin_node(label), plan_c2w @ gl2cv
         fx_v, fy_v = cam_fx_fy(row)
@@ -1332,6 +1334,10 @@ def main():
         gui_pin_clear = server.gui.add_button("clear pins")
         gui_pin_info = server.gui.add_text("pinned", initial_value="", multiline=True,
                                            disabled=True)
+        # [R606] 궤적마다 색 지정: pin 된 궤적을 고르고 피커로 그 궤적만 다시 칠한다 (pin 은 단색이라 색 = 정체).
+        gui_pin_pick = server.gui.add_dropdown("recolor pin", options=["(pin 없음)"], initial_value="(pin 없음)")
+        gui_pin_color = server.gui.add_rgb("pin color", initial_value=PIN_COLORS[0])
+        gui_pin_apply = server.gui.add_button("apply color")
 
     with server.gui.add_folder("view"):
         gui_frame = server.gui.add_slider("frame", min=0, max=num_frames - 1, step=1, initial_value=0)
@@ -1555,9 +1561,33 @@ def main():
             remove_pin(label)
         gui_pin_info.value = pin_report()
 
-    gui_pin_add.on_click(pin_current)
-    gui_pin_del.on_click(unpin_current)
-    gui_pin_clear.on_click(clear_pins)
+    def refresh_pin_pick():
+        opts = list(pins) or ["(pin 없음)"]
+        gui_pin_pick.options = opts
+        if gui_pin_pick.value not in opts:
+            gui_pin_pick.value = opts[-1]
+        if gui_pin_pick.value in pins:
+            gui_pin_color.value = pins[gui_pin_pick.value]["color"]
+
+    @gui_pin_pick.on_update
+    def _(_event):
+        if gui_pin_pick.value in pins:
+            gui_pin_color.value = pins[gui_pin_pick.value]["color"]
+
+    @gui_pin_apply.on_click
+    def _(_event):
+        label = gui_pin_pick.value
+        if label not in pins:
+            return
+        remove_pin(label)
+        add_pin(label, color_override=gui_pin_color.value)
+        gui_pin_info.value = pin_report()
+        refresh()
+
+    # pin 버튼은 pin 목록 (recolor 드롭다운) 도 같이 갱신한다
+    gui_pin_add.on_click(lambda e: (pin_current(e), refresh_pin_pick()))
+    gui_pin_del.on_click(lambda e: (unpin_current(e), refresh_pin_pick()))
+    gui_pin_clear.on_click(lambda e: (clear_pins(e), refresh_pin_pick()))
 
     gui_motion.on_update(lambda _: switch(gui_motion.value))
     gui_pick.on_update(lambda _: switch([m[0] for m in motions].index(gui_pick.value)))
@@ -1797,6 +1827,7 @@ def main():
                   if any(token in m[0] for token in args.pin)][:int(args.max_pins)]
         for label in picked:
             add_pin(label, palette=True)
+        refresh_pin_pick()
         gui_pin_info.value = pin_report()
         refresh()
         if not picked:

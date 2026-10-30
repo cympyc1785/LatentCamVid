@@ -11,6 +11,8 @@
 
 ### Added
 
+- **`dataset/viz/viser_cloud.py`** (R606). `motion` 폴더에 `recolor pin` 드롭다운 · `pin color` 피커 · `apply color` — pin 된 궤적마다 색을 따로 지정 (그 pin 만 다시 그림). pin 추가·해제 때 목록 자동 갱신. 기존 pin 색 규칙 (target start 스냅샷 / --pin_palette) 은 그대로.
+
 - **`dataset/viz/viser_cloud.py`** (R605). `--video_list` (파일 또는 콤마 목록): GUI `scene` 드롭다운 — 고르면 같은 인자에 `--video` 만 바꿔 같은 포트로 재기동 (브라우저 자동 재접속). 없으면 예전 그대로.
 
 - **`latentcam/models/dense_depth_encoder.py` · `models/camera_diffusion_model_mmdit_v2.py` · `main/train_latent_cam_dm.py` · `conf/config.yaml`** (R600). `video_dense_pe` (mmdit 전용): dense depth·Plücker stem 특징 (27×27) 을 프레임마다 8×8 로 pool 해 Molmo2 패치 토큰에 더한다 (0 초기화 MLP, depth dropout mask 공유). DenseDepthEncoder `grid` 인자. 기본 false = 예전 그대로 (dense 는 video 앞에서 한 번 계산하도록 순서만 옮김, 값 동일).

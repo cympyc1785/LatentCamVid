@@ -11,7 +11,7 @@
 
 ### Changed
 
-- **`dataset/viz/viser_cloud.py`** (R607). GUI 기본값: `source cameras` 켬 (예전 꺼짐 = `--no_source_on`) · `dynamic frames` 초기 `interval` (`--dyn_frames`, 예전 current frame) · `camera thickness` 초기 0.05 (`--cam_lw`). 소스 카메라 기본색 파랑 (40,110,255) — 예전 회색은 `--src_color 140,140,140` (R608).
+- **`dataset/viz/viser_cloud.py`** (R607). GUI 기본값: `source cameras` 켬 (예전 꺼짐 = `--no_source_on`) · `dynamic frames` 초기 `interval` (`--dyn_frames`, 예전 current frame) · `camera thickness` 초기 0.05 (`--cam_lw`). 소스 카메라 기본색 파랑 (0,0,255) — 예전 회색은 `--src_color 140,140,140` (R608).
 
 ### Added
 

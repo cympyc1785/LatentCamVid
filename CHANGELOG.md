@@ -11,7 +11,7 @@
 
 ### Added
 
-- **`latentcam/scripts/eval/eval_chain.py`** (R599). `coll_knn` stage (pred_collision_rate `--method knn`) 를 추가하고 기본 stages 에 포함 — 보고 표의 고정 지표. 기존 산출물은 그대로, 없는 knn 만 새로 채점.
+- **`latentcam/scripts/eval/eval_chain.py`** (R599). `coll_knn` stage (pred_collision_rate `--method knn`) 추가 — `--stages ...,coll_knn` 으로 켤 때만 (기본 stages 는 그대로).
 
 - **`latentcam/models/camera_diffusion_model_mmdit_v2.py` · `main/train_latent_cam_dm.py` · `scripts/eval_testset.py`** (R598). MMDiT 에 `track_xattn_dim`: `track_cond_mode=xattn` 이면 track·box (49 프레임) 를 cam_in concat 대신 별도 stream ⑤ (MLP + 시간 PE, null 토큰) 로 joint attention 에 넣는다. MMDiT 생성도 DiT 와 같은 `track_kw(cfg)` 를 거친다. 기본 (concat) = 예전 4 stream 그대로.
 

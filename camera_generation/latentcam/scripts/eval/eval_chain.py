@@ -49,7 +49,7 @@ def main():
     ap.add_argument("--clatr", action="append", default=None)        # name=ckpt (여러 개). 기본 v5fall_v2
     ap.add_argument("--corpus_root", default=VA)
     ap.add_argument("--graph_root", default="out_dynpose_v5")
-    ap.add_argument("--stages", default="eval,clatr,traj,coll_shell,coll_esdf,coll_knn")   # [R599] knn 충돌도 기본 보고 지표 (사용자 10-30)
+    ap.add_argument("--stages", default="eval,clatr,traj,coll_shell,coll_esdf")   # [R599] coll_knn 은 --stages 로 켤 때만 (사용자 10-30 "knn 일단 비워놔")
     ap.add_argument("--force", action="store_true")
     a = ap.parse_args()
 

@@ -28,7 +28,7 @@ class _RS(nn.Module):
 
 
 class DenseDepthEncoder(nn.Module):
-    def __init__(self, hidden, heads, use_depth=True, use_plucker=True, patch=14, queries=16, layers=2, t_latent=13, stem_dim=128, nf=6):
+    def __init__(self, hidden, heads, use_depth=True, use_plucker=True, patch=14, queries=16, layers=2, t_latent=13, stem_dim=128, nf=6, grid=0):
         super().__init__()
         assert use_depth or use_plucker
         self.use_depth, self.use_plucker, self.patch, self.Q, self.TL, self.nf = use_depth, use_plucker, patch, queries, t_latent, nf
@@ -39,6 +39,11 @@ class DenseDepthEncoder(nn.Module):
         self.q = nn.Parameter(torch.randn(queries, hidden) * 0.02)
         self.rs = nn.ModuleList([_RS(hidden, heads) for _ in range(layers)])
         self.out = nn.LayerNorm(hidden)
+        # [R600] grid>0: 같은 stem 특징 (27×27) 을 프레임마다 grid×grid 로 평균 pool → Molmo2 패치 자리에 더할 (B,T,grid², H). 마지막 층 0 초기화
+        self.grid = int(grid)
+        if self.grid > 0:
+            self.g_proj = nn.Sequential(nn.Linear(stem_dim, hidden), nn.SiLU(), nn.Linear(hidden, hidden))
+            nn.init.zeros_(self.g_proj[-1].weight); nn.init.zeros_(self.g_proj[-1].bias)
 
     def plucker(self, cam, S, dtype):
         """cam (B,T,16) = Rt (9, c2w 회전) · o (3, 카메라 중심) · fx/W, fy/H, cx/W, cy/H → (B,6,T,S,S)."""
@@ -68,6 +73,10 @@ class DenseDepthEncoder(nn.Module):
         _, C, T, S, _ = x.shape
         f = self.stem(x.permute(0, 2, 1, 3, 4).reshape(B * T, C, S, S))                       # (B·T,D,n,n)
         n = f.shape[-1]; D = f.shape[1]
+        grid = None
+        if self.grid > 0:                                                                      # [R600] 프레임별 grid² 패치 특징
+            g = torch.nn.functional.adaptive_avg_pool2d(f, self.grid).reshape(B, T, D, -1).transpose(2, 3)   # (B,T,g²,D)
+            grid = self.g_proj(g)
         f = f.reshape(B, T, D, n * n)
         # 프레임 → latent 시간칸 (causal VAE: 토큰 0 = 프레임 0, 토큰 τ = 프레임 4τ-3..4τ) 평균
         slot = torch.clamp((torch.arange(T, device=x.device) + 3) // 4, max=self.TL - 1)
@@ -84,4 +93,7 @@ class DenseDepthEncoder(nn.Module):
         for blk in self.rs:
             q = blk(q, kv)
         tokens = self.out(q).reshape(B, self.TL * self.Q, -1)
-        return tokens, torch.arange(self.TL, device=x.device).repeat_interleave(self.Q)
+        slots = torch.arange(self.TL, device=x.device).repeat_interleave(self.Q)
+        if self.grid > 0:
+            return tokens, slots, grid
+        return tokens, slots

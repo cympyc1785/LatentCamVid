@@ -688,6 +688,9 @@ def mmdit_kw(cfg):
     if getattr(cfg, 'video_point_pe', False):
         assert getattr(cfg, 'video_patch_points', False), "video_point_pe 는 video_patch_points=true (patch_points_8x8) 가 필요"
         kw['video_point_pe'] = True
+    if getattr(cfg, 'video_dense_pe', False):                     # [R600] dense depth·Plücker 특징을 Molmo2 8x8 패치에 더함
+        assert getattr(cfg, 'depth_vid_dense', False), "video_dense_pe 는 depth_vid_dense=true 가 필요"
+        kw['video_dense_pe'] = True
     return kw
 
 
@@ -1130,7 +1133,7 @@ def train():
     if str(getattr(cfg, 'backbone', 'dit') or 'dit') == 'mmdit':   # [R580] MMDiT 판 (camera·text·Molmo2·기하 4 stream joint attention)
         from models.camera_diffusion_model_mmdit_v2 import CameraDiffusionMMDiT
         model = CameraDiffusionMMDiT(cam_dim=cfg.cam_dim + _FR, **track_kw(cfg, _track_dim), **_geo_kw, **_vid_kw, **_sp_kw, **mmdit_kw(cfg))
-        print(f"(model) backbone=mmdit: 4 stream (camera · text · Molmo2 · depth+srccam), params {sum(p.numel() for p in model.parameters()) / 1e6:.1f}M")
+        print(f"(model) backbone=mmdit: stream (camera · text · Molmo2 · depth+srccam{" · track" if model.track_xattn_dim else ""}) video_dense_pe={model.video_dense_pe}, params {sum(p.numel() for p in model.parameters()) / 1e6:.1f}M")
         if model.pc_cond or model.video_point_pe:                  # [R582] 모듈 확인 (R382 규칙)
             print(f"(model) scene_points4d: pc_cond={model.pc_cond} queries={model.pc_dq_n} dropout={model.pc_dropout} video_point_pe={model.video_point_pe} "
                   f"depth_vid={model.depth_vid_cond} params={sum(p.numel() for n, p in model.named_parameters() if n.startswith(('pc_', 'vp_')))}", flush=True)

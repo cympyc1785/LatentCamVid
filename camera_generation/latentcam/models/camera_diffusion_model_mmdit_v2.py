@@ -35,7 +35,7 @@ class CameraDiffusionMMDiT(nn.Module):
                  depth_vid_cond=True, depth_vid_dropout=0.1, srccam_dropout=0.1, dropout=0.1,
                  pc_cond=False, pc_dyn_queries=8, pc_dropout=0.1, video_point_pe=False,
                  depth_vid_dense=False, depth_vid_dense_depth=True, depth_vid_dense_plucker=True, depth_vid_dense_q=16,
-                 track_xattn_dim=0, **_unused):
+                 track_xattn_dim=0, video_dense_pe=False, **_unused):
         super().__init__()
         self.cond_dim, self.hidden_dim, self.num_layers = int(cond_dim), hidden_dim, num_layers
         self.cam_in = nn.Linear(cam_dim + self.cond_dim, hidden_dim)
@@ -57,10 +57,13 @@ class CameraDiffusionMMDiT(nn.Module):
         # ④ geometry
         self.depth_vid_cond, self.dv_dropout, self.sc_dropout, self.dv_nf = bool(depth_vid_cond), float(depth_vid_dropout), float(srccam_dropout), 6
         self.dv_dense = None
+        self.video_dense_pe = False
         if self.depth_vid_cond and depth_vid_dense:      # [R588] Molmo2 378² 좌표 dense depth + 픽셀 Plücker → 시간칸 13 × Q 토큰 (Conv3d 대신)
             from models.dense_depth_encoder import DenseDepthEncoder
+            # [R600] video_dense_pe: 같은 dense 특징을 Molmo2 8x8 패치 자리 (프레임별) 에 더한다 — R589 "Molmo2 토큰 자리에 정렬 주입"
+            self.video_dense_pe = bool(video_dense_pe)
             self.dv_dense = DenseDepthEncoder(hidden_dim, num_heads, use_depth=bool(depth_vid_dense_depth), use_plucker=bool(depth_vid_dense_plucker),
-                                              queries=int(depth_vid_dense_q))
+                                              queries=int(depth_vid_dense_q), grid=(int(math.isqrt(int(video_patches))) if self.video_dense_pe else 0))
         elif self.depth_vid_cond:
             self.dv_enc = nn.Sequential(nn.Conv3d(2, 32, 3, 2, 1), nn.SiLU(), nn.Conv3d(32, 64, 3, 2, 1), nn.SiLU(),
                                         nn.Conv3d(64, 128, 3, 2, 1), nn.SiLU())
@@ -129,6 +132,13 @@ class CameraDiffusionMMDiT(nn.Module):
         h_txt = self.text_proj(self.text_ln(text_emb.to(dt)))
         h_txt = h_txt + positional_encoding(h_txt.shape[1], self.hidden_dim, device=dev).to(dt)[None]
         m_txt = text_mask.bool() if text_mask is not None else None
+        # [R588/R600] dense 기하는 video 보다 먼저 계산 (R600 은 그 프레임별 grid 를 Molmo2 패치에 더한다). dropout mask 는 둘이 공유
+        dense = None
+        if self.dv_dense is not None and (depth_vid is not None or dv_cam is not None):
+            dense = self.dv_dense(depth_vid.to(dt) if depth_vid is not None else None, dv_cam)
+            dkeep = torch.ones(B, 1, dtype=torch.bool, device=dev)
+            if self.training and self.dv_dropout > 0:
+                dkeep = torch.rand(B, 1, device=dev) >= self.dv_dropout
         # ③ video
         vparts, vmasks = [], []
         if self.video_text_dim > 0 and video_text_emb is not None:
@@ -143,6 +153,10 @@ class CameraDiffusionMMDiT(nn.Module):
                 pe = self.vp_mlp(self._fourier(video_points.to(dt).reshape(B * Fv, self.vp, 3)))
                 vval = video_points_valid.reshape(B * Fv, self.vp, 1).bool()
                 v = v + torch.where(vval, pe, self.vp_none.to(dt).expand_as(pe))
+            if self.video_dense_pe and dense is not None:                 # [R600] 프레임별 dense 특징 (B,T,64,H) → Molmo2 패치에 더함
+                g = dense[2]
+                assert g.shape[1] == Fv and g.shape[2] == self.vp, f"dense grid {tuple(g.shape)} vs Molmo2 {Fv}x{self.vp}"
+                v = v + (g.to(dt) * dkeep.to(dt)[:, :, None, None]).reshape(B * Fv, self.vp, -1)
             q = self.video_q.to(dt)[None].expand(B * Fv, -1, -1)
             pooled = self.video_pool_ln(self.video_pool(q, v)).reshape(B, Fv * self.vq, -1)
             fpos = torch.arange(Fv, device=dev, dtype=torch.float32).repeat_interleave(self.vq)
@@ -155,12 +169,10 @@ class CameraDiffusionMMDiT(nn.Module):
         h_vid, m_vid = torch.cat(vparts, 1), torch.cat(vmasks, 1)
         # ④ geometry (depth + srccam), 학습 중 stream 별 dropout = mask
         gparts, gmasks = [self.geo_null.to(dt).expand(B, -1, -1)], [torch.ones(B, 1, dtype=torch.bool, device=dev)]
-        if self.dv_dense is not None and (depth_vid is not None or dv_cam is not None):     # [R588]
-            dtok, slot = self.dv_dense(depth_vid.to(dt) if depth_vid is not None else None, dv_cam)
+        if dense is not None:     # [R588]
+            dtok, slot = dense[0], dense[1]
             dtok = dtok + self._pe_at(slot.float() * (Fsrc - 1) / max(T - 1, 1), dt)[None] + self.geo_type[0]   # 카메라 토큰과 같은 시간축 (소스 프레임 번호)
-            dm = torch.ones(B, dtok.shape[1], dtype=torch.bool, device=dev)
-            if self.training and self.dv_dropout > 0:
-                dm = dm & (torch.rand(B, 1, device=dev) >= self.dv_dropout)
+            dm = torch.ones(B, dtok.shape[1], dtype=torch.bool, device=dev) & dkeep
             gparts.append(dtok); gmasks.append(dm)
         elif self.depth_vid_cond and depth_vid is not None:
             fd = self.dv_enc(depth_vid.to(dt)); nt, nh, nw = fd.shape[-3:]

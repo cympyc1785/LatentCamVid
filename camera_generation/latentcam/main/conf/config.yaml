@@ -288,6 +288,7 @@ pc_static_n: 1024            # 정적 점 토큰 수 (FPS 순서 앞)
 pc_dyn_n: 256                # 프레임당 동적 점 수
 pc_dyn_queries: 8            # 프레임당 동적 토큰 수 (attention pool)
 pc_dropout: 0.1
+video_dense_pe: false        # [R600] true = dense depth·Plücker (depth_vid_dense) stem 특징을 프레임마다 8x8 로 pool 해 Molmo2 패치 토큰에 더함 (mmdit 전용)
 video_point_pe: false        # [R582] true = Molmo2 패치 토큰에 patch_points_8x8 3D PE (video_patch_points: true 필요, mmdit 전용)
 depth_vid_dense: false        # [R588] true = Molmo2 첫 입력처럼 378² 픽셀 depth (+ 픽셀 Plücker) → patch conv → 시간칸 13 × Q 토큰 (depth_vid_cond 필요)
 depth_vid_dense_file: dense_depth378.npz

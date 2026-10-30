@@ -657,6 +657,7 @@ def main():
     # cloud.npz 가 들어있는 상위 폴더. `--video` 와 합쳐 <out>/<video>/cloud.npz 를 연다.
     parser.add_argument("--out", default=path.join(CINEMATRAJ_ROOT, "out"), type=str)
     parser.add_argument("--port", default=8084, type=int)
+    parser.add_argument("--video_list", default="", type=str)   # [R605] 파일 (줄마다 video) 또는 콤마 목록 → GUI scene 드롭다운 (같은 포트 재기동)
     parser.add_argument("--shot_dir", default="/data1/cympyc1785/LatentCamVid/results/viser_shots", type=str)  # screenshot 버튼 저장 폴더
     # 정적 점 표시 상한. 37M 을 다 보내면 브라우저가 죽는다.
     parser.add_argument("--max_static", default=1_500_000, type=int)
@@ -1295,6 +1296,26 @@ def main():
         return "\n".join(f"#{c[0]:3d},{c[1]:3d},{c[2]:3d}  {lab}"
                          for lab, c in ((k, v["color"]) for k, v in pins.items()))
 
+    # [R605] --video_list: 씬 목록 드롭다운. 고르면 같은 인자에 --video 만 바꿔 **같은 포트로 프로세스를 다시 띄운다** (os.execv).
+    # 브라우저는 자동 재접속한다. 목록이 없으면 예전 그대로 (드롭다운 없음).
+    if args.video_list:
+        _vl = [l.strip() for l in open(args.video_list) if l.strip()] if path.isfile(args.video_list) else args.video_list.split(",")
+        with server.gui.add_folder("scene"):
+            _labels = {v: (f"{i + 1:02d} {v[:8]}") for i, v in enumerate(_vl)}
+            gui_scene = server.gui.add_dropdown("video", options=[_labels[v] for v in _vl],
+                                                initial_value=_labels.get(args.video, _labels[_vl[0]]))
+
+        @gui_scene.on_update
+        def _(_event):
+            import os
+            target = next(v for v, l in _labels.items() if l == gui_scene.value)
+            if target == args.video:
+                return
+            argv = list(sys.argv)
+            argv[argv.index("--video") + 1] = target
+            print(f"scene -> {target} (재기동)", flush=True)
+            os.execv(sys.executable, [sys.executable] + argv)
+
     with server.gui.add_folder("motion"):
         # 슬라이더와 드롭다운은 같은 select() 를 부른다. 서로를 갱신하므로 재진입 가드를 둔다 —
         # 안 두면 슬라이더->드롭다운->슬라이더로 콜백이 한 번 더 돈다.
@@ -1451,8 +1472,8 @@ def main():
     # 투명 배경 스크린샷 — `get_render(transport_format="png")` 는 배경이 투명한 RGBA 를 준다
     # (사용자 10-29 "스크린샷 배경 투명만 적용해서 버튼"). 누른 브라우저의 지금 시점을 그대로 찍는다.
     with server.gui.add_folder("screenshot"):
-        gui_shot_w = server.gui.add_number("width", initial_value=1920, min=64, max=4096, step=1)
-        gui_shot_h = server.gui.add_number("height", initial_value=1080, min=64, max=4096, step=1)
+        gui_shot_w = server.gui.add_number("width (0=browser)", initial_value=0, min=0, max=4096, step=1)
+        gui_shot_h = server.gui.add_number("height (0=browser)", initial_value=0, min=0, max=4096, step=1)
         gui_shot = server.gui.add_button("save PNG (transparent bg)")
         gui_shot_info = server.gui.add_text("saved", initial_value="", disabled=True)
 
@@ -1740,7 +1761,13 @@ def main():
         from PIL import Image
         if event.client is None:
             return
-        rgba = event.client.get_render(height=int(gui_shot_h.value), width=int(gui_shot_w.value),
+        cam = event.client.camera
+        # 0 = 브라우저 캔버스 크기 그대로 (화면과 같은 비율·구도)
+        W = int(gui_shot_w.value) or int(cam.image_width); H = int(gui_shot_h.value) or int(cam.image_height)
+        print(f"screenshot cam client={event.client.client_id} pos={np.round(cam.position, 3)} wxyz={np.round(cam.wxyz, 3)} "
+              f"fov={np.degrees(cam.fov):.1f} look_at={np.round(cam.look_at, 3)} canvas={cam.image_width}x{cam.image_height} "
+              f"age={time.time() - cam.update_timestamp:.1f}s clients={len(server.get_clients())}", flush=True)
+        rgba = event.client.get_render(height=H, width=W, wxyz=cam.wxyz, position=cam.position, fov=cam.fov,
                                        transport_format="png")
         import os
         os.makedirs(args.shot_dir, exist_ok=True)

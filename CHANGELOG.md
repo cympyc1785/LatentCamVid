@@ -11,6 +11,8 @@
 
 ### Added
 
+- **`dataset/viz/viser_cloud.py`** (R605). `--video_list` (파일 또는 콤마 목록): GUI `scene` 드롭다운 — 고르면 같은 인자에 `--video` 만 바꿔 같은 포트로 재기동 (브라우저 자동 재접속). 없으면 예전 그대로.
+
 - **`latentcam/models/dense_depth_encoder.py` · `models/camera_diffusion_model_mmdit_v2.py` · `main/train_latent_cam_dm.py` · `conf/config.yaml`** (R600). `video_dense_pe` (mmdit 전용): dense depth·Plücker stem 특징 (27×27) 을 프레임마다 8×8 로 pool 해 Molmo2 패치 토큰에 더한다 (0 초기화 MLP, depth dropout mask 공유). DenseDepthEncoder `grid` 인자. 기본 false = 예전 그대로 (dense 는 video 앞에서 한 번 계산하도록 순서만 옮김, 값 동일).
 
 - **`latentcam/scripts/eval/eval_chain.py`** (R599). `coll_knn` stage (pred_collision_rate `--method knn`) 추가 — `--stages ...,coll_knn` 으로 켤 때만 (기본 stages 는 그대로).

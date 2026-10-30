@@ -1874,7 +1874,7 @@ def main():
                             f"(GUI obb > OBB thickness / dynamic·static color)"),
             ("obb node", f"{gui_obb_node.value}  (GUI obb > node / --obb_node), "
                          f"labels {'on' if gui_obb_labels.value else 'off'}"),
-            ("frame set", f"GUI view > dynamic frames = current frame  "
+            ("frame set", f"GUI view > dynamic frames = {args.dyn_frames}  "
                           f"(interval / all frames + frame interval)"),
             ("camera frames", f"interval every 2  (만든 것은 stride {max(1, int(args.cam_stride))} "
                               f"= {len(range(0, num_frames, max(1, int(args.cam_stride))))}개/궤적, "

@@ -1487,6 +1487,7 @@ def main():
         gui_shot_h = server.gui.add_number("height (0=browser)", initial_value=0, min=0, max=4096, step=1)
         gui_shot = server.gui.add_button("save PNG (transparent bg)")
         gui_shot_layers = server.gui.add_button("layered screenshot")   # [R609] 레이어별 + 조합 PNG 를 한 번에
+        gui_shot_all = server.gui.add_button("screenshot all")          # [R634] 궤적마다 1 장 — 그 궤적만 target 처럼 그라데이션, 다른 카메라는 끔
         gui_shot_info = server.gui.add_text("saved", initial_value="", disabled=True)
 
     def shown_frames():
@@ -1851,6 +1852,42 @@ def main():
                 h.visible = orig[k]
         gui_shot_info.value = d
         print(f"layered screenshot -> {d} ({len(shots)} 장)", flush=True)
+
+    # [R634] screenshot all — 사용자 10-31 "각각의 생성된 카메라가 target 카메라처럼 그라데이션인 상태로 한 장씩, 다른 카메라는 안 보이게".
+    # 대상 = pin 된 궤적 (없으면 전체 motion). 궤적마다 select() 로 활성 target (그라데이션) 으로 그린 뒤 pin·소스 카메라와
+    # 그 경로선을 끄고 현재 client 시점으로 렌더. 끝나면 원래 활성 motion 과 pin·소스 표시를 되돌린다. 점군·OBB 는 그대로.
+    @gui_shot_all.on_click
+    def _(event):
+        from PIL import Image
+        import os
+        if event.client is None or not motions:
+            return
+        cam = event.client.camera
+        W = int(gui_shot_w.value) or int(cam.image_width); H = int(gui_shot_h.value) or int(cam.image_height)
+        labels = list(pins) or [m[0] for m in motions]
+        orig_index = int(gui_motion.value) % len(motions)
+        d = path.join(args.shot_dir, f"{args.video}_{time.strftime('%Y%m%d_%H%M%S')}_each"); os.makedirs(d, exist_ok=True)
+        names = [m[0] for m in motions]
+        try:
+            for label in labels:
+                switch(names.index(label))
+                for pin in pins.values():
+                    for h in pin["handles"]:
+                        h.visible = False
+                for k, h in lines.items():
+                    if k == "src" or (isinstance(k, tuple) and k[0] == "pin"):
+                        h.visible = False
+                for h, _r, _f in src_cams:
+                    h.visible = False
+                rgba = event.client.get_render(height=H, width=W, wxyz=cam.wxyz, position=cam.position, fov=cam.fov, transport_format="png")
+                safe = "".join(c if c.isalnum() or c in "_-." else "_" for c in label)
+                Image.fromarray(np.asarray(rgba, dtype=np.uint8), "RGBA" if rgba.shape[-1] == 4 else "RGB").save(path.join(d, f"{safe}.png"))
+        finally:
+            switch(orig_index)
+            apply_cam_frames()
+            apply_path_vis()
+        gui_shot_info.value = d
+        print(f"screenshot all -> {d} ({len(labels)} 장: {labels})", flush=True)
 
     probe_0 = make_probe(*_pose(src_gl[0], gl2cv), PROBE_FOV_DEG, cam_scale * 1.6,
                          bool(args.probe_on), bool(args.probe_on))

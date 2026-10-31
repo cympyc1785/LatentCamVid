@@ -17,6 +17,8 @@
 
 ### Added
 
+- **`dataset/viz/viser_cloud.py`** `screenshot all` 버튼 (R634). pin 된 궤적마다 (없으면 전체 motion) 그 궤적만 활성 target 처럼 그라데이션으로 그리고 다른 카메라 (pin·소스·경로선) 를 끈 채 현재 client 시점으로 1 장씩 → `<shot_dir>/<video>_<ts>_each/<label>.png`. 끝나면 원래 활성 motion·표시 상태로 되돌린다.
+
 - **`dataset/exec/run_worlddirector_batch.py`** `--recon` · `--prefix` (R632). recon_and_seg 루트와 eval 폴더 entry 접두사를 바꿔 Vista4D 씬 (soapbox 등) 에도 WorldDirector 추론. 기본값은 예전 (DynPose-100K · `dynpose_`) 그대로.
 
 - **`dataset/eval/pred_collision_rate.py`** `--corpus_segs` · `--corpus` (R627). eval 폴더 없이 코퍼스 `target_poses.npz` 의 GT 카메라 충돌률을 직접 잰다 (train 포함). `--arm` 은 이제 선택 — 기존 eval 폴더 경로는 그대로.

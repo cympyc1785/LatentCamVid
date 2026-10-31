@@ -234,10 +234,10 @@ def main():
     ap.add_argument("--model", required=True, choices=["gendop", "et", "pipeline"])
     ap.add_argument("--gendop_root", default=None)
     ap.add_argument("--pose_source", choices=["ref", "corpus"], default="ref")   # [R525] corpus = <corpus>/dynpose/<v>/da3/target_poses.npz (train 포함)   # caption_cameras_datadop 이 import 시 sys.argv 에서 읽는다 (pipeline 은 PIPE_ROOT 자동)
-    ap.add_argument("--split", default="/data1/cympyc1785/data/DynPose-LBM/latentcam_dynpose_v5f50k/seg_list_dynpose_s91_noroll_test.txt")
+    ap.add_argument("--split", default="/data1/cympyc1785/data/DynPose-LBM/latentcam_dynpose_v5f_all/seg_list_dynpose_s91_noroll_test.txt")   # [R620] 기본 = v5f_full test (v5f50k dynpose 정리)
     ap.add_argument("--ref_eval_dir", default="/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/eval_my/"
-                    "20261021_003902_dsv5f50kv2_molmo2_l21_noprobe_fm_vaeCrepenclin_zstd_track3d_box3d__last__seed42__v5test")
-    ap.add_argument("--corpus", default="/data1/cympyc1785/data/DynPose-LBM/latentcam_dynpose_v5f50k")
+                    "20261028_161218_dsv5fallv2_molmo2_l21_noprobe_fm_vaeCrepenclin_zstd_track3d_box3d_mmdit_dense_dp__last__seed42__v5alltest")   # [R620] main R588 D
+    ap.add_argument("--corpus", default="/data1/cympyc1785/data/DynPose-LBM/latentcam_dynpose_v5f_all")
     ap.add_argument("--cloud_root", default=path.join(HERE, "out_dynpose_v5"))
     ap.add_argument("--recon_root", default="/data1/cympyc1785/data/DynPose-100K/eval_data/recon_and_seg")
     ap.add_argument("--prefix", default="dynpose")

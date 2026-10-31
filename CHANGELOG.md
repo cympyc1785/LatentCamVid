@@ -11,6 +11,8 @@
 
 ### Changed
 
+- **`dataset/exec/native_captions.py` · `dataset/eval/arm_table.py`** 기본 코퍼스 v5f50k → v5f_all (R620). v5f50k `dynpose/` 정리에 따라 기본 split = v5f_full test (`seg_list_dynpose_s91_noroll_test.txt`), `--ref_eval_dir` 기본 = main R588 D eval 폴더. 예전 동작은 `--corpus/--split/--ref_eval_dir` 로 지정.
+
 - **`dataset/viz/viser_cloud.py`** (R607). GUI 기본값: `source cameras` 켬 (예전 꺼짐 = `--no_source_on`) · `dynamic frames` 초기 `interval` (`--dyn_frames`, 예전 current frame) · `camera thickness` 초기 0.05 (`--cam_lw`). 소스 카메라 기본색 파랑 (0,0,255) — 예전 회색은 `--src_color 140,140,140` (R608).
 
 ### Added

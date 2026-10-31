@@ -42,7 +42,7 @@ def main():
     ap.add_argument("--clatr", nargs="*", default=[])
     ap.add_argument("--coll", nargs="*", default=[])
     ap.add_argument("--arms", nargs="*", default=None)        # 표 행 순서 (없으면 나온 순서)
-    ap.add_argument("--corpus", default="/data1/cympyc1785/data/DynPose-LBM/latentcam_dynpose_v5f50k")
+    ap.add_argument("--corpus", default="/data1/cympyc1785/data/DynPose-LBM/latentcam_dynpose_v5f_all")   # [R620] 기본 v5f_full
     ap.add_argument("--prompts", default="prompts_v2.json")
     ap.add_argument("--prefix", default="dynpose_")
     a = ap.parse_args()

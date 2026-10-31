@@ -404,6 +404,8 @@ def main():
                         default="/data1/cympyc1785/data/Vista4D-Eval-Data/latentcam_da3")
     parser.add_argument("--latentcam_split", default=None)   # None = <root>/seg_list_vista4d_test.txt
     parser.add_argument("--num_poses", type=int, default=120)   # DataDoP 고정값, 0 = 리샘플 안 함
+    # [R618] 리샘플 전에 앞 N 프레임만 남긴다 (DataDoP 120 pose 의 앞 49 = 우리 49 프레임 창과 같은 길이). 0 = 자르지 않음 (예전 동작)
+    parser.add_argument("--first_frames", type=int, default=0)
     # 분절기 노브 5종 — 기본값은 DataDoP 원본 (`SEG_DEFAULTS`). Vista 카메라용으로 재조정한다.
     parser.add_argument("--fps", type=float, default=SEG_DEFAULTS["fps"])
     parser.add_argument("--static_threshold", type=float,
@@ -484,6 +486,8 @@ def main():
                                     else dict(np.load(npz_path)))}   # scene 넘어가면 통째 교체
         data = npz_cache[npz_path]
         cam_c2w, focal = load_entry_cameras(data, cam_key, entry_index)
+        if args.first_frames > 0:
+            cam_c2w = cam_c2w[:args.first_frames]
         scale = args.pose_scale if args.pose_scale_mode == "fixed" else 1.0 / entry_meanray(kind, npz_path, name)
         # datadop 원본은 이미 OpenGL c2w -> flip 금지 (`tag_trajectory` docstring 참조)
         tag = tag_trajectory(cam_c2w, args.num_poses, seg_kwargs, args.shuffle_taxonomy,

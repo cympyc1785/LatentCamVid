@@ -40,11 +40,16 @@ GL2CV = np.diag([1.0, -1.0, -1.0, 1.0])
 A = None
 
 
+def _PFX():
+    """[R632] eval 폴더 이름 접두사 (`dynpose_` 기본, Vista4D 씬은 `vista4d_`)."""
+    return (getattr(A, "prefix", None) or "dynpose") + "_"
+
+
 def ref_entries(ref):
     """REF test_valid.txt → {scene: [idx, ...]} (이름 `dynpose_<scene>_<idx>`)."""
     out = {}
     for n in open(osp.join(ref, "test_valid.txt")).read().split():
-        sc, idx = n[len("dynpose_"):].rsplit("_", 1)
+        sc, idx = n[len(_PFX()):].rsplit("_", 1)
         out.setdefault(sc, []).append(idx)
     return out
 
@@ -279,7 +284,7 @@ def stage_infer():
         p2v = p2v_list[0][inv.to(p2v_list[0].device)]
         vox = scatter_mean(pts.to(dev), p2v, dim=0)
         pe = torch.cat([vox, emb[0][pmask[0]]], -1)[None].float()        # (1, V, 772)
-        texts = [json.load(open(osp.join(A.ref, "test", f"dynpose_{sc}_{i}_caption.json")))[A.caption_key] for i in idxs]
+        texts = [json.load(open(osp.join(A.ref, "test", f"{_PFX()}{sc}_{i}_caption.json")))[A.caption_key] for i in idxs]
         B = len(texts)
         te, tm = t5(texts, dev)
         te, tm = te.float(), tm.bool()
@@ -305,7 +310,7 @@ def stage_infer():
 
 
 def main():
-    global A
+    global A, RECON
     ap = argparse.ArgumentParser()
     ap.add_argument("--stage", choices=["align", "points", "infer"], required=True)
     ap.add_argument("--points", choices=["wt", "ours_all", "ours_static"], default="wt")   # [R583b] 점 구름 출처
@@ -315,6 +320,8 @@ def main():
     ap.add_argument("--n_store", type=int, default=1_500_000)      # points 단계가 scene 당 저장하는 점 수 (static 만 골라도 1M 가 남게)
     ap.add_argument("--out", default=f"{R}/camera_generation/dataset/results/20261023_r527_baseline_v5fall/pred_worlddirector_wt")
     ap.add_argument("--ref", default=REF)
+    ap.add_argument("--recon", default=RECON)                        # [R632] recon_and_seg 루트 (Vista4D: Vista4D-Eval-Data/eval_data/recon_and_seg)
+    ap.add_argument("--prefix", default="dynpose")                   # [R632] eval 폴더 entry 이름 접두사
     ap.add_argument("--ckpt", default=f"{SCV}/results/ckpts/225.pth")
     ap.add_argument("--vae", default=f"{R}/camera_generation/latentcam/checkpoints/vae_20260302_300.pth")
     ap.add_argument("--t5_ckpt", default=f"{R}/video_generation/models/DiffSynth-Studio/Wan-AI/Wan2.2-TI2V-5B/models_t5_umt5-xxl-enc-bf16.pth")
@@ -324,6 +331,7 @@ def main():
     ap.add_argument("--workers", type=int, default=16)
     ap.add_argument("--limit", type=int, default=0)
     A = ap.parse_args()
+    RECON = A.recon   # [R632] 기본값이면 예전과 같다
     os.makedirs(A.out, exist_ok=True)
     {"align": stage_align, "points": stage_points, "infer": stage_infer}[A.stage]()
 

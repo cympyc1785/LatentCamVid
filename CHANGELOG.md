@@ -21,6 +21,8 @@
 
 ### Added
 
+- **`dataset/eval/text_quality.py`** (R637, 새). 캡션 텍스트 품질 (GPU 없음) — 문장 수·평균 길이·어휘·distinct-1/2/3·MTLD·Self-BLEU-4·중복률, 카메라 동작 어휘를 뺀 content 관점 따로 (장면·피사체 묘사 다양성). CineSync · DataDoP · E.T. · PulpMotion.
+
 - **`dataset/eval/text_traj_consistency.py`** (R636, 새). 데이터셋 캡션의 카메라 동작 절이 자기 궤적과 맞는지 규칙 기반으로 — 방향 동사 → pipeline tag 일치·모순, track → 피사체 변위 추종, keeping centered → 피사체 투영 중앙, static. CineSync · DataDoP · E.T. · PulpMotion. `--stage tag` (E.T.·Pulp 전체 클립 태깅, GenDoP env) · `--stage check`.
 
 - **`dataset/viz/viser_cloud.py`** `screenshot all` 버튼 (R634). pin 된 궤적마다 (없으면 전체 motion) 그 궤적만 활성 target 처럼 그라데이션으로 그리고 다른 카메라 (pin·소스·경로선) 를 끈 채 현재 client 시점으로 1 장씩 → `<shot_dir>/<video>_<ts>_each/<label>.png`. 끝나면 원래 활성 motion·표시 상태로 되돌린다.

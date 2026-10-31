@@ -17,6 +17,8 @@
 
 ### Added
 
+- **`dataset/fit/caption/caption_cameras_datadop.py`** `--pose_scale_mode maxdisp` (R623). 궤적별로 첫 카메라로부터의 최대 변위를 1 로 정규화해 태깅 (코퍼스 간 장면/subject 스케일이 없을 때 공통 기준). 기본 `fixed` 그대로.
+
 - **`dataset/fit/caption/caption_cameras_datadop.py`** `--first_frames N` (R618). 리샘플 전에 앞 N 프레임만 남겨 태깅 (DataDoP 120 pose 의 앞 49 = 우리 49 프레임 창). 기본 0 = 자르지 않음 (예전 동작).
 
 - **`dataset/viz/viser_cloud.py`** (R609). `screenshot` 폴더에 `layered screenshot` 버튼 — 지금 시점에서 pin / cam_source / obb / points (static+dynamic) 레이어별 + pin+cam_source · obb+points 조합 + all, 투명 배경 PNG 7 장을 `<shot_dir>/<video>_<시각>_layers/` 에 한 번에. 레이어 사진은 그 묶음만 남기고 끝나면 원래 보임 상태로 복구.

@@ -430,7 +430,7 @@ def main():
     # [R596] 위치에 곱할 배율 — 코퍼스 간 게이지가 달라 태거의 속도 임계 (static/diff) 가 한쪽에만 걸리는 것을 맞춘다. 1.0 = 옛 동작
     parser.add_argument("--pose_scale", type=float, default=1.0)
     # [R596] meanray = 엔트리마다 1/장면스케일 (첫 카메라→장면 점 평균 거리) 을 곱한다 — 두 코퍼스를 같은 물리 기준으로 태깅. fixed = --pose_scale 그대로 (기본, 옛 동작)
-    parser.add_argument("--pose_scale_mode", default="fixed", choices=("fixed", "meanray"))
+    parser.add_argument("--pose_scale_mode", default="fixed", choices=("fixed", "meanray", "maxdisp"))   # [R623] maxdisp = 궤적별 첫 카메라로부터 최대 변위를 1 로 (태깅 창 기준)
     # [R596] meanray 모드에서 latentcam 장면 스케일을 이 JSON ({scene: value 또는 [value, ...]}) 으로 덮는다. "" = avg_scale_context_first_cam (기본)
     parser.add_argument("--meanray_json", default="")
     parser.add_argument("--api_base", default=DEFAULT_API_BASE)
@@ -488,7 +488,11 @@ def main():
         cam_c2w, focal = load_entry_cameras(data, cam_key, entry_index)
         if args.first_frames > 0:
             cam_c2w = cam_c2w[:args.first_frames]
-        scale = args.pose_scale if args.pose_scale_mode == "fixed" else 1.0 / entry_meanray(kind, npz_path, name)
+        if args.pose_scale_mode == "maxdisp":
+            _p = np.asarray(cam_c2w, dtype=np.float64)[:, :3, 3]; _m = float(np.linalg.norm(_p - _p[0], axis=1).max())
+            scale = 1.0 / _m if _m > 1e-12 else 1.0
+        else:
+            scale = args.pose_scale if args.pose_scale_mode == "fixed" else 1.0 / entry_meanray(kind, npz_path, name)
         # datadop 원본은 이미 OpenGL c2w -> flip 금지 (`tag_trajectory` docstring 참조)
         tag = tag_trajectory(cam_c2w, args.num_poses, seg_kwargs, args.shuffle_taxonomy,
                              convert=(kind != "datadop"), pose_scale=scale)

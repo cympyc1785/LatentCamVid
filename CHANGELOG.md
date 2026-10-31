@@ -17,6 +17,8 @@
 
 ### Added
 
+- **`dataset/eval/pred_collision_rate.py`** `--corpus_segs` · `--corpus` (R627). eval 폴더 없이 코퍼스 `target_poses.npz` 의 GT 카메라 충돌률을 직접 잰다 (train 포함). `--arm` 은 이제 선택 — 기존 eval 폴더 경로는 그대로.
+
 - **`dataset/fit/caption/caption_cameras_datadop.py`** `--pose_scale_mode maxdisp` (R623). 궤적별로 첫 카메라로부터의 최대 변위를 1 로 정규화해 태깅 (코퍼스 간 장면/subject 스케일이 없을 때 공통 기준). 기본 `fixed` 그대로.
 
 - **`dataset/fit/caption/caption_cameras_datadop.py`** `--first_frames N` (R618). 리샘플 전에 앞 N 프레임만 남겨 태깅 (DataDoP 120 pose 의 앞 49 = 우리 49 프레임 창). 기본 0 = 자르지 않음 (예전 동작).

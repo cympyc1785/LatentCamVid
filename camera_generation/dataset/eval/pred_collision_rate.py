@@ -34,6 +34,9 @@ ARGS = None
 
 
 def load_c2w(p):
+    if isinstance(p, tuple):   # [R627] (target_poses.npz, key) — 코퍼스 GT 를 eval 폴더 없이 직접 (OpenCV w2c → c2w)
+        z = np.load(p[0], allow_pickle=True); keys = [str(k) for k in z["keys"]]
+        return np.linalg.inv(np.asarray(z["extrinsics"][keys.index(p[1])], dtype=np.float64))
     return np.array([f["transform_matrix"] for f in json.load(open(p))["frames"]], dtype=np.float64) @ GL2CV
 
 
@@ -209,7 +212,9 @@ def esdf_scene(recon, K, S, trajs, keep=None):
 def main():
     global ARGS
     ap = argparse.ArgumentParser()
-    ap.add_argument("--arm", action="append", required=True)          # label=<eval_dir>
+    ap.add_argument("--arm", action="append", default=[])              # label=<eval_dir>
+    ap.add_argument("--corpus_segs", default=None)                     # [R627] <corpus>/<seg list> (dynpose/<v>/<key>) 의 GT 만 잰다 (train 포함, eval 폴더 불필요)
+    ap.add_argument("--corpus", default="/data1/cympyc1785/data/DynPose-LBM/latentcam_dynpose_v5f_all")
     ap.add_argument("--out", required=True)
     ap.add_argument("--entries", default=None)                         # 파일: data_name 목록 (기본 전부)
     ap.add_argument("--gt_from", default=None)                         # GT 를 잴 arm 라벨 (기본 첫 arm)
@@ -229,7 +234,7 @@ def main():
     ap.add_argument("--pix_stride", type=int, default=2)               # esdf: occupied 점 픽셀 간격
     ARGS = ap.parse_args()
     arms = [s.split("=", 1) for s in ARGS.arm]
-    gt_arm = ARGS.gt_from or arms[0][0]
+    gt_arm = ARGS.gt_from or (arms[0][0] if arms else "GT")
     keep = set(open(ARGS.entries).read().split()) if ARGS.entries else None
     by_scene = defaultdict(list)
     for label, d in arms:
@@ -241,6 +246,12 @@ def main():
             by_scene[video].append((label, name, p))
             if label == gt_arm:
                 by_scene[video].append(("GT", name, p.replace("_pred.json", "_ref.json")))
+    if ARGS.corpus_segs:
+        for l in open(ARGS.corpus_segs):
+            if not l.strip():
+                continue
+            _, video, key = l.strip().split("/")
+            by_scene[video].append(("GT", f"{ARGS.name_prefix}_{video}_{key}", (osp.join(ARGS.corpus, "dynpose", video, "da3", "target_poses.npz"), key)))
     os.makedirs(ARGS.out, exist_ok=True)
     rows = []
     with Pool(ARGS.workers) as pool:

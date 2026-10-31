@@ -9,6 +9,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **`dataset/exec/run_vista4d_gen.py` · `dataset/exec/vista4d_eval_gen.sh` (새)** (R635). gen 단계가 부르던 `video_generation/results/20260819_vista4d_eval/run_eval_gen.sh` 가 10-31 디스크 정리로 사라져 Vista4D 공식 render_eval → inference_eval 2 단계를 코드 트리 스크립트로 복원 (출력 경로 `eval_data/render_<res>` · `eval_data/gen/<video>/<tag>/video_seed=<seed>.mp4` 그대로). `VRAM` env 로 `--vram_limit` 지정 가능.
+
 ### Changed
 
 - **`dataset/exec/native_captions.py` · `dataset/eval/arm_table.py`** 기본 코퍼스 v5f50k → v5f_all (R620). v5f50k `dynpose/` 정리에 따라 기본 split = v5f_full test (`seg_list_dynpose_s91_noroll_test.txt`), `--ref_eval_dir` 기본 = main R588 D eval 폴더. 예전 동작은 `--corpus/--split/--ref_eval_dir` 로 지정.

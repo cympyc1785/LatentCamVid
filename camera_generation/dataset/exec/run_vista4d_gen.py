@@ -18,7 +18,7 @@
             dynamic_mask 가 비면 render_eval 이 동적 물체를 배경처럼 끌고 간다.
     cam     카메라 파일 -> `eval_data/cameras/<name>/<tag>.npz`
             (`bank_to_vista4d_cams.py --cams`, 규약 변환은 전부 거기 한 군데)
-    gen     `results/20260819_vista4d_eval/run_eval_gen.sh` (공식 2단계: render -> inference)
+    gen     `exec/vista4d_eval_gen.sh` (공식 2단계: render -> inference)
     out     생성 mp4 + source|gen 가로 concat 릴을 `--out_dir` 로
 
 ## 카메라 파일 두 형식
@@ -42,7 +42,7 @@ from os import environ, makedirs, path
 ROOT = "/data1/cympyc1785/LatentCamVid"
 CT = path.join(ROOT, "camera_generation/dataset")
 V4 = path.join(ROOT, "video_generation/models/Vista4D")
-EVAL_GEN = path.join(ROOT, "video_generation/results/20260819_vista4d_eval")
+EVAL_GEN_SH = path.join(CT, "exec/vista4d_eval_gen.sh")   # [R635] 예전 results/20260819_vista4d_eval/run_eval_gen.sh (정리로 사라짐) 를 코드 트리로
 EVAL_DATA = "/data1/cympyc1785/data/Vista4D-Eval-Data"
 ED = path.join(EVAL_DATA, "eval_data")
 PY_V4 = "/data1/cympyc1785/miniconda3/envs/vista4d/bin/python"
@@ -117,7 +117,7 @@ def stage_gen(args):
         writer = csv.DictWriter(file, fieldnames=list(row))
         writer.writeheader()
         writer.writerow(row)
-    sh(["bash", path.join(EVAL_GEN, "run_eval_gen.sh")], cwd=EVAL_GEN,
+    sh(["bash", EVAL_GEN_SH], cwd=V4,
        env={**environ, "GPU": str(args.gpu), "CSV": csv_path, "STAGE": "all",
             "RES": args.res},
        log=path.join(tmp_dir(args.name), f"gen_{args.tag}.log"))

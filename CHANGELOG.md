@@ -21,6 +21,8 @@
 
 ### Added
 
+- **`dataset/eval/text_traj_consistency.py`** (R636, 새). 데이터셋 캡션의 카메라 동작 절이 자기 궤적과 맞는지 규칙 기반으로 — 방향 동사 → pipeline tag 일치·모순, track → 피사체 변위 추종, keeping centered → 피사체 투영 중앙, static. CineSync · DataDoP · E.T. · PulpMotion. `--stage tag` (E.T.·Pulp 전체 클립 태깅, GenDoP env) · `--stage check`.
+
 - **`dataset/viz/viser_cloud.py`** `screenshot all` 버튼 (R634). pin 된 궤적마다 (없으면 전체 motion) 그 궤적만 활성 target 처럼 그라데이션으로 그리고 다른 카메라 (pin·소스·경로선) 를 끈 채 현재 client 시점으로 1 장씩 → `<shot_dir>/<video>_<ts>_each/<label>.png`. 끝나면 원래 활성 motion·표시 상태로 되돌린다.
 
 - **`dataset/exec/run_worlddirector_batch.py`** `--recon` · `--prefix` (R632). recon_and_seg 루트와 eval 폴더 entry 접두사를 바꿔 Vista4D 씬 (soapbox 등) 에도 WorldDirector 추론. 기본값은 예전 (DynPose-100K · `dynpose_`) 그대로.

@@ -26,6 +26,8 @@
 
 ### Added
 
+- **`dataset/configs/bank/r677_trumans_g20_both.json` (새)** (R677). r675 와 같고 fit `--collision_source both` (GT mesh 점유격자 ∪ 소스 GT depth shell). 파일럿 4 클립: 사용 가능 행 수 동일 (10·10·7·8), fit 시간 평균 82 → 112 s (클립당 뱅크 약 410 → 440 s). 사용자 11-02 "시간상 큰 차이가 없으면 둘 다 쓰자". τ 뱅크는 r675 것 공유.
+
 - **`dataset/fit/ingest/trumans_dynamic_objects.py` · `trumans_object_motion_worker.py` (새)** (R676). TRUMANS 렌더 클립에서 사람이 움직인 물체 (병·컵·책·문 등, EMPTY 부모 애니메이션) 를 Blender `matrix_world` 로 찾아 (이동 > 0.02 m 또는 회전 > 3°) `dynamic_mask`·seg_instances(dyn) 에 더하고 정적 instance 에서 뺀다. 재렌더 없이 렌더 work 의 index pass 로 후처리, `avg_scale_static` 재계산, `<recon>/dynamic_objects.json` 기록. 사용자 11-02 "사람이 뭐 들고 움직이는 것도 mask" → "고쳐줘". `trumans_to_recon.py` 는 그대로.
 
 - **`dataset/configs/bank/r675_trumans_g20_gate_t10.json` (새)** (R675). r674 (모든 preset 충돌 게이트) 에서 클립당 목표 카메라 5 → 10 (`route --target_variants` · `fit --fallback_target`). 사용자 11-02 "source 영상을 줄이고 카메라를 늘리면" — TRUMANS g20 소스는 chunk 당 2 편 (1,380 편, 피사체 화면 비율 med·end ≤ 0.2).

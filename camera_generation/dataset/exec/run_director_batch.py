@@ -115,7 +115,7 @@ def main():
     # u -> m 게이지. dynpose anchor 는 손·컵·사람이 섞여 있어 실제 높이를 못 쓴다. E.T. 는
     # 사람 스케일(shift_std ~[1.13,1.19,1.59] m)에서 학습됐으므로 **"샷의 주인공 = 사람 키"**
     # 로 전 엔트리에 같은 게이지를 건다. 값 자체가 게이지 선택이라 meta 에 남긴다.
-    ap.add_argument("--scale_mode", choices=["height", "path", "scene"], default="height")
+    ap.add_argument("--scale_mode", choices=["height", "path", "scene", "raw"], default="height")   # [R654] raw = DA3 recon 단위 그대로 (u × S, 피사체 가정 없음)
     ap.add_argument("--subject_height_m", type=float, default=1.7)
     ap.add_argument("--target_path_m", type=float, default=1.0)
     ap.add_argument("--target_scene_m", type=float, default=1.0)
@@ -250,6 +250,8 @@ def main():
             mpu = a.target_path_m / path_u
         elif a.scale_mode == "scene":
             mpu = a.target_scene_m                      # 씬 스케일은 G 에서 정의상 1.0 u
+        elif a.scale_mode == "raw":                     # [R654] 사용자 11-01 "그냥 raw 로" — G(u) 를 DA3 world 단위로 되돌린 값을 그대로 m 로 넣는다
+            mpu = float(graph["scale"]["S"])            # T_wg = S·R 이라 1 u = S DA3 단위
         else:
             if height_u < 1e-9:
                 n_bad += 1

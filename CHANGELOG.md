@@ -21,6 +21,8 @@
 
 ### Added
 
+- **`dataset/exec/run_director_batch.py` `--scale_mode raw`** (R654). 공개 E.T. 에 피사체 궤적을 단위 가정 없이 DA3 recon 단위 그대로 넣는다 (1 u × S, S = scene_graph `scale.S` = T_wg 배율). 기존 `height` (피사체 높이 1.7 m 가정) 는 기준 노드가 variant_id anchor 라 soapbox 에서 바퀴(wheel) 높이로 환산되는 문제가 있었다 — 기본값은 그대로 `height`.
+
 - **`dataset/eval/text_quality.py`** (R637, 새). 캡션 텍스트 품질 (GPU 없음) — 문장 수·평균 길이·어휘·distinct-1/2/3·MTLD·Self-BLEU-4·중복률, 카메라 동작 어휘를 뺀 content 관점 따로 (장면·피사체 묘사 다양성). CineSync · DataDoP · E.T. · PulpMotion.
 
 - **`dataset/eval/text_traj_consistency.py`** (R636, 새). 데이터셋 캡션의 카메라 동작 절이 자기 궤적과 맞는지 규칙 기반으로 — 방향 동사 → pipeline tag 일치·모순, track → 피사체 변위 추종, keeping centered → 피사체 투영 중앙, static. CineSync · DataDoP · E.T. · PulpMotion. `--stage tag` (E.T.·Pulp 전체 클립 태깅, GenDoP env) · `--stage check`.

@@ -136,6 +136,70 @@ def run_clip(a, row, cand, slot, exclude, gpu, log_dir):
     return True, json.load(open(man))["source_camera"]["preset"], video
 
 
+def run_plan_clip(a, ent, gpu, log_dir):
+    """[R670] `--poses_plan` 클립 1개 — 소스 카메라를 합성하지 않고 계획의 poses npz (v5f preset 궤적, TRUMANS world c2w)
+    로 `trumans_to_recon.py --poses_override` 렌더만. `--preset_scale` · `--track_gain` 은 안 쓴다 (v5f 원래 크기, 추종 없음).
+    끝나면 manifest 에 계획 메타 (`g20` 블록) 를 붙인다. -> (ok, video)"""
+    tag = ent.get("gen", "g20")
+    video = f"tru_{ent['recording'][:8]}_{ent['chunk']}_k{int(ent['candidate']):03d}_p{int(ent['slot'])}_{tag}"
+    wdir = path.join(HERE, "out", f"trumans_recon_{tag}", ent["recording"])
+    man = path.join(wdir, f"manifest_{ent['chunk']}_k{int(ent['candidate']):03d}_p{int(ent['slot'])}.json")
+    if path.exists(man) and tag in json.load(open(man)):          # 이미 만든 클립 (재실행 안전)
+        return True, video
+    cmd = [PY, TO_RECON, "--recording", ent["recording"], "--board_json", ent["board_json"],
+           "--board_chunk", ent["chunk"], "--board_candidate", str(ent["candidate"]),
+           "--board_slot", str(ent["slot"]), "--poses_override", ent["poses_npz"],
+           "--rgb_engine", "cycles", "--rgb_samples", str(a.rgb_samples), "--rgb_anim", "--probe_server",
+           "--eval_data", a.eval_data, "--frame_step", "3", "--out_video", video, "--work", wdir] \
+        + (["--allow_unlabeled"] if a.allow_unlabeled else []) + (["--geom_only"] if a.geom_only else [])
+    import os
+    env = {**os.environ, "CUDA_VISIBLE_DEVICES": str(gpu), "OMP_NUM_THREADS": "8"}
+    t0 = time.time()
+    with open(path.join(log_dir, f"{video}.log"), "w") as log:
+        p = subprocess.run(cmd, cwd=HERE, stdout=log, stderr=log, env=env, timeout=a.timeout)
+    if p.returncode != 0 or not path.exists(man):
+        return False, video
+    m = json.load(open(man))
+    m[tag] = {**{k: ent[k] for k in ("preset", "variant_id", "status", "tau_max", "src_bank", "src_clip", "candidate",
+                                     "frame_list", "family") if k in ent},
+              "gen": tag, "preset_scale": 1.0, "track_gain": None, "plan": a.poses_plan, "wall_s": round(time.time() - t0, 1)}
+    with open(man, "w") as f:
+        json.dump(m, f, indent=1)
+    return True, video
+
+
+def stage_render_plan(a):
+    """[R670] `--poses_plan` 렌더 — 계획 항목 (클립) 단위로 GPU lane 에 나눠 돈다."""
+    ents = json.load(open(a.poses_plan))
+    ents = [e for i, e in enumerate(ents) if i % a.num_shards == a.shard_id]
+    if a.recordings:
+        ents = [e for e in ents if e["recording"][:8] in set(a.recordings)]
+    if a.limit:
+        ents = ents[:a.limit]
+    log_dir = path.join(a.work, "log")
+    makedirs(log_dir, exist_ok=True)
+    slots = [g for g in a.gpus for _ in range(a.workers_per_gpu)]
+    lock, stat, t0 = Lock(), {"n": 0, "ok": 0}, time.time()
+    free = list(slots)
+
+    def job(ent):
+        with lock:
+            gpu = free.pop(0)
+        try:
+            ok, video = run_plan_clip(a, ent, gpu, log_dir)
+        finally:
+            with lock:
+                free.append(gpu)
+        with lock:
+            stat["n"] += 1; stat["ok"] += int(ok)
+            print(f"[render_plan] {stat['n']}/{len(ents)} {video} {'ok' if ok else 'FAIL'} {ent['preset']}  "
+                  f"| ok {stat['ok']}  {(time.time() - t0) / 3600:.2f} h", flush=True)
+
+    with ThreadPoolExecutor(len(slots)) as ex:
+        list(ex.map(job, ents))
+    print(f"[render_plan] ALL DONE {stat}", flush=True)
+
+
 def do_chunk(a, row, gpu, log_dir, status_dir):
     sp = path.join(status_dir, f"{row['recording'][:8]}_{row['chunk']}.json")
     if path.exists(sp):
@@ -243,6 +307,13 @@ if __name__ == "__main__":
     q.add_argument("--geom_only", action="store_true", default=False)   # [R487] 1 단계: depth/index 만 렌더
     q.add_argument("--num_shards", default=1, type=int)
     q.add_argument("--shard_id", default=0, type=int)
+    # [R670] 소스 카메라 계획 (tmp/r670/run.py --stage plan 산출 JSON). 주면 render 가 board 후보 합성 대신
+    #   계획의 poses npz 로 --poses_override 렌더 (v5f preset 소스, g20). 비우면 예전 동작 그대로.
+    q.add_argument("--poses_plan", default="", type=str)
+    q.add_argument("--limit", default=0, type=int)             # [R670] poses_plan 앞 N 개만 (파일럿)
     a = q.parse_args()
     assert all(g in (0, 1, 2, 3) for g in a.gpus), f"GPU 는 0~3 만 (CLAUDE.md): {a.gpus}"
-    {"plan": stage_plan, "render": stage_render, "report": stage_report}[a.stage](a)
+    if a.stage == "render" and a.poses_plan:
+        stage_render_plan(a)
+    else:
+        {"plan": stage_plan, "render": stage_render, "report": stage_report}[a.stage](a)

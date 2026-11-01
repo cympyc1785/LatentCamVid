@@ -26,6 +26,7 @@
 
 ### Added
 
+- **`dataset/exec/run_board_sources.py`** (R670). `--poses_plan <json>` · `--limit` — render 단계가 board 후보 합성 대신 계획의 poses npz (TRUMANS world c2w 49 + trumans_frames) 로 `trumans_to_recon.py --poses_override` 렌더 (TRUMANS g20: 소스 카메라를 v5f preset 궤적으로, `--preset_scale 3.0`·`--track_gain` 없음). 출력 `tru_<rec8>_<chunk>_k<k>_p<s>_g20` · `out/trumans_recon_g20`, manifest 에 `g20` 블록 (preset·variant_id·status·tau_max·src_bank·frame_list·preset_scale 1). 안 주면 예전 동작 그대로.
 - **`dataset/exec/run_director_batch.py` `--scale_mode raw`** (R654). 공개 E.T. 에 피사체 궤적을 단위 가정 없이 DA3 recon 단위 그대로 넣는다 (1 u × S, S = scene_graph `scale.S` = T_wg 배율). 기존 `height` (피사체 높이 1.7 m 가정) 는 기준 노드가 variant_id anchor 라 soapbox 에서 바퀴(wheel) 높이로 환산되는 문제가 있었다 — 기본값은 그대로 `height`.
 
 - **`dataset/eval/text_quality.py`** (R637, 새). 캡션 텍스트 품질 (GPU 없음) — 문장 수·평균 길이·어휘·distinct-1/2/3·MTLD·Self-BLEU-4·중복률, 카메라 동작 어휘를 뺀 content 관점 따로 (장면·피사체 묘사 다양성). CineSync · DataDoP · E.T. · PulpMotion.

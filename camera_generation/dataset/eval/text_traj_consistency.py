@@ -142,18 +142,18 @@ def judge(cl, chunks, subj=None):
 # ---------------------------------------------------------------- 코퍼스별 entry 생성기: (id, text, chunks, subj|None)
 def cinesync_scene(scene_keys):
     scene, keys = scene_keys
-    d = f"{V5}/dynpose/{scene}/da3"
+    d = f"{A.v5_root or V5}/dynpose/{scene}/da3"
     try:
         P = json.load(open(f"{d}/prompts_v2.json"))
         tp = np.load(f"{d}/target_poses.npz", allow_pickle=True); tk = [str(k) for k in tp["keys"]]
         tt = np.load(f"{d}/target_track.npz", allow_pickle=True); ttk = [str(k) for k in tt["keys"]]
-        mr = json.load(open(f"{R}/tmp/r596/mr_frame0.json")).get(scene, [1.0])[0] if A.scale_json else 1.0
+        mr = json.load(open(A.mr_json or f"{R}/tmp/r596/mr_frame0.json")).get(scene, [1.0])[0] if A.scale_json else 1.0
     except Exception:
         return []
     out = []
     for k in keys:
         try:
-            ch = json.load(open(f"{d}/tag_r596pipe/{k}_tag.json"))["chunks"]
+            ch = json.load(open(f"{d}/{A.tag_subdir}/{k}_tag.json"))["chunks"]
         except Exception:
             continue
         subj = None
@@ -193,7 +193,7 @@ def ext_one(args):
 def entries(corpus, pool):
     if corpus == "cinesync":
         S = defaultdict(list)
-        for l in open(SEGS):
+        for l in open(A.segs or SEGS):
             _, s, k = l.strip().split("/"); S[s].append(k)
         items = sorted(S.items())[:A.limit or None]
         return (e for r in pool.imap_unordered(cinesync_scene, items, chunksize=16) for e in r)
@@ -210,7 +210,8 @@ def stage_check():
     with Pool(A.workers) as pool:
         for corpus in A.corpus:
             by_kind = defaultdict(Counter); ent_scores = []; n_ent = n_noclause = 0
-            with open(f"{A.out}/per_entry_{corpus}.csv", "w", newline="") as fo:
+            lab = A.label or corpus
+            with open(f"{A.out}/per_entry_{lab}.csv", "w", newline="") as fo:
                 w = csv.writer(fo); w.writerow(["id", "n_clause", "ok", "contra", "miss", "na", "score", "clauses", "text"])
                 for eid, text, ch, subj in entries(corpus, pool):
                     n_ent += 1
@@ -228,11 +229,11 @@ def stage_check():
                      for k, c in by_kind.items()}
             tot = Counter(); [tot.update(c) for c in by_kind.values()]
             judged = sum(tot.values()) - tot["na"]
-            summ[corpus] = {"n_entries": n_ent, "entries_without_judged_clause": n_noclause,
+            summ[lab] = {"n_entries": n_ent, "entries_without_judged_clause": n_noclause,
                             "entry_mean_consistency": round(float(np.mean(ent_scores)), 4) if ent_scores else None,
                             "clause_ok": round(tot["ok"] / max(judged, 1), 4), "clause_contra": round(tot["contra"] / max(judged, 1), 4),
                             "by_kind": kinds}
-            print(corpus, json.dumps(summ[corpus]), flush=True)
+            print(lab, json.dumps(summ[lab]), flush=True)
     json.dump(summ, open(f"{A.out}/summary.json", "w"), indent=1)
 
 
@@ -285,6 +286,12 @@ def main():
     ap.add_argument("--scale_json", type=int, default=1)        # cinesync 장면 스케일 = frame0 meanray (tmp/r596/mr_frame0.json)
     ap.add_argument("--workers", type=int, default=16)
     ap.add_argument("--limit", type=int, default=0)
+    # [R665] cinesync 형식의 다른 코퍼스 (예 ReCamMaster n100) — 비우면 v5f_full 그대로. --label 은 summary·csv 이름
+    ap.add_argument("--v5_root", default="")
+    ap.add_argument("--segs", default="")
+    ap.add_argument("--mr_json", default="")
+    ap.add_argument("--label", default="")
+    ap.add_argument("--tag_subdir", default="tag_r596pipe")   # [R665] cinesync 태그 폴더 (예 장면 스케일을 피사체 거리로 바꾼 tag_r596pipe_subj)
     A = ap.parse_args()
     if A.stage == "tag":
         A.argv_saved = list(sys.argv)

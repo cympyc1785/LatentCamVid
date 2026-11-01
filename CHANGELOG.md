@@ -11,6 +11,9 @@
 
 ### Fixed
 
+- **`dataset/fit/caption/caption_cameras_datadop.py`** (R665). latentcam set 에서 split 의 entry 이름을 `target_poses.npz` 행 번호로 쓰던 것을 `keys` 이름으로 찾도록 — ReCamMaster 코퍼스 (keys 1·2·3) 에서 한 칸 밀리고 마지막 entry 가 IndexError. v5f 는 keys = 0..N-1 이라 결과 동일 (300 장면 표본 실측).
+- **`dataset/eval/text_traj_consistency.py`** (R665). cinesync 형식의 다른 코퍼스용 `--v5_root` · `--segs` · `--mr_json` · `--label` · `--tag_subdir` (비우면 v5f_full 그대로).
+
 - **`dataset/exec/run_vista4d_gen.py` · `dataset/exec/vista4d_eval_gen.sh` (새)** (R635). gen 단계가 부르던 `video_generation/results/20260819_vista4d_eval/run_eval_gen.sh` 가 10-31 디스크 정리로 사라져 Vista4D 공식 render_eval → inference_eval 2 단계를 코드 트리 스크립트로 복원 (출력 경로 `eval_data/render_<res>` · `eval_data/gen/<video>/<tag>/video_seed=<seed>.mp4` 그대로). `VRAM` env 로 `--vram_limit` 지정 가능.
 
 ### Changed

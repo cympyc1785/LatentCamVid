@@ -370,6 +370,10 @@ def load_entry_cameras(data, cam_key, entry_index):
     poses = data[cam_key]
     intrinsics = data["intrinsics"] if "intrinsics" in data else None
     if entry_index is not None:                     # (N,F,4,4) / (N,F,3,3) 에서 한 행
+        # [R665] split 의 entry 이름은 `keys` 값이다 — v5f 는 keys = 0..N-1 이라 행 번호와 같지만
+        #   ReCamMaster 코퍼스는 keys = 1,2,3 이라 행 번호로 쓰면 한 칸 밀린다. keys 가 있으면 이름으로 찾는다.
+        if "keys" in data:
+            entry_index = [str(k) for k in data["keys"]].index(str(entry_index))
         poses = poses[entry_index]
         intrinsics = None if intrinsics is None else intrinsics[entry_index]
     poses = np.asarray(poses, dtype=np.float64)
@@ -506,9 +510,11 @@ def main():
                                if kind == "datadop" else
                                "DataDoP OpenGL c2w (OpenCV c2w 에 [:3,1:3]*=-1), 스케일 D=1"))
         if entry_index is not None:     # 어느 anchor/preset/rung 인지 추적 가능하게
+            row = ([str(k) for k in data["keys"]].index(str(entry_index))   # [R665] load_entry_cameras 와 같게 keys 이름으로 행
+                   if "keys" in data else entry_index)
             for key in ("keys", "variant_id"):
                 if key in data:
-                    tag[key] = str(data[key][entry_index])
+                    tag[key] = str(data[key][row])
         if focal is not None:
             tag["focal_ratio"] = float(focal[-1] / focal[0])
             if abs(np.log(tag["focal_ratio"])) > np.log(1.1):

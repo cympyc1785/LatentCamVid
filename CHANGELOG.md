@@ -26,6 +26,8 @@
 
 ### Added
 
+- **`dataset/configs/bank/r675_trumans_g20_gate_t10.json` (새)** (R675). r674 (모든 preset 충돌 게이트) 에서 클립당 목표 카메라 5 → 10 (`route --target_variants` · `fit --fallback_target`). 사용자 11-02 "source 영상을 줄이고 카메라를 늘리면" — TRUMANS g20 소스는 chunk 당 2 편 (1,380 편, 피사체 화면 비율 med·end ≤ 0.2).
+
 - **`dataset/configs/bank/r674_trumans_g20_gate.json` · `v5g_gate_static.json` (새)** (R674). 사용자 11-02 "static, track look at, track hold 를 포함한 모든 preset 충돌 감지": 각각 r487_trumans_v5f / v5f_pushsubject 에 `fit --gate_static` (D192, 정지 preset 에도 over() 게이트 1 회 → `<사유>_blocked`) + `--retry_status` 에 `*_blocked` 7 종. 근거: v5f_full GT shell 충돌 340/61,061 중 static 193 · track_look_at/hold 123 (tmp/r627). 기존 config 는 그대로.
 
 - **`dataset/exec/run_board_sources.py`** (R670). `--poses_plan <json>` · `--limit` — render 단계가 board 후보 합성 대신 계획의 poses npz (TRUMANS world c2w 49 + trumans_frames) 로 `trumans_to_recon.py --poses_override` 렌더 (TRUMANS g20: 소스 카메라를 v5f preset 궤적으로, `--preset_scale 3.0`·`--track_gain` 없음). 출력 `tru_<rec8>_<chunk>_k<k>_p<s>_g20` · `out/trumans_recon_g20`, manifest 에 `g20` 블록 (preset·variant_id·status·tau_max·src_bank·frame_list·preset_scale 1). 안 주면 예전 동작 그대로.

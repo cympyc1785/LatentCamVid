@@ -453,6 +453,9 @@ def main(args):
                 "stat": SegInstances(stat_folder, "stat") if stat_folder else None}
         wanted = None if args.all_nodes else bank_anchor_ids(args.output_root, video,
                                                              args.bank_dir)
+        if args.nodes:   # [R665] 뱅크 없이 지정 노드만 (예 ReCamMaster 피사체 = 첫 dyn 노드). "first_dyn" = 그래프의 첫 dyn_* 노드
+            ids = [n["id"] for n in graph["nodes"]]
+            wanted = [x for x in ids if x in args.nodes] + ([next((x for x in ids if x.startswith("dyn")), None)] if "first_dyn" in args.nodes else [])
         nodes = [n for n in graph["nodes"] if wanted is None or n["id"] in wanted]
         frames, _ = load_video(path.join(args.eval_data, "eval_data", "recon_and_seg",
                                          video, "video.mp4"))
@@ -536,6 +539,7 @@ if __name__ == "__main__":
     parser.add_argument("--all_nodes", action="store_true", default=False)
     parser.add_argument("--no_all_nodes", dest="all_nodes", action="store_false")
     parser.add_argument("--out_name", default="instance_desc.json", type=str)
+    parser.add_argument("--nodes", nargs="*", default=None)     # [R665] 지정 노드만 (bank_dir 무시). first_dyn = 첫 dyn_* 노드
     # D169. 3 → 6. 3장으로도 행위는 나오지만(`action` 비어있음 9.0%, 421 노드 실측) 세 종류가
     # 섞인다 — 진짜 이동(walking 49) · 자세/상태(standing, smiling) · 무정보 수동태(being 77,
     # 18%). 또 빈 구간을 건너뛰는 `pick_frames` 특성상 32/421 은 3장도 못 받았다(0장 7 / 1장 12

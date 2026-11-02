@@ -34,15 +34,21 @@ RULES = ("earliest", "vote", "conf", "wsum")
 SHARD = (int(os.environ.get("SHARD", "0")), int(os.environ.get("NSHARD", "1")))
 A = None
 IDX = {}
+FOUND = {}   # [R691] --found_dir label=<dir> — 외부 산출 (예 molmo2_track_lift comb 폴더 <dir>/<video>__<anchor>.npz) 을 방법 label 로 채점
 log = lambda m: print(time.strftime("[%m-%d %H:%M:%S] ") + m, flush=True)
 
 
 def methods():
+    if FOUND:                                                   # [R691]
+        return tuple(FOUND)
     return ("sam3_label", "sam3_desc", "pointK8f") + tuple(f"rule_{r}" for r in RULES)
 
 
 def pairs():
     p = f"{A.out}/pairs.json"
+    if A.pairs_file and not osp.isfile(p):                      # [R691] 쌍 목록을 그대로 (줄마다 <video>__<anchor>)
+        out = [x.split("__", 1) for x in open(A.pairs_file).read().split()]
+        os.makedirs(A.out, exist_ok=True); json.dump(out, open(p, "w")); return out
     if osp.isfile(p):
         return json.load(open(p))
     vids = []
@@ -227,7 +233,7 @@ def eval_one(p):
             gm[f] = np.unpackbits(mz[f"{f:05d}"][k], axis=-1, count=meta["width"]).astype(bool).any(0)
     res = dict(video=v, anchor=aid, kind=aid.split("_")[0], rank=A.rank, idx=IDX.get((v, aid), -1))
     for m in methods():
-        pth = f"{A.out}/sam3/{m}/{v}__{aid}.npz"
+        pth = f"{FOUND[m]}/{v}__{aid}.npz" if FOUND else f"{A.out}/sam3/{m}/{v}__{aid}.npz"   # [R691]
         if not osp.isfile(pth):
             continue
         z = np.load(pth)
@@ -315,7 +321,14 @@ if __name__ == "__main__":
     ap.add_argument("--workers", type=int, default=24)
     ap.add_argument("--cands_n", type=int, default=32)                 # cands stage: 앞 n 쌍
     ap.add_argument("--stage", required=True)                          # pairs | gen | sam3 | cands | eval (쉼표로 여러 개)
+    ap.add_argument("--corpus_root", default="")                       # [R691] 코퍼스 (비우면 C = d200)
+    ap.add_argument("--graph_root", default="")                        # [R691] scene graph 루트 (비우면 G = out_dynpose)
+    ap.add_argument("--sam3_root", default="")                         # [R691] GT seg_instances 가 있는 eval_data 루트 (비우면 SEG)
+    ap.add_argument("--pairs_file", default="")                        # [R691] 쌍 목록 (route 순위 뽑기 대신)
+    ap.add_argument("--found_dir", action="append", default=[])        # [R691] label=<dir> (여러 번) — 그 산출을 방법으로 채점
     A = ap.parse_args()
+    C = A.corpus_root or C; G = A.graph_root or G; SEG = A.sam3_root or SEG
+    FOUND = dict(x.split("=", 1) for x in A.found_dir)
     for st in A.stage.split(","):
         if st == "pairs":
             P = pairs(); print(len(P), "stat", sum(a.startswith("stat") for _, a in P))

@@ -26,6 +26,8 @@
 
 ### Added
 
+- **`dataset/fit/bank/molmo2_track_lift.py` `--graph_root` · `--text_json`, `dataset/eval/subject_find_compare.py` `--corpus_root` · `--graph_root` · `--sam3_root` · `--pairs_file` · `--found_dir`** (R691). SAM3 noun + Molmo2 점 vote subject 찾기를 v5f 코퍼스 (out_dynpose_v5) 와 쌍별 임의 텍스트 (`{"<video>__<anchor>": {"noun","phrase"}}` — GT 지칭구 / 모델 입력 캡션에서 뽑은 구) 로 돌리고, 외부 vote 폴더를 같은 정의 (프레임 IoU≥0.5 hit, 쌍 성공 = hit ≥0.5, 3D 오차) 로 채점. 안 주면 예전 동작 (d200 · out_dynpose · instance_desc/라벨). 사용자 11-02 "SAM3+Molmo2 로 subject 일치율 — GT text 와 input text 둘 다".
+
 - **`latentcam/models/camera_diffusion_model_latent.py` · `main/train_latent_cam_dm.py` · `scripts/eval_testset.py`** (R684). 전부 cross-attention DiT 에 4D 점 구름 조건 (`scene_points4d_cond`) — MMDiT v2 R582 와 같은 토큰화 (정적 FPS 점 MLP · 동적 프레임별 query pool + 카메라 토큰 시간축 PE · null 토큰 · dropout) 를 dense 기하와 같은 0 초기화 gated CA (`pc_layers`·`pc_gate`) 로, `video_point_pe` (Molmo2 패치 3D PE, `vp_mlp`) 도 DiT 에서. 모듈은 `__init__` 맨 끝에서만 만들어 끄면 state_dict·초기화·forward 가 예전과 비트 동일 (old/new 같은 seed 비교 확인, R612 smoke 키 그대로). `dit_pc_kw(cfg)` 를 train·eval 공용으로. 사용자 11-02 2×2 arm (MMDiT/DiT × dense/4D) 의 DiT×4D 칸.
 
 - **`dataset/configs/bank/r678_trumans_g20_visible.json` (새)** (R678). TRUMANS 학습 GT 를 소스 영상에 **보이는 것만** 으로 판정 (v5f 와 같은 기준, 사용자 11-02 "A 로 먼저"): r677 에서 `--collision_source depth` · `--ray_gate` 끔 · `--subject_screen render` · mesh 단계 생략. 파일럿 4 클립 사용 가능 행 35 → 40, τ 중앙 커짐. B (r677, 안 보이는 geometry 포함) 는 주변 geometry 조건 (4D 점) 학습 때 쓰도록 기록.

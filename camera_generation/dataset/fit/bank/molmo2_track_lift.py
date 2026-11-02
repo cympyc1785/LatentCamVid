@@ -46,6 +46,7 @@ FPS = 2.0
 VIDEOS = None                     # [R386] --videos_file 로 영상 제한 (None = 코퍼스 전부)
 PAIRS = None                      # [R445] --pairs_file 로 (video, anchor) 쌍 제한 (None = 영상의 anchor 전부)
 DESC_TEMPLATE = "the {q}"         # [R434] --desc_template (부위 지정 질문). 기본 = 예전 문장
+TEXT = {}                         # [R691] --text_json: {"<video>__<anchor>": {"noun": SAM3 명사, "phrase": Molmo2 지칭구}} — 쌍마다 텍스트 덮어쓰기 (비면 예전 = instance_desc·라벨)
 
 
 def pairs(corpus):
@@ -65,7 +66,10 @@ def pairs(corpus):
 
 
 def phrase(v, aid):
-    q = ""
+    q = (TEXT.get(f"{v}__{aid}") or {}).get("phrase") or ""     # [R691] 임의 텍스트 (예 모델 입력 캡션에서 뽑은 subject 구)
+    if q:
+        q = q[4:] if q.lower().startswith("the ") else q
+        return f"Track {DESC_TEMPLATE.format(q=q)}."
     try:
         q = json.load(open(f"{G}/{v}/instance_desc.json"))["descriptions"][aid]["description"] or ""
     except Exception:
@@ -390,7 +394,7 @@ def stage_comb(a):
         frames, _ = load_video(f"{E}/{v}/video.mp4"); T_, H, W, _ = frames.shape
         sid = pred.handle_request({"type": "start_session", "resource_path": [Image.fromarray(frames[i]) for i in range(T_)]})["session_id"]
         for aid in todo:
-            out = f"{od}/{v}__{aid}.npz"; label = a.label_override or nodes.get(aid, {}).get("label") or ""; ch = choose_point(a, v, aid); per = {}
+            out = f"{od}/{v}__{aid}.npz"; label = a.label_override or (TEXT.get(f"{v}__{aid}") or {}).get("noun") or nodes.get(aid, {}).get("label") or ""; ch = choose_point(a, v, aid); per = {}   # [R691] text_json 명사 우선
             if label:
                 pred.handle_request({"type": "reset_session", "session_id": sid})
                 pred.handle_request({"type": "add_prompt", "session_id": sid, "frame_index": 0, "text": label})
@@ -409,7 +413,7 @@ def stage_comb(a):
                     mm[f] = mk
                 return mm
             lp = f"{ld}/{v}__{aid}.npz"                      # R358 라벨 판도 같은 규칙으로 채움 (비어 있을 때만)
-            if label and not osp.isfile(lp) and not a.label_override:          # [R434] 명사를 바꾼 실행은 코퍼스 sam3_text_label 을 채우지 않는다
+            if label and not osp.isfile(lp) and not a.label_override and not TEXT:   # [R691] text_json 실행도 코퍼스 라벨 판을 안 채운다          # [R434] 명사를 바꾼 실행은 코퍼스 sam3_text_label 을 채우지 않는다
                 if per:
                     best = max(per, key=lambda i: np.mean(per[i]["p"]) * len(per[i]["m"]))
                     np.savez_compressed(lp, ok=True, masks=np.packbits(masks_of(best), axis=-1), W=W, conf=float(np.mean(per[best]["p"])), n_obj=len(per), text=label)
@@ -713,11 +717,17 @@ if __name__ == "__main__":
     ap.add_argument("--desc_template", default="the {q}")                    # 예 "the face of the {q}" → "Point to the face of the …"
     ap.add_argument("--label_override", default="")                          # 예 "face"
     ap.add_argument("--pairs_file", default="")                              # [R445] 줄마다 "<video>__<anchor>" — 이 쌍만
+    ap.add_argument("--graph_root", default="")                              # [R691] scene graph 루트 (비우면 G = out_dynpose, v5f 는 out_dynpose_v5)
+    ap.add_argument("--text_json", default="")                               # [R691] 쌍별 {"noun","phrase"} 덮어쓰기 (비우면 예전 텍스트)
     ap.add_argument("--check_out", default="/data1/cympyc1785/LatentCamVid/tmp/r343/molmo2_track_check.csv")
     a = ap.parse_args()
     if a.videos_file:                                   # [R386]
         VIDEOS = set(open(a.videos_file).read().split())
     DESC_TEMPLATE = a.desc_template
+    if a.graph_root:                                    # [R691]
+        G = a.graph_root
+    if a.text_json:                                     # [R691]
+        TEXT = json.load(open(a.text_json))
     if a.pairs_file:                                    # [R445]
         PAIRS = {tuple(x.split("__", 1)) for x in open(a.pairs_file).read().split()}
     {"gen": stage_gen, "lift": stage_lift, "check": stage_check, "point": stage_point, "sam3": stage_sam3, "sam3lift": stage_sam3lift, "sam3box": stage_sam3box, "sam3text": stage_sam3text, "comb": stage_comb}[a.stage](a)

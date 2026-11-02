@@ -54,7 +54,7 @@ def _unproject(z, us, vs, Kf, Cf):
 
 
 def one_scene4d(video):
-    out = osp.join(A.corpus, "dynpose", video, "da3", "scene_points4d.npz")
+    out = osp.join(A.corpus, "dynpose", video, "da3", A.out_name)
     if osp.exists(out) and not A.overwrite:
         return video, "skip"
     sys.path.insert(0, VISTA4D)
@@ -158,6 +158,7 @@ def main():
     ap.add_argument("--vox_div", type=float, default=100.0)  # 정적 voxel = 중앙 depth / vox_div
     ap.add_argument("--n_static", type=int, default=4096)
     ap.add_argument("--n_dyn", type=int, default=256)        # 프레임당
+    ap.add_argument("--out_name", default="scene_points4d.npz")   # [R717] scene4d 출력 파일명 (새 mask 판 = scene_points4d_nd.npz, 원본 보호)
     ap.add_argument("--dyn_erode", type=int, default=0)      # dynamic_mask 경계 px (동적 erosion · 정적 dilation). 0 = 경계 처리 없음
     A = ap.parse_args()
     vids = (open(A.videos).read().split() if A.videos else sorted(os.listdir(osp.join(A.corpus, "dynpose"))))

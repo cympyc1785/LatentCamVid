@@ -26,6 +26,7 @@
 - **`dataset/viz/viser_cloud.py`** (R607). GUI 기본값: `source cameras` 켬 (예전 꺼짐 = `--no_source_on`) · `dynamic frames` 초기 `interval` (`--dyn_frames`, 예전 current frame) · `camera thickness` 초기 0.05 (`--cam_lw`). 소스 카메라 기본색 파랑 (0,0,255) — 예전 회색은 `--src_color 140,140,140` (R608).
 
 ### Added
+- `latentcam/scripts/data/cache_patch_points.py` `--out_name` (scene4d 출력 파일명, 기본 scene_points4d.npz) · `latentcam/scripts/eval/eval_chain.py` `--eval_data` (pred_collision_rate 로 전달, 기본 = 안 넘김) · `configs/bank/v5f_nd.json` (새 mask 루트 DynPose-100K-nd 위 graph → out_dynpose_v5nd) — R717 v5f dynamic/static 재구축, 원본 보호.
 - `fit/ingest/dynpose_dynamic_mask_from_seg.py` `--extra_static_json` ({video: [SAM3 track id]} 를 합집합에서 더 뺌) · `--keep_prior_demotion` (원본 from_seg.json 의 D177 강등 이어받기) · `--out_eval_data` (원본 recon 대신 새 eval 루트에 dynamic_mask 만 실제 폴더, 나머지는 심볼릭 링크). 기본 꺼짐 = 예전 동작 (R717, v5f dynamic/static B안 — 원본 보호).
 - `viz/render_target_cams_warp.py` `--corpus_subdir --out_root --keys` — dynpose 코퍼스 target 포즈 depth warp (R704).
 

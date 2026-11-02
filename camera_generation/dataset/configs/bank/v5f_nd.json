@@ -1,0 +1,8 @@
+{
+  "_why": "R717 (사용자 11-03 dynamic/static B안, test 먼저) — v5f 와 같은 graph 인자로 새 dynamic_mask (DATA/DynPose-100K-nd, 원본 recon 은 링크) 위에 scene graph 를 새 루트 out_dynpose_v5nd 에 굽는다. 노드 id 는 seg 만으로 정해져 v5f 와 같다 (build_scene_graph.py:476). route/tau/fit 은 재fit 단계에서 따로.",
+  "extends": "v5f_pushsubject.json",
+  "generation": "v5f_nd",
+  "output_root": "out_dynpose_v5nd",
+  "eval_data": "/data1/cympyc1785/LatentCamVid/DATA/DynPose-100K-nd",
+  "stages": ["graph"]
+}

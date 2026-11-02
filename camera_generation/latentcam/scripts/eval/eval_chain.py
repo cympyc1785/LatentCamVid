@@ -49,6 +49,7 @@ def main():
     ap.add_argument("--clatr", action="append", default=None)        # name=ckpt (여러 개). 기본 v5fall_v2
     ap.add_argument("--corpus_root", default=VA)
     ap.add_argument("--graph_root", default="out_dynpose_v5")
+    ap.add_argument("--eval_data", default=None)                      # [R717] pred_collision_rate --eval_data (새 mask 루트 DynPose-100K-nd). 기본 = 넘기지 않음 (예전 그대로)
     ap.add_argument("--stages", default="eval,clatr,traj,coll_shell,coll_esdf")   # [R599] coll_knn 은 --stages 로 켤 때만 (사용자 10-30 "knn 일단 비워놔")
     ap.add_argument("--force", action="store_true")
     a = ap.parse_args()
@@ -75,7 +76,8 @@ def main():
     for m in ("shell", "esdf", "knn"):
         if f"coll_{m}" in st and (a.force or not os.path.isfile(f"{out}/coll_{m}/summary.json")):
             sh(f"coll_{m}", [PV, "eval/pred_collision_rate.py", "--arm", f"{a.arm}={ev}", "--out", f"{out}/coll_{m}", "--method", m,
-                             "--workers", "16", "--graph_root", a.graph_root], DS, out, env)
+                             "--workers", "16", "--graph_root", a.graph_root,
+                             *(["--eval_data", a.eval_data] if a.eval_data else [])], DS, out, env)
     log(f"=== eval_chain {a.arm} DONE ===")
 
 

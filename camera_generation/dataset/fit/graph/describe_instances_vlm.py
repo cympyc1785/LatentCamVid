@@ -442,6 +442,8 @@ def main(args):
 
     rows = []
     _lock = threading.Lock()
+    global NODES_BY_VIDEO
+    NODES_BY_VIDEO = json.load(open(args.nodes_json)) if args.nodes_json else {}
 
     # [R118] 영상 단위 병렬 (`--workers`, 기본 1 = 예전처럼 순차). 한 영상 안의 노드는 앞 형제의 문구를
     #   다음 형제에게 넘기므로 순서대로 두고, 영상끼리만 ThreadPool 로 동시에 vLLM 에 요청한다.
@@ -453,7 +455,9 @@ def main(args):
                 "stat": SegInstances(stat_folder, "stat") if stat_folder else None}
         wanted = None if args.all_nodes else bank_anchor_ids(args.output_root, video,
                                                              args.bank_dir)
-        if args.nodes:   # [R665] 뱅크 없이 지정 노드만 (예 ReCamMaster 피사체 = 첫 dyn 노드). "first_dyn" = 그래프의 첫 dyn_* 노드
+        if args.nodes_json:   # [R694] 영상마다 다른 지정 노드 ({video: [node_id, ...]})
+            wanted = list(NODES_BY_VIDEO.get(video, []))
+        elif args.nodes:   # [R665] 뱅크 없이 지정 노드만 (예 ReCamMaster 피사체 = 첫 dyn 노드). "first_dyn" = 그래프의 첫 dyn_* 노드
             ids = [n["id"] for n in graph["nodes"]]
             wanted = [x for x in ids if x in args.nodes] + ([next((x for x in ids if x.startswith("dyn")), None)] if "first_dyn" in args.nodes else [])
         nodes = [n for n in graph["nodes"] if wanted is None or n["id"] in wanted]
@@ -539,6 +543,7 @@ if __name__ == "__main__":
     parser.add_argument("--all_nodes", action="store_true", default=False)
     parser.add_argument("--no_all_nodes", dest="all_nodes", action="store_false")
     parser.add_argument("--out_name", default="instance_desc.json", type=str)
+    parser.add_argument("--nodes_json", default=None, type=str)  # [R694] {video: [node_id]} — --nodes 보다 우선
     parser.add_argument("--nodes", nargs="*", default=None)     # [R665] 지정 노드만 (bank_dir 무시). first_dyn = 첫 dyn_* 노드
     # D169. 3 → 6. 3장으로도 행위는 나오지만(`action` 비어있음 9.0%, 421 노드 실측) 세 종류가
     # 섞인다 — 진짜 이동(walking 49) · 자세/상태(standing, smiling) · 무정보 수동태(being 77,

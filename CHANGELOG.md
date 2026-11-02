@@ -26,6 +26,8 @@
 
 ### Added
 
+- **`dataset/fit/graph/describe_instances_vlm.py --nodes_json`** (R694). 영상마다 다른 지정 노드 (`{video: [node_id]}`) 만 설명 — `--nodes` 보다 우선, 안 주면 예전과 같다. v5f nogtcoll 세그먼트 중 앵커 지칭구가 없는 5,646 노드 (4,476 편) 를 예전 지칭구 방식 그대로 `out_dynpose_v5/<v>/instance_desc_r694.json` 에 채우는 데 사용.
+
 - **`latentcam/models/intent_planner.py`** (R693). `synthesize_l1_verbatim` 에 free-moving 용 옵션 두 개 (기본 False → 예전 프롬프트 그대로): `subject_ref` = subject 지칭구를 그대로 넣되 기준점으로만 (따라가기·겨냥·중앙 유지 금지), `scene_note` = 장면 한 구절 (물체 나열·다른 사람/동물 이름 금지). v5f_all free 세그먼트 L1s2e 텍스트 재생성 (`prompts_intent_L1s2e_subj.json`) 에 사용.
 
 - **`dataset/fit/bank/molmo2_track_lift.py` `--graph_root` · `--text_json`, `dataset/eval/subject_find_compare.py` `--corpus_root` · `--graph_root` · `--sam3_root` · `--pairs_file` · `--found_dir`** (R691). SAM3 noun + Molmo2 점 vote subject 찾기를 v5f 코퍼스 (out_dynpose_v5) 와 쌍별 임의 텍스트 (`{"<video>__<anchor>": {"noun","phrase"}}` — GT 지칭구 / 모델 입력 캡션에서 뽑은 구) 로 돌리고, 외부 vote 폴더를 같은 정의 (프레임 IoU≥0.5 hit, 쌍 성공 = hit ≥0.5, 3D 오차) 로 채점. 안 주면 예전 동작 (d200 · out_dynpose · instance_desc/라벨). 사용자 11-02 "SAM3+Molmo2 로 subject 일치율 — GT text 와 input text 둘 다".

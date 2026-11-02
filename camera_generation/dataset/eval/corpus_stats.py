@@ -1,0 +1,134 @@
+"""이 코드가 답하는 질문: 우리 코퍼스(v5f 등)는 논문 표에 뭐라고 적나 — 세그먼트·영상·preset 어휘·
+subject 종류가 각각 몇 개인가, 그리고 split 별로 어떻게 갈리나?
+
+`.claude/dataset_v1_vs_v5f.md` 가 같은 수치를 한 번 손으로 냈다 (2026-10-21). 두 번째라 승격한다.
+출처는 코퍼스의 `dynpose/<video>/da3/prompts.json` (세그먼트별 preset·aim·anchor_label·가림률) 과
+`seg_list_*.txt` (split). 뱅크 CSV 가 아니라 **코퍼스에 실제로 구워진 것**을 센다 — 학습이 본 것과 같다.
+
+예시:
+    python3 eval/corpus_stats.py                              # v5f_all noroll train+test
+    python3 eval/corpus_stats.py --corpus <...v5f50k> --split_prefix seg_list_dynpose_s91_noroll
+"""
+import argparse
+import json
+import os.path as osp
+from collections import Counter, defaultdict
+from multiprocessing import Pool
+
+DEF_CORPUS = "/data1/cympyc1785/data/DynPose-LBM/latentcam_dynpose_v5f_all"
+
+
+def load_video(args):
+    corpus, vid = args
+    p = osp.join(corpus, "dynpose", vid, "da3", "prompts.json")
+    try:
+        with open(p, encoding="utf-8") as f:
+            return vid, json.load(f)
+    except Exception:
+        return vid, None
+
+
+def read_split(path):
+    """seg_list 한 줄 = 'dynpose/<video>/<idx>' -> (video, idx)."""
+    out = []
+    with open(path, encoding="utf-8") as f:
+        for ln in f:
+            ln = ln.strip()
+            if not ln:
+                continue
+            parts = ln.split("/")
+            if len(parts) >= 3:
+                out.append((parts[-2], parts[-1]))
+    return out
+
+
+def summarize(name, segs, meta):
+    vids = {v for v, _ in segs}
+    preset, aim, subj, track = Counter(), Counter(), Counter(), 0
+    hole, vis, area, missing = [], [], [], 0
+    per_vid = Counter()
+    for v, i in segs:
+        per_vid[v] += 1
+        m = (meta.get(v) or {}).get(i)
+        if m is None:
+            missing += 1
+            continue
+        p = m.get("preset") or m.get("preset_raw") or "?"
+        preset[p] += 1
+        aim[m.get("aim", "?")] += 1
+        if m.get("anchor_label"):
+            subj[m["anchor_label"]] += 1
+        if "track" in p:
+            track += 1
+        for key, acc in (("hole_fraction", hole), ("subject_visible_frac", vis),
+                         ("subject_area_med", area)):
+            if isinstance(m.get(key), (int, float)):
+                acc.append(m[key])
+    n = len(segs)
+    print(f"\n{'='*78}\n{name}\n{'='*78}")
+    print(f"  세그먼트          {n:>9,}")
+    print(f"  고유 영상         {len(vids):>9,}   (영상당 {n/max(len(vids),1):.2f} 세그먼트, 최대 {max(per_vid.values()) if per_vid else 0})")
+    print(f"  preset 어휘       {len(preset):>9,}")
+    print(f"  subject 종류      {len(subj):>9,}   (anchor_label 고유)")
+    if missing:
+        print(f"  prompts.json 없음 {missing:>9,}  ← 아래 분해에서 빠짐")
+    tot = sum(aim.values()) or 1
+    print(f"\n  aim        " + "  ".join(f"{k} {c:,} ({c/tot*100:.1f}%)" for k, c in aim.most_common()))
+    print(f"  track 계열  {track:,} ({track/tot*100:.1f}%)   비-track {tot-track:,} ({(tot-track)/tot*100:.1f}%)")
+    for lbl, acc in (("hole_fraction", hole), ("subject_visible_frac", vis), ("subject_area_med", area)):
+        if acc:
+            acc = sorted(acc)
+            q = lambda f: acc[min(int(f*len(acc)), len(acc)-1)]
+            print(f"  {lbl:22s} median {q(.5):.4f}   p10 {q(.1):.4f}   p90 {q(.9):.4f}   n={len(acc):,}")
+    print(f"\n  preset 상위 15 (전체 {len(preset)} 종)")
+    for p, c in preset.most_common(15):
+        print(f"     {p:38s} {c:7,}  ({c/tot*100:5.2f}%)")
+    if len(preset) > 15:
+        print(f"     … 그 외 {len(preset)-15} 종 {sum(c for _, c in preset.most_common()[15:]):,}")
+    print(f"\n  subject 상위 15 (전체 {len(subj)} 종)")
+    row = [f"{s}({c:,})" for s, c in subj.most_common(15)]
+    print("     " + ", ".join(row))
+    return dict(n=n, videos=len(vids), presets=len(preset), subjects=len(subj))
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--corpus", default=DEF_CORPUS)
+    ap.add_argument("--split_prefix", default="seg_list_dynpose_s91_noroll")
+    ap.add_argument("--sides", default="train,test")
+    ap.add_argument("--jobs", type=int, default=16)
+    a = ap.parse_args()
+
+    splits = {}
+    for side in a.sides.split(","):
+        p = osp.join(a.corpus, f"{a.split_prefix}_{side}.txt")
+        if not osp.isfile(p):
+            print(f"[skip] {p} 없음")
+            continue
+        splits[side] = read_split(p)
+        print(f"{side:6s} {len(splits[side]):,} 세그먼트  <- {osp.basename(p)}")
+    if not splits:
+        raise SystemExit("split 파일을 못 찾았다")
+
+    vids = sorted({v for s in splits.values() for v, _ in s})
+    print(f"\nprompts.json 읽는 중: 영상 {len(vids):,}개 …")
+    with Pool(a.jobs) as pool:
+        meta = {v: m for v, m in pool.imap_unordered(
+            load_video, [(a.corpus, v) for v in vids], chunksize=32) if m is not None}
+    print(f"  읽음 {len(meta):,} / {len(vids):,}")
+
+    rows = {}
+    for side, segs in splits.items():
+        rows[side] = summarize(f"{osp.basename(a.corpus)}  —  {side}", segs, meta)
+    if len(splits) > 1:
+        allsegs = [s for v in splits.values() for s in v]
+        rows["all"] = summarize(f"{osp.basename(a.corpus)}  —  train+test 합", allsegs, meta)
+
+    print(f"\n{'='*78}\n논문 표용 요약\n{'='*78}")
+    print(f"{'split':10s} {'세그먼트':>10} {'영상':>8} {'preset':>8} {'subject':>9} {'프레임':>12}")
+    for k, r in rows.items():
+        print(f"{k:10s} {r['n']:10,} {r['videos']:8,} {r['presets']:8,} {r['subjects']:9,} {r['n']*49:12,}")
+
+
+if __name__ == "__main__":
+    main()

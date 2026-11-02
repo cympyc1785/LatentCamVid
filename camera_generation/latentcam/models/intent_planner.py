@@ -940,11 +940,20 @@ Return JSON: {{"L1": "..."}}"""
 
 
 def synthesize_l1_verbatim(plan: CanonicalCameraPlan, vocab: PresetVocab, client, caption: str, subject: str = "", scene: str = "", tries: int = 3,
-                           video: str = None, video_fps: float = 2.0, context: dict = None, feedback: str = "", defs: bool = False):
+                           video: str = None, video_fps: float = 2.0, context: dict = None, feedback: str = "", defs: bool = False,
+                           subject_ref: bool = False, scene_note: bool = False):
     """[R496] L1 만, subject 는 `subject` 문자열을 그대로 포함 (대소문자 무시). subject 가 비면 (targetless) 규칙 없음.
-    [R509] `feedback` = 앞 시도가 검수 (judge_l1) 에서 떨어진 이유 · `defs` = v2 단위 정의를 붙인다. 둘 다 기본값이면 예전 프롬프트 그대로."""
+    [R509] `feedback` = 앞 시도가 검수 (judge_l1) 에서 떨어진 이유 · `defs` = v2 단위 정의를 붙인다. 둘 다 기본값이면 예전 프롬프트 그대로.
+    [R693] free-moving 용 — `subject_ref` = subject 지칭구를 그대로 넣되 기준점으로만 (따라가기·겨냥·중앙 유지 금지),
+    `scene_note` = 주변 장면을 짧게 덧붙인다. 둘 다 기본 False 면 예전 프롬프트 그대로."""
     rule = (f'Refer to the subject using exactly this phrase, copied word for word: "{subject}".' if subject else
             "The move is not about any particular subject; do not name one.")
+    if subject_ref and subject:
+        rule = (f'Mention the subject using exactly this phrase, copied word for word: "{subject}", but only as a reference point in the scene '
+                '(e.g. "past ...", "beside ...", "with ... in view"). The camera does not follow it, aim at it, or keep it centered.')
+    if scene_note:
+        rule += (" Also add one short phrase about the setting (e.g. \"in a kitchen\", \"along a busy street\", \"on a grassy field\"); "
+                 "do not list objects and do not name other people or animals.")
     prompt = L1_VERBATIM_PROMPT.format(scene=scene or (plan.target_text or "a scene"), caption=caption, move=vocab.describe(plan.preset),
                                        subject_rule=rule, video_note=VIDEO_NOTE if video else "", context=context_block(context))
     banned = []

@@ -26,6 +26,8 @@
 
 ### Added
 
+- **`latentcam/models/intent_planner.py`** (R693). `synthesize_l1_verbatim` 에 free-moving 용 옵션 두 개 (기본 False → 예전 프롬프트 그대로): `subject_ref` = subject 지칭구를 그대로 넣되 기준점으로만 (따라가기·겨냥·중앙 유지 금지), `scene_note` = 장면 한 구절 (물체 나열·다른 사람/동물 이름 금지). v5f_all free 세그먼트 L1s2e 텍스트 재생성 (`prompts_intent_L1s2e_subj.json`) 에 사용.
+
 - **`dataset/fit/bank/molmo2_track_lift.py` `--graph_root` · `--text_json`, `dataset/eval/subject_find_compare.py` `--corpus_root` · `--graph_root` · `--sam3_root` · `--pairs_file` · `--found_dir`** (R691). SAM3 noun + Molmo2 점 vote subject 찾기를 v5f 코퍼스 (out_dynpose_v5) 와 쌍별 임의 텍스트 (`{"<video>__<anchor>": {"noun","phrase"}}` — GT 지칭구 / 모델 입력 캡션에서 뽑은 구) 로 돌리고, 외부 vote 폴더를 같은 정의 (프레임 IoU≥0.5 hit, 쌍 성공 = hit ≥0.5, 3D 오차) 로 채점. 안 주면 예전 동작 (d200 · out_dynpose · instance_desc/라벨). 사용자 11-02 "SAM3+Molmo2 로 subject 일치율 — GT text 와 input text 둘 다".
 
 - **`latentcam/models/camera_diffusion_model_latent.py` · `main/train_latent_cam_dm.py` · `scripts/eval_testset.py`** (R684). 전부 cross-attention DiT 에 4D 점 구름 조건 (`scene_points4d_cond`) — MMDiT v2 R582 와 같은 토큰화 (정적 FPS 점 MLP · 동적 프레임별 query pool + 카메라 토큰 시간축 PE · null 토큰 · dropout) 를 dense 기하와 같은 0 초기화 gated CA (`pc_layers`·`pc_gate`) 로, `video_point_pe` (Molmo2 패치 3D PE, `vp_mlp`) 도 DiT 에서. 모듈은 `__init__` 맨 끝에서만 만들어 끄면 state_dict·초기화·forward 가 예전과 비트 동일 (old/new 같은 seed 비교 확인, R612 smoke 키 그대로). `dit_pc_kw(cfg)` 를 train·eval 공용으로. 사용자 11-02 2×2 arm (MMDiT/DiT × dense/4D) 의 DiT×4D 칸.

@@ -677,6 +677,17 @@ def dense_depth_on_gpu(raw, dynbits, ns, device):
     return x.half().float()
 
 
+def dit_pc_kw(cfg):
+    """[R684] DiT (cross-attention) 판 4D 점 구름 · Molmo2 패치 3D PE kwargs (train·eval 공용). 꺼져 있으면 빈 dict = 예전과 같다."""
+    kw = {}
+    if getattr(cfg, 'scene_points4d_cond', False):
+        kw.update(pc_cond=True, pc_dyn_queries=int(getattr(cfg, 'pc_dyn_queries', 8)), pc_dropout=float(getattr(cfg, 'pc_dropout', 0.1)))
+    if getattr(cfg, 'video_point_pe', False):
+        assert getattr(cfg, 'video_patch_points', False), "video_point_pe 는 video_patch_points=true (patch_points_8x8) 가 필요"
+        kw['video_point_pe'] = True
+    return kw
+
+
 def mmdit_kw(cfg):
     """[R582] MMDiT 전용 kwargs (train·eval 공용). 4D 점 구름 · Molmo2 패치 3D PE 를 켜고, depth 영상을 껐으면 모듈도 안 만든다.
     R580 (depth_vid_cond=true, 점 없음) 은 빈 dict 라 예전과 같다."""
@@ -1139,7 +1150,10 @@ def train():
                   f"depth_vid={model.depth_vid_cond} params={sum(p.numel() for n, p in model.named_parameters() if n.startswith(('pc_', 'vp_')))}", flush=True)
     elif cfg.point_encoder != 'custom':
         model = CameraDiffusionModel(cam_dim=cfg.cam_dim + _FR, **track_kw(cfg, _track_dim),
-                                     **_geo_kw, **_vid_kw, **_sp_kw)
+                                     **_geo_kw, **_vid_kw, **_sp_kw, **dit_pc_kw(cfg))
+        if getattr(model, 'pc_cond', False) or getattr(model, 'video_point_pe', False):   # [R684] 모듈 확인 (R382 규칙)
+            print(f"(model) scene_points4d (DiT CA): pc_cond={model.pc_cond} queries={model.pc_dq_n} dropout={model.pc_dropout} video_point_pe={model.video_point_pe} "
+                  f"params={sum(p.numel() for n, p in model.named_parameters() if n.startswith(('pc_', 'vp_')))}", flush=True)
     else:
         model = CameraDiffusionModel(cam_dim=cfg.cam_dim + _FR, **track_kw(cfg, _track_dim),
                                      pc_encoder=pc_encoder, **_geo_kw, **_vid_kw, **_sp_kw)

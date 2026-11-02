@@ -227,6 +227,10 @@ class CameraDiffusionModel(nn.Module):
         start_pose_noise=0.0,
         geo_in_mlp=False,
         geo_pe=False,
+        pc_cond=False,
+        pc_dyn_queries=8,
+        pc_dropout=0.1,
+        video_point_pe=False,
     ):
         super().__init__()
 
@@ -536,6 +540,64 @@ class CameraDiffusionModel(nn.Module):
 
         self.geo_encoder = geo_encoder
 
+        # [R684] 4D 점 구름 조건 (정적 FPS 점 + 동적 프레임별 점) — MMDiT v2 의 R582 토큰화 (pc_mlp_s/pc_mlp_d/pc_dq/pc_dpool) 를 그대로 쓰고
+        #   토큰을 dense 기하 (dv_*) 와 같은 **gated cross-attention** (0 초기화 gate, 층마다) 으로 넣는다. 사용자 11-02 2×2 arm
+        #   "MMDiT vs 다 cross-attention × dense depth vs 4d point cloud" 의 DiT×4D 칸. 항상 유효한 null 토큰 1 개 (점이 다 빠졌을 때 물러설 곳).
+        #   video_point_pe: Molmo2 패치 토큰 (프레임당 8x8) 에 패치 3D 위치 PE (0 초기화) — MMDiT 와 같은 식.
+        #   **맨 끝에서 만든다** — off (기본) 면 모듈이 하나도 안 생겨 state_dict·초기화 RNG 순서가 예전과 비트 동일.
+        self.pc_cond, self.pc_dq_n, self.pc_dropout, self.video_point_pe = bool(pc_cond), int(pc_dyn_queries), float(pc_dropout), bool(video_point_pe)
+        if self.pc_cond or self.video_point_pe:
+            self.register_buffer("pc_freq", 2.0 ** torch.arange(-4, 4, dtype=torch.float32), persistent=False)
+            _fdim = 3 + 3 * 2 * 8
+        if self.pc_cond:
+            self.pc_mlp_s = nn.Sequential(nn.Linear(_fdim, hidden_dim), nn.SiLU(), nn.Linear(hidden_dim, hidden_dim))
+            self.pc_mlp_d = nn.Sequential(nn.Linear(_fdim, hidden_dim), nn.SiLU(), nn.Linear(hidden_dim, hidden_dim))
+            self.pc_dq = nn.Parameter(torch.randn(self.pc_dq_n, hidden_dim) * 0.02)
+            self.pc_dpool = CrossAttention(hidden_dim, num_heads)
+            self.pc_dpool_ln = nn.LayerNorm(hidden_dim)
+            self.pc_dempty = nn.Parameter(torch.zeros(1, 1, hidden_dim))
+            self.pc_type = nn.Parameter(torch.zeros(2, hidden_dim))          # [정적, 동적]
+            self.pc_null = nn.Parameter(torch.zeros(1, 1, hidden_dim))
+            self.pc_gate = nn.Parameter(torch.zeros(num_layers))
+            self.pc_layers = nn.ModuleList([
+                nn.ModuleList([nn.LayerNorm(hidden_dim), CrossAttention(hidden_dim, num_heads),
+                               FusedMLP(hidden_dim, dropout, nn.GELU, hidden_layer_multiplier=4)])
+                for _ in range(num_layers)])
+        if self.video_point_pe:
+            self.vp_mlp = nn.Sequential(nn.Linear(_fdim, hidden_dim), nn.SiLU(), nn.Linear(hidden_dim, hidden_dim))
+            nn.init.zeros_(self.vp_mlp[-1].weight); nn.init.zeros_(self.vp_mlp[-1].bias)
+            self.vp_none = nn.Parameter(torch.zeros(hidden_dim))
+        self._vp_cur = None
+
+    def _pc_fourier(self, p):
+        p = p.clamp(-50, 50)
+        ang = p[..., None] * self.pc_freq.to(p.dtype) * math.pi
+        return torch.cat([p, ang.sin().flatten(-2), ang.cos().flatten(-2)], -1)
+
+    def _pc_tokens(self, T, pc_static, pc_static_valid, pc_dyn, pc_dyn_valid, dtype):
+        """[R684] → (tok (B,L,H), key_padding_mask (B,L) True=가림). MMDiT v2 forward 의 [R582] 블록과 같은 식."""
+        B = (pc_static if pc_static is not None else pc_dyn).shape[0]; dev = self.pc_dq.device; H = self.pc_dq.shape[-1]
+        parts, masks = [self.pc_null.to(dtype).expand(B, -1, -1)], [torch.ones(B, 1, dtype=torch.bool, device=dev)]
+        if pc_static is not None:                                        # 정적 점: 시간 PE 없음
+            parts.append(self.pc_mlp_s(self._pc_fourier(pc_static.to(dtype))) + self.pc_type[0].to(dtype))
+            m = pc_static_valid.bool()
+            if self.training and self.pc_dropout > 0:
+                m = m & (torch.rand(B, 1, device=dev) >= self.pc_dropout)
+            masks.append(m)
+        if pc_dyn is not None:                                           # 동적 점: 프레임마다 Q 토큰 + 카메라 토큰과 같은 시간축 PE
+            Td, Nd, Q = pc_dyn.shape[1], pc_dyn.shape[2], self.pc_dq_n
+            dfe = self.pc_mlp_d(self._pc_fourier(pc_dyn.to(dtype))).reshape(B * Td, Nd, H)
+            kv = torch.cat([self.pc_dempty.to(dtype).expand(B * Td, 1, H), dfe], 1)
+            kpm = ~torch.cat([torch.ones(B * Td, 1, dtype=torch.bool, device=dev), pc_dyn_valid.reshape(B * Td, Nd).bool()], 1)
+            dtok = self.pc_dpool_ln(self.pc_dpool(self.pc_dq.to(dtype)[None].expand(B * Td, -1, -1), kv, key_padding_mask=kpm)).reshape(B, Td * Q, H)
+            tpos = (torch.arange(Td, device=dev, dtype=torch.float32) * (T - 1) / max(Td - 1, 1)).repeat_interleave(Q)
+            dtok = dtok + positional_encoding_at(tpos, H).to(dtype)[None] + self.pc_type[1].to(dtype)
+            m = pc_dyn_valid.bool().any(-1).repeat_interleave(Q, 1)
+            if self.training and self.pc_dropout > 0:
+                m = m & (torch.rand(B, 1, device=dev) >= self.pc_dropout)
+            parts.append(dtok); masks.append(m)
+        return torch.cat(parts, 1), ~torch.cat(masks, 1)
+
     def _readout_geo_tok(self, geo_emb, geo_mask, B, device):
         """[R292] readout 용 geo 토큰 (아래 geo CA 와 같은 투영) — 꺼져 있거나 geo 가 없으면 (None, None)."""
         if not getattr(self, 'peav_readout_geo', False) or geo_emb is None:
@@ -587,6 +649,11 @@ class CameraDiffusionModel(nn.Module):
         vt = self.video_proj(self.video_ln(video_emb))
         vt = vt + positional_encoding(
             vt.shape[-2], vt.shape[-1], device=device).unsqueeze(0).expand(B, -1, -1)
+        if getattr(self, '_vp_cur', None) is not None:                     # [R684] Molmo2 패치 3D 위치 PE (MMDiT video_point_pe 와 같은 식)
+            vp, vpv = self._vp_cur
+            assert vp.shape[1] * vp.shape[2] == vt.shape[1], f"video_points {tuple(vp.shape)} vs video 토큰 {vt.shape[1]}"
+            pe = self.vp_mlp(self._pc_fourier(vp.to(vt.dtype).reshape(B, -1, 3)))
+            vt = vt + torch.where(vpv.reshape(B, -1, 1).bool(), pe, self.vp_none.to(vt.dtype).expand_as(pe))
         if video_mask is not None:
             vt = vt * video_mask.unsqueeze(-1)
         if self.video_text_dim > 0 and video_text_emb is not None:
@@ -607,8 +674,10 @@ class CameraDiffusionModel(nn.Module):
 
     def forward(self, x_t, t, text_emb, text_mask, geo_emb=None, geo_mask=None, cond=None,
                 video_emb=None, video_mask=None, video_text_emb=None, video_text_mask=None,
-                start_pose=None, video_points=None, video_points_valid=None, subject_pts=None, occ_grid=None, depth_vid=None, dv_cam=None):
+                start_pose=None, video_points=None, video_points_valid=None, subject_pts=None, occ_grid=None, depth_vid=None, dv_cam=None,
+                pc_static=None, pc_static_valid=None, pc_dyn=None, pc_dyn_valid=None):
         self.text_cross_attn_weight = None
+        self._vp_cur = (video_points, video_points_valid) if (getattr(self, 'video_point_pe', False) and video_points is not None) else None   # [R684]
         # [new 2026-09-03] video CA. `video_latent_dim==0` 이거나 video_emb 가 없으면 이 스트림은
         # 통째로 건너뛴다 = 기존 경로와 동일.
         has_video = (self.video_latent_dim > 0) and (video_emb is not None)
@@ -789,6 +858,10 @@ class CameraDiffusionModel(nn.Module):
                     q = q + rmlp(ln_m(q))
                 dv_tok = self.dv_rs_out(q)
 
+        pc_tok = pc_kpm = None
+        if getattr(self, 'pc_cond', False) and (pc_static is not None or pc_dyn is not None):   # [R684]
+            pc_tok, pc_kpm = self._pc_tokens(T, pc_static, pc_static_valid, pc_dyn, pc_dyn_valid, x_t.dtype)
+
         h = self.cam_in(x_t)
 
         pos_emb = positional_encoding(T, h.shape[-1], device=device).unsqueeze(0).expand(B, -1, -1)
@@ -905,6 +978,11 @@ class CameraDiffusionModel(nn.Module):
                 dnorm, dv_ca, dmlp = self.dv_layers[_li]
                 dx = dv_ca(dnorm(h), dv_tok.to(h.dtype))
                 h = h + self.dv_gate[_li] * (dmlp(dx) + dx)
+
+            if pc_tok is not None:                                                        # [R684] 4D 점 CA (0 초기화 gate)
+                pnorm, pc_ca, pmlp = self.pc_layers[_li]
+                px = pc_ca(pnorm(h), pc_tok.to(h.dtype), key_padding_mask=pc_kpm)
+                h = h + self.pc_gate[_li] * (pmlp(px) + px)
 
             if tx_tok is not None:                                                        # [R577] track·box CA (0 초기화 gate)
                 tnorm, tx_ca, tmlp = self.tx_layers[_li]

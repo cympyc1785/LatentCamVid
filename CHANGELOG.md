@@ -26,6 +26,8 @@
 
 ### Added
 
+- **`latentcam/models/camera_diffusion_model_latent.py` · `main/train_latent_cam_dm.py` · `scripts/eval_testset.py`** (R684). 전부 cross-attention DiT 에 4D 점 구름 조건 (`scene_points4d_cond`) — MMDiT v2 R582 와 같은 토큰화 (정적 FPS 점 MLP · 동적 프레임별 query pool + 카메라 토큰 시간축 PE · null 토큰 · dropout) 를 dense 기하와 같은 0 초기화 gated CA (`pc_layers`·`pc_gate`) 로, `video_point_pe` (Molmo2 패치 3D PE, `vp_mlp`) 도 DiT 에서. 모듈은 `__init__` 맨 끝에서만 만들어 끄면 state_dict·초기화·forward 가 예전과 비트 동일 (old/new 같은 seed 비교 확인, R612 smoke 키 그대로). `dit_pc_kw(cfg)` 를 train·eval 공용으로. 사용자 11-02 2×2 arm (MMDiT/DiT × dense/4D) 의 DiT×4D 칸.
+
 - **`dataset/configs/bank/r678_trumans_g20_visible.json` (새)** (R678). TRUMANS 학습 GT 를 소스 영상에 **보이는 것만** 으로 판정 (v5f 와 같은 기준, 사용자 11-02 "A 로 먼저"): r677 에서 `--collision_source depth` · `--ray_gate` 끔 · `--subject_screen render` · mesh 단계 생략. 파일럿 4 클립 사용 가능 행 35 → 40, τ 중앙 커짐. B (r677, 안 보이는 geometry 포함) 는 주변 geometry 조건 (4D 점) 학습 때 쓰도록 기록.
 
 - **`dataset/configs/bank/r677_trumans_g20_both.json` (새)** (R677). r675 와 같고 fit `--collision_source both` (GT mesh 점유격자 ∪ 소스 GT depth shell). 파일럿 4 클립: 사용 가능 행 수 동일 (10·10·7·8), fit 시간 평균 82 → 112 s (클립당 뱅크 약 410 → 440 s). 사용자 11-02 "시간상 큰 차이가 없으면 둘 다 쓰자". τ 뱅크는 r675 것 공유.

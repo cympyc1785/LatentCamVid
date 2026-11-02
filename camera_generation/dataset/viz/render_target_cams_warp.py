@@ -29,14 +29,14 @@ from lbm.render import add_cloud_source_args, open_renderer                     
 from viz.render_bank_videos import render_variant, write_video              # noqa: E402
 
 
-def training_target_jobs(dl3dv_root: str, scene: str, per_preset: int):
+def training_target_jobs(dl3dv_root: str, scene: str, per_preset: int, subdir: str = "vista4d", keys_only=None):
     """`--from_target_poses`: 학습이 보는 `da3/target_poses.npz` 에서 preset 당 앞 N 변이.
 
     w2c (V,T,4,4) -> c2w, K 는 (V,T,3,3) 픽셀 공간 (`render_target_poses_depth.load_targets`
     와 같은 규약). preset 은 prompts.json 의 seg key 매핑에서 읽는다. 반환은 cameras 모드와
     같은 (name, c2w (T,4,4), intr (T,4)) — 하류 렌더 경로를 하나로 유지하기 위함.
     """
-    base = path.join(dl3dv_root, "vista4d", scene, "da3")
+    base = path.join(dl3dv_root, subdir, scene, "da3")   # [R704] --corpus_subdir (기본 vista4d = 예전)
     npz = np.load(path.join(base, "target_poses.npz"), allow_pickle=False)
     c2w_all = np.linalg.inv(np.asarray(npz["extrinsics"], dtype=np.float64))
     K_all = np.asarray(npz["intrinsics"], dtype=np.float64)          # (V,T,3,3)
@@ -47,14 +47,16 @@ def training_target_jobs(dl3dv_root: str, scene: str, per_preset: int):
     for v, key in enumerate(keys):
         # 옛 코퍼스는 `straight_ease` 라 적고 `dolly_in` 을 굽는다. 이 이름이 곧 렌더 파일 이름이라
         # 안 풀면 산출물 이름이 궤적과 어긋난다 (§`lbm.presets.row_preset`).
+        if keys_only and key not in keys_only:   # [R704] --keys: 이 seg key 만 (per_preset 무시)
+            continue
         entry = prompts.get(key, {})
         preset = row_preset(entry) if entry.get("preset") else "?"
-        if seen.get(preset, 0) >= per_preset:
+        if not keys_only and seen.get(preset, 0) >= per_preset:
             continue
         seen[preset] = seen.get(preset, 0) + 1
         intr = np.stack([K_all[v, :, 0, 0], K_all[v, :, 1, 1],
                          K_all[v, :, 0, 2], K_all[v, :, 1, 2]], axis=1)   # (T,4)
-        picked.append((preset if per_preset == 1 else f"{preset}#{seen[preset]}",
+        picked.append((f"k{key} {preset}" if keys_only else preset if per_preset == 1 else f"{preset}#{seen[preset]}",
                        c2w_all[v], intr))
     return picked
 
@@ -63,14 +65,15 @@ def main(args):
     makedirs(args.out_dir, exist_ok=True)
     index = {}
     for scene in args.scenes:
-        out_root = path.join(CLOUD_ROOT, "out")
+        out_root = args.out_root or path.join(CLOUD_ROOT, "out")   # [R704] --out_root (예 out_dynpose_v5)
         # npz 모드만 cloud.npz 를 요구한다 — memory 모드는 recon 에서 그 자리에 굽는다.
         if args.cloud_source == "npz" and not path.isfile(
                 path.join(out_root, scene, "cloud.npz")):
             print(f"[skip] {scene}: cloud.npz 없음")
             continue
         if args.from_target_poses:
-            jobs = training_target_jobs(args.dl3dv_root, scene, args.per_preset)
+            jobs = training_target_jobs(args.dl3dv_root, scene, args.per_preset, args.corpus_subdir,
+                                        set(args.keys.get(scene, [])) if args.keys else None)
         else:
             jobs = []
             for npz_path in sorted(glob(path.join(args.root, "cameras", scene, "*.npz"))):
@@ -147,4 +150,11 @@ if __name__ == "__main__":
     parser.add_argument("--per_preset", type=int, default=1)
     parser.add_argument("--dl3dv_root",
                         default="/data1/cympyc1785/data/Vista4D-Eval-Data/latentcam_da3")
-    main(parser.parse_args())
+    # [R704] v5f (dynpose) 코퍼스: --dl3dv_root <v5f_all> --corpus_subdir dynpose --out_root out_dynpose_v5 --eval_data DynPose-100K --cloud_source memory
+    parser.add_argument("--corpus_subdir", default="vista4d")
+    parser.add_argument("--out_root", default="")
+    parser.add_argument("--keys", nargs="*", default=None)   # scene:key,key (scene 별 seg key)
+    args = parser.parse_args()
+    if args.keys:
+        args.keys = {x.split(":")[0]: x.split(":")[1].split(",") for x in args.keys}
+    main(args)

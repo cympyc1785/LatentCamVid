@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Fixed
+- `viz/subject_find_overlay.py` gt_masks — 앵커 노드의 `merged_from` 중 `"dyn#17"` 같은 문자열 track 도 mask 에 포함 (예전엔 int 만 봐서 병합된 형제 트랙이 빠졌다, R713).
 
 - **`dataset/fit/caption/caption_cameras_datadop.py`** (R665). latentcam set 에서 split 의 entry 이름을 `target_poses.npz` 행 번호로 쓰던 것을 `keys` 이름으로 찾도록 — ReCamMaster 코퍼스 (keys 1·2·3) 에서 한 칸 밀리고 마지막 entry 가 IndexError. v5f 는 keys = 0..N-1 이라 결과 동일 (300 장면 표본 실측).
 - **`dataset/eval/text_traj_consistency.py`** (R665). cinesync 형식의 다른 코퍼스용 `--v5_root` · `--segs` · `--mr_json` · `--label` · `--tag_subdir` (비우면 v5f_full 그대로).
@@ -25,6 +26,8 @@
 - **`dataset/viz/viser_cloud.py`** (R607). GUI 기본값: `source cameras` 켬 (예전 꺼짐 = `--no_source_on`) · `dynamic frames` 초기 `interval` (`--dyn_frames`, 예전 current frame) · `camera thickness` 초기 0.05 (`--cam_lw`). 소스 카메라 기본색 파랑 (0,0,255) — 예전 회색은 `--src_color 140,140,140` (R608).
 
 ### Added
+- `fit/ingest/dynpose_dynamic_mask_from_seg.py` `--extra_static_json` ({video: [SAM3 track id]} 를 합집합에서 더 뺌) · `--keep_prior_demotion` (원본 from_seg.json 의 D177 강등 이어받기) · `--out_eval_data` (원본 recon 대신 새 eval 루트에 dynamic_mask 만 실제 폴더, 나머지는 심볼릭 링크). 기본 꺼짐 = 예전 동작 (R717, v5f dynamic/static B안 — 원본 보호).
+- `viz/render_target_cams_warp.py` `--corpus_subdir --out_root --keys` — dynpose 코퍼스 target 포즈 depth warp (R704).
 
 - **`dataset/fit/graph/describe_instances_vlm.py --validate_v2 --max_words N`** (R700). 금지어 (frame·camera·video …) 를 낱말 단위로 보고 라벨에 든 금지어는 허용 ("picture frame"·"doorframe"), description 최대 낱말 수 인자화. 기본 끔·14 = 예전 검사 그대로. v5f exhausted 600 노드 중 453 을 VLM 문구로 회복 (원인: 부분문자열 금지어 282 · 14 낱말 초과 269 · base noun 64).
 

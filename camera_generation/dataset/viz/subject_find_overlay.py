@@ -36,7 +36,9 @@ def gt_masks(v, aid):
     node = {n["id"]: n for n in json.load(open(f"{G}/{v}/scene_graph.json"))["nodes"]}[aid]
     sub = "seg_instances" if aid.startswith("dyn") else "seg_instances_static"
     meta = json.load(open(f"{SEG}/{sub}/{v}/meta.json")); mz = np.load(f"{SEG}/{sub}/{v}/masks.npz")
-    ids = {node.get("track_id")} | set(node.get("merged_from") or []); out = {}
+    # [R713] merged_from 은 "dyn#17" 같은 문자열이라 예전 합집합이 정수 id 와 안 맞아 병합 트랙을 빠뜨렸다 — 같은 kind 의 번호로 푼다
+    ids = {node.get("track_id")} | {int(t.split("#")[1]) for t in (node.get("merged_from") or []) if isinstance(t, str) and t.split("#")[0] == node["kind"] and t.split("#")[-1].isdigit()} \
+        | {t for t in (node.get("merged_from") or []) if isinstance(t, int)}; out = {}
     for f in range(len(meta["frames"])):
         k = [i for i, b in enumerate(meta["frames"][f]) if b.get("id") in ids]
         if k:

@@ -21,8 +21,13 @@ env: 아무거나 (numpy + PIL)
     # 정지 소품 강등 (scene_graph.json 이 먼저 있어야 한다)
     python fit/ingest/dynpose_dynamic_mask_from_seg.py --eval_data /data1/.../DynPose-LBM \
         --demote_static_objects --output_root out_dynpose --dry_run
+    # R717 (B안 정지/이동 판정) — 원본은 그대로 두고 새 eval 루트에만 쓴다
+    python fit/ingest/dynpose_dynamic_mask_from_seg.py --eval_data .../DynPose-100K \
+        --extra_static_json tmp/r717/static_tracks.json --keep_prior_demotion \
+        --out_eval_data .../DynPose-100K-nd --videos ...
 """
 import json
+import os
 from argparse import ArgumentParser
 from glob import glob
 from os import path
@@ -110,6 +115,12 @@ def main(args):
     category_of = load_categories(args.noun_category)[0] if args.demote_static_objects else None
     out_root = path.join(ROOT, args.output_root)
     rows, no_graph, unknown_tracks = [], [], 0
+    extra_static = {}
+    if args.extra_static_json:
+        with open(args.extra_static_json, encoding="utf-8") as file:
+            extra_static = json.load(file)                 # {video: [SAM3 track id]}
+    if args.extra_static_json and not args.videos:
+        videos = sorted(extra_static)
     for video in videos:
         seg_path = path.join(root, "seg_instances", video, "masks.npz")
         mask_dir = path.join(root, "recon_and_seg", video, "dynamic_mask")
@@ -136,6 +147,14 @@ def main(args):
                 graphed = set().union(*[node_track_ids(n) for n in graph["nodes"]
                                         if n["kind"] == "dyn"]) if graph["nodes"] else set()
                 unknown_tracks += len({int(i["id"]) for f in meta["frames"] for i in f} - graphed)
+        if args.keep_prior_demotion:
+            # R717. 원본에 이미 구운 D177 강등을 그대로 이어받는다 (원본 from_seg.json 기록).
+            prior = path.join(mask_dir, "from_seg.json")
+            if path.isfile(prior):
+                with open(prior, encoding="utf-8") as file:
+                    demoted |= {int(t) for t in json.load(file).get("demoted_track_ids", [])}
+        extra = {int(t) for t in extra_static.get(video, [])}
+        demoted |= extra
         keep = None if not demoted else {int(i["id"]) for f in meta["frames"]
                                          for i in f} - demoted
         new = build_union(z, meta, keep) if keep is not None else union
@@ -145,20 +164,36 @@ def main(args):
         flip_frac = flipped / max(float(union.mean()), 1e-9)
 
         pngs = sorted(glob(path.join(mask_dir, "*.png")))
+        if args.out_eval_data:
+            # R717. 원본 recon 폴더는 손대지 않는다: 새 루트에 영상 폴더를 만들고 dynamic_mask 만
+            # 실제 폴더, 나머지 (cameras.npz · depths · sky_mask · video.mp4 …) 는 원본으로 심볼릭 링크.
+            src_dir = path.join(root, "recon_and_seg", video)
+            dst_dir = path.join(args.out_eval_data, "eval_data", "recon_and_seg", video)
+            mask_dir_out = path.join(dst_dir, "dynamic_mask")
+            if not args.dry_run:
+                os.makedirs(mask_dir_out, exist_ok=True)
+                for name in os.listdir(src_dir):
+                    link = path.join(dst_dir, name)
+                    if name != "dynamic_mask" and not path.lexists(link):
+                        os.symlink(path.join(src_dir, name), link)
+            pngs = [path.join(mask_dir_out, path.basename(p)) for p in pngs]
+        else:
+            mask_dir_out = mask_dir
         assert len(pngs) == new.shape[0], f"{video}: 프레임 수 불일치 {len(pngs)} vs {new.shape[0]}"
         if not args.dry_run:
             for f, png in enumerate(pngs):
                 frame = new[f]
-                if frame.shape != np.array(Image.open(png)).shape:
+                ref = path.join(mask_dir, path.basename(png))   # 크기 기준 = 원본 png
+                if frame.shape != np.array(Image.open(ref)).shape:
                     frame = np.array(Image.fromarray(frame.astype(np.uint8) * 255)
-                                     .resize(Image.open(png).size, Image.NEAREST)) > 0
+                                     .resize(Image.open(ref).size, Image.NEAREST)) > 0
                 Image.fromarray((frame * 255).astype(np.uint8)).save(png)
             # D176. **완료 마커**. png 만 보면 "이 단계가 안 돌아서 placeholder(전부 0)" 와 "돌았는데
             # SAM3 가 아무것도 못 찾음" 이 구분되지 않는다 (`dynpose_ingest.py:177` 이 all-zero
             # placeholder 를 쓴다). 그 구분이 안 되면 cloud 를 조용히 전부-정적으로 굽게 된다 —
             # 실제로 dynpose 표본의 39% 가 그렇게 구워졌다 (`lbm/cloud.py` §empty_dynmask).
             # `*.png` 만 읽는 `load_masks` 에는 영향이 없다.
-            with open(path.join(mask_dir, "from_seg.json"), "w", encoding="utf-8") as file:
+            with open(path.join(mask_dir_out, "from_seg.json"), "w", encoding="utf-8") as file:
                 json.dump({"format": "dynmask_from_seg_v1", "video": video,
                            "num_frames": int(new.shape[0]), "mean": float(new.mean()),
                            "seg_mtime": path.getmtime(seg_path),
@@ -174,6 +209,8 @@ def main(args):
                                               "path_ratio": round(r[4], 4)}
                                              for r in plan if r[5]],
                            "mean_before_demote": float(union.mean()),
+                           "extra_static_track_ids": sorted(extra),
+                           "keep_prior_demotion": bool(args.keep_prior_demotion),
                            "flipped_pixel_frac": round(flip_frac, 4)},
                           file, ensure_ascii=False, indent=2)
         rows.append((video, len(meta["frames"]), float(union.mean()), float(new.mean()),
@@ -222,4 +259,10 @@ if __name__ == "__main__":
     # 셔츠는 순변위가 0 에 가깝다. 다만 옷걸이에 걸린 셔츠는 강등이 맞아서 손잡이를 남긴다.
     parser.add_argument("--demote_worn", action="store_true", default=False)
     parser.add_argument("--dry_run", action="store_true", default=False)
+    # R717 (B안, 기본 꺼짐 = 예전 동작). 영상별로 합집합에서 더 뺄 SAM3 track id ({video: [id]}).
+    parser.add_argument("--extra_static_json", default=None, type=str)
+    # 원본 from_seg.json 의 D177 강등 트랙도 같이 뺀다 (원본 mask 와 같은 출발점).
+    parser.add_argument("--keep_prior_demotion", action="store_true", default=False)
+    # 주면 원본 recon 대신 <out_eval_data>/eval_data/recon_and_seg/<v>/dynamic_mask 에 쓴다 (원본 보호).
+    parser.add_argument("--out_eval_data", default=None, type=str)
     main(parser.parse_args())

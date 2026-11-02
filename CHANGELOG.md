@@ -26,6 +26,8 @@
 
 ### Added
 
+- **`dataset/viz/subject_find_overlay.py --graph_root --text_json`** (R698). scene_graph 루트 (기본 out_dynpose = 예전 그대로) 와 지칭구 override 를 인자로 — v5f (out_dynpose_v5) · R691 GT 지칭구 투표 실패 사례 영상에 사용.
+
 - **`dataset/fit/graph/describe_instances_vlm.py --nodes_json`** (R694). 영상마다 다른 지정 노드 (`{video: [node_id]}`) 만 설명 — `--nodes` 보다 우선, 안 주면 예전과 같다. v5f nogtcoll 세그먼트 중 앵커 지칭구가 없는 5,646 노드 (4,476 편) 를 예전 지칭구 방식 그대로 `out_dynpose_v5/<v>/instance_desc_r694.json` 에 채우는 데 사용.
 
 - **`latentcam/models/intent_planner.py`** (R693). `synthesize_l1_verbatim` 에 free-moving 용 옵션 두 개 (기본 False → 예전 프롬프트 그대로): `subject_ref` = subject 지칭구를 그대로 넣되 기준점으로만 (따라가기·겨냥·중앙 유지 금지), `scene_note` = 장면 한 구절 (물체 나열·다른 사람/동물 이름 금지). v5f_all free 세그먼트 L1s2e 텍스트 재생성 (`prompts_intent_L1s2e_subj.json`) 에 사용.

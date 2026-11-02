@@ -53,7 +53,12 @@ def meth_masks(root, m, v, aid):
     return (np.unpackbits(z["masks"], axis=-1, count=int(z["W"])).astype(bool) if bool(z["ok"]) else None), how
 
 
+TEXT = {}   # [R698] --text_json ({"<video>__<anchor>": {"phrase"}}) — 있으면 그 지칭구를 표시
+
+
 def phrase(v, aid):
+    if f"{v}__{aid}" in TEXT:
+        return TEXT[f"{v}__{aid}"]["phrase"]
     sys.path.insert(0, f"{R}/camera_generation/dataset/fit/bank")
     import molmo2_track_lift as T
     return T.phrase(v, aid)[len("Track "):].rstrip(".")
@@ -192,7 +197,14 @@ def main():
     ap.add_argument("--tag", default="")                               # 출력 이름 앞머리 (기본 = --select)
     ap.add_argument("--show_iou", type=int, default=1)                 # 0 = 정답률 (IoU) 표시 안 함 — 출력 그대로만 비교
     ap.add_argument("--first", type=int, default=0)                    # >0 = pairs.json 앞 n 쌍 그대로 (선택 규칙 없이)
+    ap.add_argument("--graph_root", default=None)                      # [R698] scene_graph 루트 (기본 out_dynpose = v1/d200). v5f = out_dynpose_v5
+    ap.add_argument("--text_json", default=None)                       # [R698] 지칭구 override (molmo2_track_lift --text_json 과 같은 형식)
     a = ap.parse_args()
+    global G
+    if a.graph_root:
+        G = a.graph_root
+    if a.text_json:
+        TEXT.update(json.load(open(a.text_json)))
     sys.path.insert(0, V4)
     want = a.methods.split(","); _by = {x[0]: x for x in METHODS}; methods = [_by[k] for k in want if k in _by]   # --methods 순서대로
     ev = {}

@@ -39,6 +39,7 @@ away from the fence"` / `"the camel facing forward"` 로 나왔는데, **둘 다
     python fit/graph/describe_instances_vlm.py --videos avocado-slice --all_nodes --dry_run
 """
 import json
+import re
 import threading
 import sys
 import time
@@ -328,6 +329,10 @@ def fallback_phrase(node, sibling_nodes, stats):
     return f"the {label} on the {'left' if left >= 0.5 else 'right'}"
 
 
+VALIDATE_V2 = False   # [R700] --validate_v2: 금지어를 낱말 단위로 + 라벨에 든 금지어는 허용 ("picture frame" · "doorframe" · "framed")
+MAX_WORDS = 14        # [R700] --max_words (기본 14 = 예전)
+
+
 def make_validate(label: str, siblings, prior_descs=()):
     """스키마 + 규칙 검사. `chat_json` 이 위반 목록을 붙여 재질의한다."""
     def validate(payload):
@@ -339,8 +344,8 @@ def make_validate(label: str, siblings, prior_descs=()):
         clean = " ".join(text.split())
         if not clean.lower().startswith("the "):
             violations.append('"description" must start with "the "')
-        if len(clean.split()) > 14:
-            violations.append(f'"description" must be at most 14 words (got {len(clean.split())})')
+        if len(clean.split()) > MAX_WORDS:
+            violations.append(f'"description" must be at most {MAX_WORDS} words (got {len(clean.split())})')
         # D120-b. 위치·크기만으로 된 문구를 거른다 — 구별은 되지만 캡션 target 으로는 후퇴다.
         if not (content_words(clean, label) - SPATIAL):
             violations.append(
@@ -353,6 +358,10 @@ def make_validate(label: str, siblings, prior_descs=()):
         if stem and stem not in clean.lower():
             violations.append(f'"description" must contain the base noun "{label}"')
         for banned in ("camera", "image", "frame", "photo", "video", "yellow box", "highlight"):
+            if VALIDATE_V2:   # [R700] 예전 부분문자열 검사는 "picture frame" 라벨에 "frame" 금지 → 통과 불가 (exhausted 282/600)
+                if banned in label.lower() or not re.search(rf"\b{re.escape(banned)}s?\b", clean.lower()):
+                    continue
+                violations.append(f'"description" must not mention "{banned}"'); continue
             if banned in clean.lower():
                 violations.append(f'"description" must not mention "{banned}"')
         if siblings and clean.lower().strip() == f"the {label.lower()}":
@@ -442,7 +451,8 @@ def main(args):
 
     rows = []
     _lock = threading.Lock()
-    global NODES_BY_VIDEO
+    global NODES_BY_VIDEO, VALIDATE_V2, MAX_WORDS
+    VALIDATE_V2, MAX_WORDS = args.validate_v2, args.max_words
     NODES_BY_VIDEO = json.load(open(args.nodes_json)) if args.nodes_json else {}
 
     # [R118] 영상 단위 병렬 (`--workers`, 기본 1 = 예전처럼 순차). 한 영상 안의 노드는 앞 형제의 문구를
@@ -543,6 +553,8 @@ if __name__ == "__main__":
     parser.add_argument("--all_nodes", action="store_true", default=False)
     parser.add_argument("--no_all_nodes", dest="all_nodes", action="store_false")
     parser.add_argument("--out_name", default="instance_desc.json", type=str)
+    parser.add_argument("--validate_v2", action="store_true")   # [R700] 금지어 낱말 단위 + 라벨 예외 (기본 끔 = 예전 검사)
+    parser.add_argument("--max_words", type=int, default=14)    # [R700] description 최대 낱말 수 (기본 14 = 예전)
     parser.add_argument("--nodes_json", default=None, type=str)  # [R694] {video: [node_id]} — --nodes 보다 우선
     parser.add_argument("--nodes", nargs="*", default=None)     # [R665] 지정 노드만 (bank_dir 무시). first_dyn = 첫 dyn_* 노드
     # D169. 3 → 6. 3장으로도 행위는 나오지만(`action` 비어있음 9.0%, 421 노드 실측) 세 종류가

@@ -26,6 +26,8 @@
 
 ### Added
 
+- **`dataset/fit/graph/describe_instances_vlm.py --validate_v2 --max_words N`** (R700). 금지어 (frame·camera·video …) 를 낱말 단위로 보고 라벨에 든 금지어는 허용 ("picture frame"·"doorframe"), description 최대 낱말 수 인자화. 기본 끔·14 = 예전 검사 그대로. v5f exhausted 600 노드 중 453 을 VLM 문구로 회복 (원인: 부분문자열 금지어 282 · 14 낱말 초과 269 · base noun 64).
+
 - **`dataset/viz/subject_find_overlay.py --graph_root --text_json`** (R698). scene_graph 루트 (기본 out_dynpose = 예전 그대로) 와 지칭구 override 를 인자로 — v5f (out_dynpose_v5) · R691 GT 지칭구 투표 실패 사례 영상에 사용.
 
 - **`dataset/fit/graph/describe_instances_vlm.py --nodes_json`** (R694). 영상마다 다른 지정 노드 (`{video: [node_id]}`) 만 설명 — `--nodes` 보다 우선, 안 주면 예전과 같다. v5f nogtcoll 세그먼트 중 앵커 지칭구가 없는 5,646 노드 (4,476 편) 를 예전 지칭구 방식 그대로 `out_dynpose_v5/<v>/instance_desc_r694.json` 에 채우는 데 사용.

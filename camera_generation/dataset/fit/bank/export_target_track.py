@@ -103,6 +103,7 @@ def node_box_axes_world(node, T_wg, num_frames):
     unwrap+median, 안 보인 프레임은 가장 가까운 관측으로 hold — node_track_world 와 같은 규칙), 없으면 obb.yaw_rad 상수.
     extent 는 노드 하나 (프레임별 median)."""
     ext = np.asarray(node["obb"]["extent"], dtype=np.float64) / 2.0
+    hv = node.get("_box_height_var")   # [11-03] fit/bank/box_height_var.py 프레임별 높이 (있을 때만, 기본 고정 = 예전 그대로)
     yaw = None
     if node.get("track") and node["track"].get("yaw"):
         y = np.asarray(node["track"]["yaw"], dtype=np.float64)
@@ -116,6 +117,8 @@ def node_box_axes_world(node, T_wg, num_frames):
     c, s_ = np.cos(yaw), np.sin(yaw); z = np.zeros_like(c); o = np.ones_like(c)
     R = np.stack([np.stack([c, -s_, z], -1), np.stack([s_, c, z], -1), np.stack([z, z, o], -1)], 1)   # (T,3,3) G
     A_g = R * ext[None, None, :]                                                                      # 열마다 반길이
+    if hv is not None and len(hv) == num_frames:
+        A_g[:, :, 2] = R[:, :, 2] * (np.asarray(hv, dtype=np.float64)[:, None] / 2.0)              # 높이 (중력 축) 만 프레임별
     return np.einsum("ij,tjk->tik", T_wg[:3, :3], A_g)
 
 
@@ -142,6 +145,12 @@ def main(args):
         T_wg = np.asarray(graph["frames"]["T_wg"], dtype=np.float64)
         num_frames = int(graph["num_frames"])
         nodes = {n["id"]: n for n in graph["nodes"]}
+        if args.box_height_var:   # [11-03] 프레임별 높이 사이드카 (fit/bank/box_height_var.py) — 앵커 노드에 붙여 node_box_axes_world 가 쓴다
+            hp = path.join(path.dirname(graph_path), args.box_height_var)
+            if path.isfile(hp):
+                for nid, hv in json.load(open(hp, encoding="utf-8")).get("nodes", {}).items():
+                    if nid in nodes:
+                        nodes[nid]["_box_height_var"] = hv["h"]
 
         poses = np.load(target_npz, allow_pickle=False)
         keys = [str(k) for k in poses["keys"].tolist()]
@@ -180,7 +189,7 @@ def main(args):
                 if xcache[anchor] is not None:
                     axes[i] = xcache[anchor]; bvalid[i] = True
             if not args.dry_run:
-                np.savez(path.join(scene_dir, "da3", "subject_box.npz"), axes_world=axes, valid=bvalid,
+                np.savez(path.join(scene_dir, "da3", args.box_out_name), axes_world=axes, valid=bvalid,
                          keys=np.array(keys), anchor_id=np.array(anchors))
             if args.only_box:
                 rows.append((video, len(keys), int(bvalid.sum()), sorted(missing)))
@@ -249,5 +258,8 @@ if __name__ == "__main__":
     parser.add_argument("--box", action="store_true")
     parser.add_argument("--fill", default="hold", choices=["hold", "interp"])   # [R567] 안 보인 프레임 중심: 가까운 관측 유지 (기본) / 선형 보간
     parser.add_argument("--only_box", action="store_true")
+    # [11-03] 프레임별 box 높이 (fit/bank/box_height_var.py 사이드카 파일명, graph 폴더). 기본 '' = 고정 크기 (예전 그대로)
+    parser.add_argument("--box_height_var", default="", type=str)
+    parser.add_argument("--box_out_name", default="subject_box.npz", type=str)   # 예: subject_box_var.npz (원본 덮지 않게)
     parser.add_argument("--only_bbox", action="store_true")      # target_track.npz 는 건드리지 않고 subject_bbox.npz 만
     main(parser.parse_args())

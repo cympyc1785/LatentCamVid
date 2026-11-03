@@ -1014,6 +1014,8 @@ def main(args):
         live.append((node, subject_points))
 
     # ── 2단계: 예산 배분 ───────────────────────────────────────────────────────────────
+    from fit.bank.route_presets import track_drift_u as _track_drift_u   # [11-03] 수평 판정 옵션 (route 와 같은 정의)
+
     def track_ok(node, preset):
         """`track_*` 게이트. 떨어지면 `track_skipped` 에 남기고 False (D77 / D128 근거는 아래)."""
         if not preset.startswith("track_"):
@@ -1022,7 +1024,7 @@ def main(args):
             track_skipped.append((node["id"], preset))
             return False
         if (args.track_min_drift_u > 0
-                and float(node.get("center_drift_u", 0.0)) <= args.track_min_drift_u):
+                and _track_drift_u(node, args.track_drift_horizontal) <= args.track_min_drift_u):
             track_skipped.append((node["id"], preset))
             return False
         return True
@@ -1569,6 +1571,8 @@ def build_parser():
     # 게이트 옆 주석 (d121 실측: 순변위 0.05 이하인 49 노드가 track_* 2040 쌍을 만들었고
     # track vs 비-track |Δτ| median 이 0.0210 — 진짜 이동 anchor 의 10분의 1). 0 이면 끈다.
     parser.add_argument("--track_min_drift_u", default=0.05, type=float)
+    # 11-03: 위 문턱을 수평 이동량 (G frame xy) 으로 잰다. 기본 끔 = 3D (예전 그대로). route 의 같은 인자와 같이.
+    parser.add_argument("--track_drift_horizontal", action="store_true", default=False)
     parser.add_argument("--no_track_dynamic_only", dest="track_dynamic_only",
                         action="store_false")
     # 소스 K 를 frame 0 에 고정한다. DA3 는 프레임마다 focal 을 다시 추정해서 정지 카메라에서도

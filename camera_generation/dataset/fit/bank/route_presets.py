@@ -251,13 +251,27 @@ FREE_POOL_PRESETS = tuple(sorted(p for p in _PRESETS
                                  if p.startswith(_ROTATION + ("free_",)) and "zoom" not in p))
 
 
+def track_drift_u(node: dict, horizontal: bool = False) -> float:
+    """track 가능 판정에 쓰는 이동량. 기본 = `center_drift_u` (3D, 예전 그대로).
+    horizontal=True (사용자 11-03 "track 은 수직 이동도 포함하되 track 을 하는 것 자체를 수평 이동으로만 판정") —
+    G frame (z = 중력 위) 의 `track.center_smooth` 첫·끝 프레임 수평 거리. 앉았다 일어나기만으로는 track 이 안 붙는다.
+    추종 궤적 자체는 바꾸지 않는다 (follow 는 3D 변위 그대로)."""
+    if horizontal:
+        cs = (node.get("track") or {}).get("center_smooth")
+        if cs and len(cs) >= 2:
+            a, b = np.asarray(cs[0], dtype=float), np.asarray(cs[-1], dtype=float)
+            return float(np.linalg.norm((b - a)[:2]))
+    return float(node.get("center_drift_u", 0.0))
+
+
 def route(graph: dict, min_area_frac: float, allow_vertical_fallback: bool = False,
           track_mode: str = "add", node: dict = None,
           vertical_gravity: tuple = ("ground_ransac",),
           bonus_slots: tuple = TRACK_BONUS_SLOTS,
           track_min_drift_u: float = 0.0,
           orbit_fallback: str = "s_curve",
-          orbit_min_span: float = 0.0):
+          orbit_min_span: float = 0.0,
+          track_drift_horizontal: bool = False):
     """-> (anchor, [(slot, preset), ...], reasons dict). preset 이름은 그대로 캡션 어휘가 된다.
 
     `track_mode` (D82) — anchor 가 **움직일 때만** 의미가 있다 (`sample_camera_bank` D77 이
@@ -321,7 +335,7 @@ def route(graph: dict, min_area_frac: float, allow_vertical_fallback: bool = Fal
     assert node is not None, "anchor 후보가 없다 (max_area_frac 하한을 낮추거나 graph 를 확인)"
     dyn = bool(node.get("moving"))
     if dyn and track_min_drift_u > 0:
-        dyn = float(node.get("center_drift_u", 0.0)) > track_min_drift_u
+        dyn = track_drift_u(node, track_drift_horizontal) > track_min_drift_u
 
     span = float(node["obs_az_span_deg"])
     grav = graph.get("gravity", {}).get("method")
@@ -635,6 +649,7 @@ def main(args):
                                   vertical_gravity=vertical_gravity,
                                   bonus_slots=bonus_slots,
                                   track_min_drift_u=args.track_min_drift_u,
+                                  track_drift_horizontal=args.track_drift_horizontal,
                                   orbit_fallback=args.orbit_fallback,
                                   orbit_min_span=args.orbit_min_span)
         full_first = full_first if full_first is not None else dict(slots)
@@ -1030,6 +1045,8 @@ def build_parser():
     parser.add_argument("--force_presets", default="", type=str)
     # R717. 영상별 `--force_presets` (json {video: [preset]}). 빈 문자열 = 끔 = 옛 동작.
     parser.add_argument("--force_presets_file", default="", type=str)
+    # 11-03: track 가능 판정을 수평 이동량으로 (G frame xy). 기본 끔 = 3D center_drift_u (예전 그대로). tau 의 같은 이름 인자와 같이 줄 것.
+    parser.add_argument("--track_drift_horizontal", action="store_true", default=False)
     parser.add_argument("--external_shapes", default=None, type=str)
     # D83: 2 → 4. 모양 뱅크가 12개(6라벨)에서 188개(47라벨)로 늘었는데 영상당 2개만 뽑으면
     # 코퍼스가 그 다양성을 못 본다. 4면 변이의 약 1/3 이 free-moving(실제 촬영 궤적)이 된다.

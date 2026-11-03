@@ -9,7 +9,8 @@
 사용:
   python viz/extract_frames.py vista --root results/20261103_bike_vista --scene 7886da91-... --out results/20261103_bike_vista/frames
   python viz/extract_frames.py preview --manifest <m.json> --out <dir>
-  python viz/extract_frames.py extract --manifest <m.json> --frames 12 30 48 --out <dir>"""
+  python viz/extract_frames.py extract --manifest <m.json> --frames 12 30 48 --out <dir>
+  python viz/extract_frames.py serve --manifest_dir <manifest 폴더> --out <dir> --port 8087   # 브라우저: 슬라이더·←/→ 로 보고 "저장" (사용자 11-03 "브라우저에서 interactive 로")"""
 import json
 import os
 import re
@@ -90,15 +91,74 @@ def vista(root, scene, out, arms=None):
     return made
 
 
+PAGE = """<!doctype html><meta charset=utf-8><title>frame picker</title>
+<style>body{font-family:sans-serif;background:#111;color:#eee;margin:16px}#g{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+#g div{position:relative}#g img{width:100%;display:block}#g span{position:absolute;left:6px;top:4px;color:#ff0;text-shadow:0 0 3px #000;font-size:14px}
+input[type=range]{width:60%}button{font-size:15px;padding:4px 14px}#log{white-space:pre;font-size:13px;color:#9f9}</style>
+<select id=m></select> frame <b id=fv>0</b> <input id=f type=range min=0 max=48 value=0> <button id=sv>이 프레임 저장</button>
+<div style="margin:6px 0;color:#aaa">← / → : 한 프레임 · Shift+← / → : 5 프레임 · Enter : 저장</div><div id=g></div><div id=log></div>
+<script>
+let M={};const $=i=>document.getElementById(i);
+async function load(){M=await (await fetch('manifests')).json();$('m').innerHTML=Object.keys(M).map(k=>`<option>${k}</option>`).join('');draw();}
+function draw(){const m=$('m').value,f=+$('f').value;$('fv').textContent=f;$('f').max=M[m].ref-1;
+ $('g').innerHTML=M[m].labels.map((l,i)=>`<div><img src="img?m=${encodeURIComponent(m)}&i=${i}&f=${f}"><span>${l}</span></div>`).join('');}
+async function save(){const r=await (await fetch('save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({m:$('m').value,f:+$('f').value})})).json();$('log').textContent=r.msg+'\\n'+$('log').textContent;}
+$('f').oninput=draw;$('m').onchange=draw;$('sv').onclick=save;
+document.onkeydown=e=>{const f=$('f');if(e.key=='ArrowRight'){f.value=+f.value+(e.shiftKey?5:1);draw()}if(e.key=='ArrowLeft'){f.value=+f.value-(e.shiftKey?5:1);draw()}if(e.key=='Enter')save()};
+load();</script>"""
+
+
+def serve(manifest_dir, out, port):
+    """manifest 폴더의 *.json 을 브라우저에서 고르고, 슬라이더로 프레임을 보며 저장 (extract 와 같은 결과물)."""
+    import glob
+    from fastapi import FastAPI
+    from fastapi.responses import HTMLResponse, JSONResponse, Response
+    import uvicorn
+    ms = {os.path.splitext(os.path.basename(p))[0]: p for p in sorted(glob.glob(os.path.join(manifest_dir, "*.json")))}
+    cache = {}
+
+    def frames(name):
+        if name not in cache:
+            m = json.load(open(ms[name]))
+            cache[name] = (m, [[cv2.resize(x, (640, int(640 * x.shape[0] / x.shape[1]))) for x in read_all(v)] for v in m["videos"]])
+        return cache[name]
+
+    app = FastAPI()
+    app.get("/", response_class=HTMLResponse)(lambda: PAGE)
+
+    @app.get("/manifests")
+    def manifests():
+        out_ = {}
+        for k, p in ms.items():
+            m = json.load(open(p)); out_[k] = {"ref": m.get("ref_frames", 49), "labels": [v["label"] for v in m["videos"]]}
+        return out_
+
+    @app.get("/img")
+    def img(m: str, i: int, f: int):
+        man, vids = frames(m); fr = vids[i]; im = fr[map_index(f, man.get("ref_frames", 49), len(fr))]
+        ok, buf = cv2.imencode(".jpg", cv2.cvtColor(im, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, 88])
+        return Response(buf.tobytes(), media_type="image/jpeg")
+
+    @app.post("/save")
+    def save(body: dict):
+        extract(ms[body["m"]], [int(body["f"])], out)
+        return JSONResponse({"msg": f"저장: {out}/{safe(body['m'])}/f{int(body['f']):03d}/ (+ f{int(body['f']):03d}_sheet.png)"})
+
+    print(f"http://0.0.0.0:{port}  manifests {list(ms)}", flush=True)
+    uvicorn.run(app, host="0.0.0.0", port=port, log_level="warning")
+
+
 if __name__ == "__main__":
-    ap = ArgumentParser(description=__doc__); ap.add_argument("cmd", choices=["vista", "preview", "extract"])
+    ap = ArgumentParser(description=__doc__); ap.add_argument("cmd", choices=["vista", "preview", "extract", "serve"])
     ap.add_argument("--manifest"); ap.add_argument("--frames", nargs="*", type=int, default=[]); ap.add_argument("--out", required=True)
-    ap.add_argument("--root"); ap.add_argument("--scene")
+    ap.add_argument("--root"); ap.add_argument("--scene"); ap.add_argument("--manifest_dir"); ap.add_argument("--port", type=int, default=8087)
     a = ap.parse_args()
     if a.cmd == "vista":
         for mp in vista(a.root, a.scene, a.out):
             preview(mp, a.out)
     elif a.cmd == "preview":
         preview(a.manifest, a.out)
+    elif a.cmd == "serve":
+        serve(a.manifest_dir, a.out, a.port)
     else:
         extract(a.manifest, a.frames, a.out)

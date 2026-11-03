@@ -26,7 +26,7 @@
 - **`dataset/viz/viser_cloud.py`** (R607). GUI 기본값: `source cameras` 켬 (예전 꺼짐 = `--no_source_on`) · `dynamic frames` 초기 `interval` (`--dyn_frames`, 예전 current frame) · `camera thickness` 초기 0.05 (`--cam_lw`). 소스 카메라 기본색 파랑 (0,0,255) — 예전 회색은 `--src_color 140,140,140` (R608).
 
 ### Added
-- `dataset/viz/extract_frames.py` — 비교 묶음 manifest (영상 경로·라벨·기준 프레임 수) → preview (칸마다 frame 번호) / extract (지정 프레임을 모델마다 원본 해상도 PNG + 한 줄 sheet + index.json, 길이 다른 영상은 같은 시점으로 비례 환산) / vista (Vista 결과 폴더에서 preset 별 manifest 생성).
+- `dataset/viz/extract_frames.py` — 비교 묶음 manifest (영상 경로·라벨·기준 프레임 수) → preview (칸마다 frame 번호) / extract (지정 프레임을 모델마다 원본 해상도 PNG + 한 줄 sheet + index.json, 길이 다른 영상은 같은 시점으로 비례 환산) / vista (Vista 결과 폴더에서 preset 별 manifest 생성) / serve (FastAPI 브라우저 화면: 슬라이더·←/→ 로 프레임 보고 저장).
 - `dataset/lbm/preset_groups.py` — preset → free / oc_look_at / oc_non_look_at (subject 위치가 궤적에 영향을 주는지 기준, 사용자 11-03). 텍스트 (v3f·R702f·R706f) · track·box (*_oc) · Molmo2 빈 텍스트 · SiF·충돌률 표 그룹의 단일 판정.
 - `latentcam/main/cache_molmo2_embeddings.py` `--free_presets` (쉼표 preset 목록 — 주면 aim 대신 preset 으로 free-moving 을 골라 빈 텍스트, 비-look_at object-centric 은 Track 문장. 기본 '' = 예전 그대로) · `cache_peav_embeddings.collect` 에 preset 필드 (R723).
 - `dataset/eval/pred_collision_rate.py` `--target_poses_name` (`--corpus_segs` GT 파일, 재구축 판 target_poses_ra.npz. 기본 target_poses.npz) (R718).

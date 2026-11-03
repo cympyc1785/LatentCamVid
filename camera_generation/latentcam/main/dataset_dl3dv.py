@@ -1169,7 +1169,8 @@ class CamDataset(torch.utils.data.Dataset):
         """
         cache = self._target_pose_cache.get(scene_idx)
         if cache is None:
-            p = osp.join(self.scene_dir_list[scene_idx], 'da3', 'target_poses.npz')
+            # [R718] cfg.target_poses_file (v5f 재구축 *_ra 판 = 기존 키 + 재fit 새 키). 없으면 예전 그대로 target_poses.npz
+            p = osp.join(self.scene_dir_list[scene_idx], 'da3', str(getattr(self.cfg, 'target_poses_file', None) or 'target_poses.npz'))
             if not osp.isfile(p):
                 raise FileNotFoundError(
                     f"target_pose_source={self.target_pose_source!r} 인데 파일이 없다: {p}")

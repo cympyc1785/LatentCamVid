@@ -115,7 +115,10 @@ def main(args):
     category_of = load_categories(args.noun_category)[0] if args.demote_static_objects else None
     out_root = path.join(ROOT, args.output_root)
     rows, no_graph, unknown_tracks = [], [], 0
-    extra_static = {}
+    extra_static, keep_dynamic = {}, {}
+    if args.keep_dynamic_json:
+        with open(args.keep_dynamic_json, encoding="utf-8") as file:
+            keep_dynamic = json.load(file)                 # {video: [SAM3 track id]}
     if args.extra_static_json:
         with open(args.extra_static_json, encoding="utf-8") as file:
             extra_static = json.load(file)                 # {video: [SAM3 track id]}
@@ -155,6 +158,7 @@ def main(args):
                     demoted |= {int(t) for t in json.load(file).get("demoted_track_ids", [])}
         extra = {int(t) for t in extra_static.get(video, [])}
         demoted |= extra
+        demoted -= {int(t) for t in keep_dynamic.get(video, [])}   # R717 보호 트랙 (동물 등) 은 어떤 강등에서도 뺀다
         keep = None if not demoted else {int(i["id"]) for f in meta["frames"]
                                          for i in f} - demoted
         new = build_union(z, meta, keep) if keep is not None else union
@@ -262,6 +266,8 @@ if __name__ == "__main__":
     # R717 (B안, 기본 꺼짐 = 예전 동작). 영상별로 합집합에서 더 뺄 SAM3 track id ({video: [id]}).
     parser.add_argument("--extra_static_json", default=None, type=str)
     # 원본 from_seg.json 의 D177 강등 트랙도 같이 뺀다 (원본 mask 와 같은 출발점).
+    # 어떤 강등 (D177 · extra) 에서도 dynamic 으로 남길 track ({video: [id]}, 예: 생물 목록에 없는 동물).
+    parser.add_argument("--keep_dynamic_json", default=None, type=str)
     parser.add_argument("--keep_prior_demotion", action="store_true", default=False)
     # 주면 원본 recon 대신 <out_eval_data>/eval_data/recon_and_seg/<v>/dynamic_mask 에 쓴다 (원본 보호).
     parser.add_argument("--out_eval_data", default=None, type=str)

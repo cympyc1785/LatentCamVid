@@ -575,6 +575,9 @@ def main(args):
     else:
         by_id = {n["id"]: n for n in graph["nodes"]}
         anchors = [by_id[i] for i in forced if i in by_id]
+        if args.anchor_ids_first_valid:
+            # R718. 목록 = 우선순위 후보. 연속성 필터를 통과한 첫 후보 하나만 쓴다 (기본 끔 = 전부 사용).
+            anchors = anchors[:1]
         why = (f"--anchor_ids_file 가 지정한 {forced} 가 이 씬의 노드에 없다 "
                f"(그래프를 다시 구웠으면 id 가 밀렸을 수 있다)")
     if not anchors and args.free_fill_when_empty and forced is None:
@@ -601,6 +604,13 @@ def main(args):
     # D224. `--force_presets` 검증. 슬롯 표가 아니라 사람이 이름을 직접 적는 경로라
     # 오타가 조용히 "그 preset 만 빠진 뱅크"가 되는 걸 여기서 막는다.
     forced_presets = tuple(p.strip() for p in args.force_presets.split(",") if p.strip())
+    if args.force_presets_file:
+        # R717. 영상별 preset 목록 ({"<video>": ["dolly_in", ...]}) — 재fit 은 빠진 세그먼트와 같은
+        # preset 을 영상마다 다르게 굽는다. 목록에 없는 영상은 전역 `--force_presets` (기본 끔) 그대로.
+        with open(args.force_presets_file, encoding="utf-8") as file:
+            per_video = json.load(file)
+        if args.video in per_video:
+            forced_presets = tuple(per_video[args.video])
     unknown = [p for p in forced_presets if p not in PRESET_NAMES]
     assert not unknown, f"--force_presets 에 없는 preset: {unknown}"
     assert not (forced_presets and grid), \
@@ -993,6 +1003,8 @@ def build_parser():
     # `--anchor_require_frame0` 를 **전부 우회**한다 — 사람이 이미 고른 노드라 다시 거를 이유가
     # 없고, 걸러지면 그 씬이 조용히 다른 피사체로 구워진다. 근거는 `load_anchor_ids`.
     parser.add_argument("--anchor_ids_file", default="", type=str)
+    # R718. `--anchor_ids_file` 목록을 우선순위 후보로 보고 연속성 필터를 통과한 첫 하나만 anchor 로 (기본 끔).
+    parser.add_argument("--anchor_ids_first_valid", action="store_true", default=False)
     # D181: 라우팅된 슬롯 중 **이것만** 남긴다 (쉼표 목록, 빈 문자열 = 끔 = 옛 동작).
     # 슬롯 이름이지 preset 이름이 아니다 — `orbit` 은 away side 와 track 여부에 따라
     # `track_orbit_left` / `orbit_right` 등으로 풀린다. preset 이름을 직접 적게 하지 않는 이유:
@@ -1016,6 +1028,8 @@ def build_parser():
     # 섞인다(§route 의 away/toward). 빈 문자열 = 끔 = 옛 동작 비트 동일.
     #   예) --force_presets dolly_in,track_dolly_in
     parser.add_argument("--force_presets", default="", type=str)
+    # R717. 영상별 `--force_presets` (json {video: [preset]}). 빈 문자열 = 끔 = 옛 동작.
+    parser.add_argument("--force_presets_file", default="", type=str)
     parser.add_argument("--external_shapes", default=None, type=str)
     # D83: 2 → 4. 모양 뱅크가 12개(6라벨)에서 188개(47라벨)로 늘었는데 영상당 2개만 뽑으면
     # 코퍼스가 그 다양성을 못 본다. 4면 변이의 약 1/3 이 free-moving(실제 촬영 궤적)이 된다.

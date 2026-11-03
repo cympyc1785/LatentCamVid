@@ -398,7 +398,7 @@ def describe_node(node, graph, seg, frames, client, args, out_dir, stats=None, p
     moving = bool(node.get("moving")) or float(node.get("path_len_u") or 0.0) > 0.05
 
     image = build_image(frames, seg, track_ids, picks,
-                        path.join(out_dir, "panels", f"{graph['video']}__{node['id']}.jpg"), args)
+                        path.join(out_dir, args.panel_subdir, f"{graph['video']}__{node['id']}.jpg"), args)
     sibling_note = ""
     if siblings:
         sibling_note = (f'.\nWARNING: this scene contains {len(siblings) + 1} objects called '
@@ -491,7 +491,7 @@ def main(args):
             if args.dry_run:
                 picks = pick_frames(seg, node_track_ids(node), args.num_frames)
                 build_image(frames, seg, node_track_ids(node), picks,
-                            path.join(args.output_root, video, "panels",
+                            path.join(args.output_root, video, args.panel_subdir,
                                       f"{video}__{node['id']}.jpg"), args)
                 records[node["id"]] = {"node_id": node["id"], "label": node["label"],
                                        "source": "dry_run",
@@ -553,6 +553,8 @@ if __name__ == "__main__":
     parser.add_argument("--all_nodes", action="store_true", default=False)
     parser.add_argument("--no_all_nodes", dest="all_nodes", action="store_false")
     parser.add_argument("--out_name", default="instance_desc.json", type=str)
+    # R718. 패널 jpg 하위 폴더 (기본 panels = 예전 그대로). 원본 패널이 쓰기 금지일 때 새 이름으로.
+    parser.add_argument("--panel_subdir", default="panels", type=str)
     parser.add_argument("--validate_v2", action="store_true")   # [R700] 금지어 낱말 단위 + 라벨 예외 (기본 끔 = 예전 검사)
     parser.add_argument("--max_words", type=int, default=14)    # [R700] description 최대 낱말 수 (기본 14 = 예전)
     parser.add_argument("--nodes_json", default=None, type=str)  # [R694] {video: [node_id]} — --nodes 보다 우선

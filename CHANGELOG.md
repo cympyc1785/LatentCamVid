@@ -26,6 +26,11 @@
 - **`dataset/viz/viser_cloud.py`** (R607). GUI 기본값: `source cameras` 켬 (예전 꺼짐 = `--no_source_on`) · `dynamic frames` 초기 `interval` (`--dyn_frames`, 예전 current frame) · `camera thickness` 초기 0.05 (`--cam_lw`). 소스 카메라 기본색 파랑 (0,0,255) — 예전 회색은 `--src_color 140,140,140` (R608).
 
 ### Added
+- `fit/bank/route_presets.py` `--force_presets_file` (영상별 preset 목록 json) · `--anchor_ids_first_valid` (`--anchor_ids_file` 목록을 우선순위 후보로, 연속성 필터 통과 첫 하나만). 기본 끔 (R718 v5f subject 교체 재fit).
+- `fit/graph/describe_instances_vlm.py` `--panel_subdir` (기본 panels — 원본 패널이 쓰기 금지일 때 새 폴더).
+- `fit/ingest/dynpose_dynamic_mask_from_seg.py` `--keep_dynamic_json` (어떤 강등에서도 dynamic 으로 남길 트랙, 예: 생물 목록에 없는 동물).
+- `latentcam/main/dataset_dl3dv.py` cfg `target_poses_file` (기본 target_poses.npz — 재구축 *_ra 판용).
+- `configs/bank/v5f_ra.json` — 새 장면 (out_dynpose_v5nd) 위 subject 교체 재fit, v5g_gate_static 상속 (static 계열 충돌 판정 포함).
 - `latentcam/scripts/data/cache_patch_points.py` `--out_name` (scene4d 출력 파일명, 기본 scene_points4d.npz) · `latentcam/scripts/eval/eval_chain.py` `--eval_data` (pred_collision_rate 로 전달, 기본 = 안 넘김) · `configs/bank/v5f_nd.json` (새 mask 루트 DynPose-100K-nd 위 graph → out_dynpose_v5nd) — R717 v5f dynamic/static 재구축, 원본 보호.
 - `fit/ingest/dynpose_dynamic_mask_from_seg.py` `--extra_static_json` ({video: [SAM3 track id]} 를 합집합에서 더 뺌) · `--keep_prior_demotion` (원본 from_seg.json 의 D177 강등 이어받기) · `--out_eval_data` (원본 recon 대신 새 eval 루트에 dynamic_mask 만 실제 폴더, 나머지는 심볼릭 링크). 기본 꺼짐 = 예전 동작 (R717, v5f dynamic/static B안 — 원본 보호).
 - `viz/render_target_cams_warp.py` `--corpus_subdir --out_root --keys` — dynpose 코퍼스 target 포즈 depth warp (R704).

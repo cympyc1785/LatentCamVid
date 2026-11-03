@@ -215,6 +215,7 @@ def main():
     ap.add_argument("--arm", action="append", default=[])              # label=<eval_dir>
     ap.add_argument("--corpus_segs", default=None)                     # [R627] <corpus>/<seg list> (dynpose/<v>/<key>) 의 GT 만 잰다 (train 포함, eval 폴더 불필요)
     ap.add_argument("--corpus", default="/data1/cympyc1785/data/DynPose-LBM/latentcam_dynpose_v5f_all")
+    ap.add_argument("--target_poses_name", default="target_poses.npz")   # [R718] --corpus_segs 의 GT 파일 (재구축 판 target_poses_ra.npz)
     ap.add_argument("--out", required=True)
     ap.add_argument("--entries", default=None)                         # 파일: data_name 목록 (기본 전부)
     ap.add_argument("--gt_from", default=None)                         # GT 를 잴 arm 라벨 (기본 첫 arm)
@@ -251,7 +252,7 @@ def main():
             if not l.strip():
                 continue
             _, video, key = l.strip().split("/")
-            by_scene[video].append(("GT", f"{ARGS.name_prefix}_{video}_{key}", (osp.join(ARGS.corpus, "dynpose", video, "da3", "target_poses.npz"), key)))
+            by_scene[video].append(("GT", f"{ARGS.name_prefix}_{video}_{key}", (osp.join(ARGS.corpus, "dynpose", video, "da3", ARGS.target_poses_name), key)))
     os.makedirs(ARGS.out, exist_ok=True)
     rows = []
     with Pool(ARGS.workers) as pool:

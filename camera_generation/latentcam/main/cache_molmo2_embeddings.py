@@ -558,7 +558,11 @@ def prepare_items(args):
         for it in items:
             it['concise'] = ov[it['data_name']].strip()
     free = set()
-    if args.free_mode != 'off':
+    if args.free_mode != 'off' and args.free_presets:
+        # [R723] 사용자 11-03 "free-moving 은 Molmo2 에도 빈 텍스트" — aim 대신 preset (route FREE_POOL) 으로 free 를 고른다. 비-look_at object-centric 은 Track 문장.
+        fp = {x.strip() for x in args.free_presets.split(',') if x.strip()}
+        free = {it['data_name'] for it in items if it.get('preset') in fp}
+    elif args.free_mode != 'off':
         free = {it['data_name'] for it in items if (it.get('aim') or '') == args.free_aim}
         assert free, (f"--free_mode {args.free_mode} 인데 aim=={args.free_aim!r} 인 변이가 0개다 "
                       '— prompts.json 에 aim 필드가 없는 세대일 수 있다')
@@ -1159,6 +1163,7 @@ if __name__ == '__main__':
     # zero-embedding 이 들어가기 때문이다 (`prepare_items` docstring).
     p.add_argument('--free_mode', choices=['off', 'zero'], default='off')
     p.add_argument('--free_aim', default='free')                      # prompts.json 의 aim 값
+    p.add_argument('--free_presets', default='')                      # [R723] 주면 aim 대신 이 preset 들 (쉼표) 을 free 로 — 기본 '' = 예전 그대로
     p.add_argument('--num_shards', type=int, default=1)               # 씬을 i%n 으로 분할
     p.add_argument('--shard_id', type=int, default=0)
     p.add_argument('--merge_shards', action='store_true')             # 샤드 text 합치기 (GPU 불필요)

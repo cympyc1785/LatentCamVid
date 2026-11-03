@@ -132,6 +132,7 @@ def collect(root, splits, seg_prefix='dynpose'):
                             # 그 변이의 text hidden 을 굽지 않고 0 으로 채운다. 기존 소비자는
                             # 이 키를 안 읽으므로 동작이 그대로다.
                             aim=(e.get('aim') or '').strip(),
+                            preset=(e.get('preset_raw') or e.get('preset') or '').strip(),   # [R723] --free_presets 용 (기존 소비자 무영향)
                             frame_idx=tuple(e['frame_idx'])))
     return out
 

@@ -35,7 +35,7 @@ class CameraDiffusionMMDiT(nn.Module):
                  depth_vid_cond=True, depth_vid_dropout=0.1, srccam_dropout=0.1, dropout=0.1,
                  pc_cond=False, pc_dyn_queries=8, pc_dropout=0.1, video_point_pe=False,
                  depth_vid_dense=False, depth_vid_dense_depth=True, depth_vid_dense_plucker=True, depth_vid_dense_q=16,
-                 track_xattn_dim=0, video_dense_pe=False, **_unused):
+                 track_xattn_dim=0, video_dense_pe=False, qk_norm_fix=False, **_unused):
         super().__init__()
         self.cond_dim, self.hidden_dim, self.num_layers = int(cond_dim), hidden_dim, num_layers
         self.cam_in = nn.Linear(cam_dim + self.cond_dim, hidden_dim)
@@ -100,6 +100,17 @@ class CameraDiffusionMMDiT(nn.Module):
             self.tx_null = nn.Parameter(torch.zeros(1, 1, hidden_dim))
         self.layers = MMDiT(depth=num_layers, dim_modalities=(hidden_dim,) * (5 if self.track_xattn_dim > 0 else 4), dim_cond=hidden_dim, qk_rmsnorm=True, num_residual_streams=1,
                             heads=num_heads)
+        # [R746] mmdit 0.3.0 의 MMDiTBlock 은 qk_rmsnorm 을 JointAttention 에 넘기지 않아 위 qk_rmsnorm=True 가 무효였다 (R580~ 전부 qk norm 없음).
+        # qk_norm_fix=True 면 블록마다 stream 별 q·k MultiHeadRMSNorm 을 실제로 붙인다. False (기본) = 예전 ckpt 와 state_dict·동작 동일.
+        self.qk_norm_fix = bool(qk_norm_fix)
+        if self.qk_norm_fix:
+            from mmdit.mmdit_pytorch import MultiHeadRMSNorm
+            from torch.nn import ModuleList
+            for blk in self.layers.blocks:
+                ja = blk.joint_attn; n = len(ja.to_qkv)
+                ja.qk_rmsnorm = True
+                ja.q_rmsnorms = ModuleList([MultiHeadRMSNorm(64, heads=num_heads) for _ in range(n)])
+                ja.k_rmsnorms = ModuleList([MultiHeadRMSNorm(64, heads=num_heads) for _ in range(n)])
         self.out = nn.Linear(hidden_dim, cam_dim)
         nn.init.zeros_(self.out.weight); nn.init.zeros_(self.out.bias)
         # train/eval 스크립트가 읽는 계측 속성 (DiT 판과 이름 맞춤)

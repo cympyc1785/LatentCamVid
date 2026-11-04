@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- **`latentcam/models/camera_diffusion_model_mmdit_v2.py` · `main/train_latent_cam_dm.py`** (R746) cfg `mmdit_qk_norm: true` → `qk_norm_fix`: 블록마다 stream 별 q·k MultiHeadRMSNorm (dim_head 64) 을 실제로 붙인다. mmdit 0.3.0 MMDiTBlock 이 `qk_rmsnorm` 을 JointAttention 에 넘기지 않아 R580~ MMDiT 전부 qk norm 이 꺼져 있었다 (ckpt rmsnorm 키 0). +32,768 params. 기본 끔 = 예전 ckpt·동작 그대로, 앞으로의 학습은 켠다 (사용자 11-04).
 - **`dataset/fit/graph/describe_instances_vlm.py`** (R737) `--input_mode {image,video_box,video_outline,video_outline_nocrop}` · `--video_fps` (기본 2) · `--trace_dir`. 영상판은 샷 전체 프레임을 왼쪽 전체 프레임 (mask 바깥 어둡게 + 노란 box 또는 초록 윤곽선) · 오른쪽 전 프레임 bbox 합집합으로 **고정** 자른 원본 색 crop (`_nocrop` 은 crop 없음) 으로 VLM 에 영상 입력, 영상판에서만 "outline" 금지어. 기본 `image` = 예전 6 프레임 패널 그대로.
 - **`dataset/fit/graph/describe_instances_vlm.py`** (R737) `--head_noun_check` (SAM3 명사가 첫 전치사·관계사 앞 머리 명사구에 있어야 — "the black cat sitting on the chair" 거름) · `--crop_follow` (영상판 crop = 최대 bbox×1.7 고정 크기 창이 subject 중심을 따라감) · `--input_mode video_scene / video_scene_dimcrop / video_boxplain` (boxplain = 원본 + 노란 box 만, 어둡게·crop 없음) (전체 프레임은 어둡게 하지 않고 노란 box, 한 호출에서 `description` + `scene` 장면 묘사, dimcrop 은 crop 안만 mask 밖 어둡게). 모두 기본 끔 = 예전 그대로.
 - **`dataset/fit/graph/describe_instances_vlm.py`** (R739) `--label_override_json` (일치 검사에서 SAM3 명사만 틀리고 mask 는 단일 물체인 노드 → VLM 이 본 물체 이름으로 바꿔 지칭구, 앵커 유지) · `--feedback_json` (일치 검사가 지적한 틀린 낱말·이유를 프롬프트에 붙여 다시). 기본 없음 = 예전.

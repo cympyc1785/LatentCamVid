@@ -702,6 +702,8 @@ def mmdit_kw(cfg):
     if getattr(cfg, 'video_dense_pe', False):                     # [R600] dense depth·Plücker 특징을 Molmo2 8x8 패치에 더함
         assert getattr(cfg, 'depth_vid_dense', False), "video_dense_pe 는 depth_vid_dense=true 가 필요"
         kw['video_dense_pe'] = True
+    if getattr(cfg, 'mmdit_qk_norm', False):                      # [R746] qk RMSNorm 실제 적용 (예전 run 은 키 없음 = 꺼짐)
+        kw['qk_norm_fix'] = True
     return kw
 
 

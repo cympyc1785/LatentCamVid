@@ -249,7 +249,7 @@ def build_video(frames, seg, track_ids, out_path, args):
                 cv2.rectangle(canvas, (int(xx.min()), int(yy.min())), (int(xx.max()), int(yy.max())), (255, 220, 0), max(2, width // 320))
         out.append(fit(canvas) if args.input_mode.endswith("_nocrop") else np.hstack([fit(canvas), fit(np.ascontiguousarray(frame[by0:by1, bx0:bx1]))]))
     makedirs(path.dirname(out_path), exist_ok=True)
-    imageio.mimwrite(out_path, out, fps=30, codec="libx264", quality=7, macro_block_size=2)
+    imageio.mimwrite(out_path, out, fps=getattr(args, "_src_fps", 10.0), codec="libx264", quality=7, macro_block_size=2)   # [R737 fix] 원본 fps (30 으로 쓰면 1.6 s 가 되어 2 fps 샘플이 3~4 장뿐)
     return out_path
 
 
@@ -543,8 +543,9 @@ def main(args):
             ids = [n["id"] for n in graph["nodes"]]
             wanted = [x for x in ids if x in args.nodes] + ([next((x for x in ids if x.startswith("dyn")), None)] if "first_dyn" in args.nodes else [])
         nodes = [n for n in graph["nodes"] if wanted is None or n["id"] in wanted]
-        frames, _ = load_video(path.join(args.eval_data, "eval_data", "recon_and_seg",
+        frames, src_fps = load_video(path.join(args.eval_data, "eval_data", "recon_and_seg",
                                          video, "video.mp4"))
+        args._src_fps = float(src_fps) if src_fps and src_fps > 0 else 10.0   # [R737] 영상판은 원본 fps 로 써야 2 fps 샘플이 샷 전체에 퍼진다
 
         # D120-b. 통계는 **그래프 전 노드**에 대해 미리 잰다 — 형제가 뱅크 anchor 가 아닐 수도
         # 있는데(avocado `dyn_1`/`dyn_2`) 비교 대상으로는 필요하다.

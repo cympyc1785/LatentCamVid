@@ -13,6 +13,9 @@
 - **`dataset/fit/graph/describe_instances_vlm.py`** (R737) `--input_mode {image,video_box,video_outline,video_outline_nocrop}` · `--video_fps` (기본 2) · `--trace_dir`. 영상판은 샷 전체 프레임을 왼쪽 전체 프레임 (mask 바깥 어둡게 + 노란 box 또는 초록 윤곽선) · 오른쪽 전 프레임 bbox 합집합으로 **고정** 자른 원본 색 crop (`_nocrop` 은 crop 없음) 으로 VLM 에 영상 입력, 영상판에서만 "outline" 금지어. 기본 `image` = 예전 6 프레임 패널 그대로.
 - **`dataset/configs/bank/`** v5f 2차 재구축·pool·TRUMANS 설정: `v5f_r8{a,b}_{test,all}.json` · `v5f_r8a2_test.json` (R730 subject 재선정·7번형 track_ 재fit), `v5f_pool.json` (R735 pool 확장, v5f route + 앵커 후보 고정), `r727_trumans_g20_hdrift.json` (TRUMANS track 수평 이동 판정 재fit).
 
+### Fixed
+- **`dataset/fit/graph/describe_instances_vlm.py`** (R737) 영상판 mp4 를 30 fps 로 써서 4.9 s 샷이 1.6 s 가 되어 2 fps 샘플이 3~4 장뿐이던 것 → 원본 fps (DynPose 10 fps → 10 장).
+
 ### Changed
 - **`dataset/fit/bank/box_height_var.py`** (R725) 프레임별 높이만 → 세 축 (OBB 로컬 l·w + 중력 z) 모두, 정지 노드 (static · VLM 정지 dyn) 는 graph 크기 고정, 잘림 판정 = 영상 다수 상태와 다른 프레임만 못 믿음, 출력에 `ext` (T,3). `export_target_track.py --box_height_var` 가 `ext` (없으면 `h`) 를 읽는다.
 

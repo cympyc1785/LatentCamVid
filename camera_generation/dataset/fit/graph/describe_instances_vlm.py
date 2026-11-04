@@ -251,7 +251,7 @@ def build_video(frames, seg, track_ids, out_path, args):
     for f, frame in enumerate(frames):
         m = masks[f]; canvas = frame.astype(np.float32)
         scene = args.input_mode.startswith("video_scene")   # [R737] subject + scene 한 번에 — 전체 프레임은 어둡게 하지 않는다 (장면 묘사)
-        if scene:
+        if scene or args.input_mode == "video_boxplain":   # [R737] boxplain = 원본 + 노란 box 만 (어둡게·crop 없음)
             pass
         elif m.any():
             canvas[~m] *= args.dim
@@ -271,7 +271,7 @@ def build_video(frames, seg, track_ids, out_path, args):
             cm = m[cy0:cy1, cx0:cx1]; crop = crop.astype(np.float32); crop[~cm] *= args.dim; crop = crop.clip(0, 255).astype(np.uint8)
         if scene:
             out.append(np.hstack([fit(canvas), fit(crop)])); continue
-        out.append(fit(canvas) if args.input_mode.endswith("_nocrop") else np.hstack([fit(canvas), fit(np.ascontiguousarray(frame[cy0:cy1, cx0:cx1]))]))
+        out.append(fit(canvas) if (args.input_mode.endswith("_nocrop") or args.input_mode == "video_boxplain") else np.hstack([fit(canvas), fit(np.ascontiguousarray(frame[cy0:cy1, cx0:cx1]))]))
     makedirs(path.dirname(out_path), exist_ok=True)
     imageio.mimwrite(out_path, out, fps=getattr(args, "_src_fps", 10.0), codec="libx264", quality=7, macro_block_size=2)   # [R737 fix] 원본 fps (30 으로 쓰면 1.6 s 가 되어 2 fps 샘플이 3~4 장뿐)
     return out_path
@@ -290,6 +290,7 @@ VIDEO_SYSTEM_HEAD = {
     "video_scene_dimcrop": ("You are shown a video clip of one shot. On the left is the full, unmodified frame, where a yellow box marks exactly one "
                             "object (the highlighted object). On the right is a fixed-size zoomed-in view that follows that object; in this zoomed "
                             "view the object keeps its original colours while everything else is darkened."),
+    "video_boxplain": ("You are shown a video clip of one shot (the full, unmodified frame). A yellow box marks exactly one object (the highlighted object)."),
     "video_outline_nocrop": ("You are shown a video clip of one shot (full frame only). Exactly one object is highlighted — it keeps its "
                              "original colours while everything else is darkened, and a thin green outline traces its boundary (the outline "
                              "is only a marker, its colour is not the object's colour)."),
@@ -701,7 +702,7 @@ if __name__ == "__main__":
     parser.add_argument("--tile", default=448, type=int)          # 패널 한 칸 픽셀
     parser.add_argument("--dim", default=0.28, type=float)        # 마스크 바깥 밝기 배율
     parser.add_argument("--crop_pad", default=0.35, type=float)   # 타이트 crop 여백 비율
-    parser.add_argument("--input_mode", default="image", choices=["image", "video_box", "video_outline", "video_outline_nocrop", "video_scene", "video_scene_dimcrop"])   # [R737] 기본 image = 예전 (6 프레임 패널)
+    parser.add_argument("--input_mode", default="image", choices=["image", "video_box", "video_outline", "video_outline_nocrop", "video_scene", "video_scene_dimcrop", "video_boxplain"])   # [R737] 기본 image = 예전 (6 프레임 패널)
     parser.add_argument("--video_fps", default=2.0, type=float)   # [R737] 영상판 VLM 샘플 fps
     parser.add_argument("--head_noun_check", action="store_true")   # [R737] base noun (SAM3 명사) 가 머리 명사인지 검사 (기본 끔 = 예전)
     parser.add_argument("--crop_follow", action="store_true")   # [R737] 영상판 crop = 최대 bbox 크기 고정 창이 subject 중심을 따라감 (기본 = 전 프레임 bbox 합집합 고정 위치)

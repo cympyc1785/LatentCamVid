@@ -85,6 +85,7 @@ are more reliable than your impression. Prefer them for size, side of frame, and
 - never mention the camera, the video, the frames, the highlight, or the yellow box.
 Answer with raw JSON only. No markdown fences, no commentary outside the JSON."""
 
+FEEDBACK = {}   # [R739] --feedback_json {video: {node: "이전 문구 … 틀린 낱말 …"}}
 BAN_EXTRA = ()   # [R737] main 이 영상판일 때 ("outline", "outlined") — 기본 image 는 예전 그대로
 HEAD_CHECK = False   # [R737] --head_noun_check: base noun 이 문구의 머리 명사여야 (전치사·분사 앞)
 HEAD_STOP = {"in", "on", "with", "near", "at", "by", "behind", "beside", "under", "next", "of", "from", "against", "inside", "above", "below", "over", "that", "which", "who", "to", "along", "across", "around", "between", "among", "beneath", "toward", "towards", "into"}
@@ -515,6 +516,9 @@ def describe_node(node, graph, seg, frames, client, args, out_dir, stats=None, p
         frames=(", ".join(str(f) for f, _ in picks) if video is None else f"the whole shot, {graph['num_frames']} frames at {args.video_fps:g} fps"),
         motion_note=("moves during the shot." if moving else "stays roughly in place."),
         disambiguation=disambiguation_block(node, sibling_nodes, stats, prior_descs))
+    fbk = (FEEDBACK.get(graph["video"]) or {}).get(node["id"])   # [R739] 일치 검사에서 틀린 낱말 → 다시 쓰게
+    if fbk:
+        prompt += f"\nA previous phrase for this object was rejected by a checker: {fbk} Write a new phrase that fixes this."
 
     started = time.time()
     system = SYSTEM if video is None else SYSTEM.replace(SYSTEM_HEAD, VIDEO_SYSTEM_HEAD[args.input_mode]).replace("across the frames", "during the clip")
@@ -568,7 +572,9 @@ def bank_anchor_ids(out_root: str, video: str, bank_dir: str):
 
 
 def main(args):
-    global BAN_EXTRA, HEAD_CHECK
+    global BAN_EXTRA, HEAD_CHECK, FEEDBACK
+    if getattr(args, "feedback_json", None):
+        FEEDBACK = json.load(open(args.feedback_json))
     if getattr(args, "input_mode", "image") != "image":
         BAN_EXTRA = ("outline", "outlined")
     HEAD_CHECK = bool(getattr(args, "head_noun_check", False))
@@ -602,6 +608,11 @@ def main(args):
             ids = [n["id"] for n in graph["nodes"]]
             wanted = [x for x in ids if x in args.nodes] + ([next((x for x in ids if x.startswith("dyn")), None)] if "first_dyn" in args.nodes else [])
         nodes = [n for n in graph["nodes"] if wanted is None or n["id"] in wanted]
+        if getattr(args, "label_override_json", None):   # [R739] 일치 검사에서 SAM3 명사가 틀렸지만 mask 는 단일 물체 → VLM 이 본 물체 이름으로 (앵커 유지)
+            LO = json.load(open(args.label_override_json)).get(video, {})
+            for nd in graph["nodes"]:
+                if nd["id"] in LO:
+                    nd["label"] = LO[nd["id"]]
         frames, src_fps = load_video(path.join(args.eval_data, "eval_data", "recon_and_seg",
                                          video, "video.mp4"))
         args._src_fps = float(src_fps) if src_fps and src_fps > 0 else 10.0   # [R737] 영상판은 원본 fps 로 써야 2 fps 샘플이 샷 전체에 퍼진다
@@ -704,6 +715,8 @@ if __name__ == "__main__":
     parser.add_argument("--crop_pad", default=0.35, type=float)   # 타이트 crop 여백 비율
     parser.add_argument("--input_mode", default="image", choices=["image", "video_box", "video_outline", "video_outline_nocrop", "video_scene", "video_scene_dimcrop", "video_boxplain"])   # [R737] 기본 image = 예전 (6 프레임 패널)
     parser.add_argument("--video_fps", default=2.0, type=float)   # [R737] 영상판 VLM 샘플 fps
+    parser.add_argument("--feedback_json", default=None, type=str)   # [R739] 일치 검사 피드백 — 틀린 낱말을 알려 주고 다시 (기본 없음 = 예전)
+    parser.add_argument("--label_override_json", default=None, type=str)   # [R739] {video: {node_id: 새 명사}} — 노드 라벨을 바꿔서 지칭구 (기본 없음 = 예전)
     parser.add_argument("--head_noun_check", action="store_true")   # [R737] base noun (SAM3 명사) 가 머리 명사인지 검사 (기본 끔 = 예전)
     parser.add_argument("--crop_follow", action="store_true")   # [R737] 영상판 crop = 최대 bbox 크기 고정 창이 subject 중심을 따라감 (기본 = 전 프레임 bbox 합집합 고정 위치)
     parser.add_argument("--trace_dir", default="", type=str)      # [R737] VLM trace 저장 폴더 (기본 <output_root>/instance_desc_trace)

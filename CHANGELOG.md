@@ -12,6 +12,8 @@
 ### Added
 - **`dataset/fit/graph/describe_instances_vlm.py`** (R737) `--input_mode {image,video_box,video_outline,video_outline_nocrop}` · `--video_fps` (기본 2) · `--trace_dir`. 영상판은 샷 전체 프레임을 왼쪽 전체 프레임 (mask 바깥 어둡게 + 노란 box 또는 초록 윤곽선) · 오른쪽 전 프레임 bbox 합집합으로 **고정** 자른 원본 색 crop (`_nocrop` 은 crop 없음) 으로 VLM 에 영상 입력, 영상판에서만 "outline" 금지어. 기본 `image` = 예전 6 프레임 패널 그대로.
 - **`dataset/fit/graph/describe_instances_vlm.py`** (R737) `--head_noun_check` (SAM3 명사가 첫 전치사·관계사 앞 머리 명사구에 있어야 — "the black cat sitting on the chair" 거름) · `--crop_follow` (영상판 crop = 최대 bbox×1.7 고정 크기 창이 subject 중심을 따라감) · `--input_mode video_scene / video_scene_dimcrop / video_boxplain` (boxplain = 원본 + 노란 box 만, 어둡게·crop 없음) (전체 프레임은 어둡게 하지 않고 노란 box, 한 호출에서 `description` + `scene` 장면 묘사, dimcrop 은 crop 안만 mask 밖 어둡게). 모두 기본 끔 = 예전 그대로.
+- **`dataset/fit/graph/describe_instances_vlm.py`** (R739) `--label_override_json` (일치 검사에서 SAM3 명사만 틀리고 mask 는 단일 물체인 노드 → VLM 이 본 물체 이름으로 바꿔 지칭구, 앵커 유지) · `--feedback_json` (일치 검사가 지적한 틀린 낱말·이유를 프롬프트에 붙여 다시). 기본 없음 = 예전.
+- **`dataset/viz/viser_cloud.py`** (R741) 동적 노드 `track.extent_per_frame` 이 있으면 프레임별 box 크기로 그림 (없으면 graph 고정 크기 = 예전).
 - **`dataset/configs/bank/`** v5f 2차 재구축·pool·TRUMANS 설정: `v5f_r8{a,b}_{test,all}.json` · `v5f_r8a2_test.json` (R730 subject 재선정·7번형 track_ 재fit), `v5f_pool.json` (R735 pool 확장, v5f route + 앵커 후보 고정), `r727_trumans_g20_hdrift.json` (TRUMANS track 수평 이동 판정 재fit).
 
 ### Fixed

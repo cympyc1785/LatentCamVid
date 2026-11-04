@@ -1053,10 +1053,11 @@ def main():
             if moving:
                 centers = np.asarray(node["track"]["center_smooth"], dtype=float)
                 yaws = np.asarray(node["track"]["yaw"], dtype=float)
+                ext_f = node["track"].get("extent_per_frame")   # [R741] 프레임별 box 크기 (있을 때만, 기본 = graph 고정 크기)
                 for f in range(min(num_frames, len(centers))):
                     obb_dyn[f].append(obb_entry(
                         node["id"], f"/obb/{node['id']}/f{f:03d}",
-                        obb_segments_world(centers[f], extent, yaw_to_R(yaws[f]), T_wg),
+                        obb_segments_world(centers[f], ext_f[f] if ext_f else extent, yaw_to_R(yaws[f]), T_wg),
                         True, f == 0))
                 anchor_g = centers[0]
             else:

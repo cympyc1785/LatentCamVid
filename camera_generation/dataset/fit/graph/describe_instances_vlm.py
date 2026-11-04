@@ -85,7 +85,9 @@ are more reliable than your impression. Prefer them for size, side of frame, and
 - never mention the camera, the video, the frames, the highlight, or the yellow box.
 Answer with raw JSON only. No markdown fences, no commentary outside the JSON."""
 
-BAN_EXTRA = ()   # [R737] main 이 영상판일 때 ("outline",) — 기본 image 는 예전 그대로
+BAN_EXTRA = ()   # [R737] main 이 영상판일 때 ("outline", "outlined") — 기본 image 는 예전 그대로
+HEAD_CHECK = False   # [R737] --head_noun_check: base noun 이 문구의 머리 명사여야 (전치사·분사 앞)
+HEAD_STOP = {"in", "on", "with", "near", "at", "by", "behind", "beside", "under", "next", "of", "from", "against", "inside", "above", "below", "over", "that", "which", "who", "to", "along", "across", "around", "between", "among", "beneath", "toward", "towards", "into"}
 SYSTEM_HEAD = ("You are shown frames from one video shot. In each frame, exactly one object is highlighted: it "
                "keeps its original colours while everything else is darkened, and a yellow box marks it. A tight "
                "crop of the same object is shown underneath.")
@@ -226,6 +228,19 @@ def build_video(frames, seg, track_ids, out_path, args):
     px, py = int((x1 - x0 + 1) * args.crop_pad), int((y1 - y0 + 1) * args.crop_pad)
     bx0, by0, bx1, by1 = max(x0 - px, 0), max(y0 - py, 0), min(x1 + px + 1, width), min(y1 + py + 1, height)
     tile = args.tile; out = []
+    boxes = {}
+    if getattr(args, "crop_follow", False):   # [R737] 사용자 11-04 "crop 이 이상하게 작아" — 합집합 대신 최대 bbox 크기 창이 subject 를 따라감
+        bb = {f: (np.nonzero(masks[f])[1].min(), np.nonzero(masks[f])[0].min(), np.nonzero(masks[f])[1].max(), np.nonzero(masks[f])[0].max()) for f in vis}
+        cw = min(width, int(max(b[2] - b[0] + 1 for b in bb.values()) * (1 + 2 * args.crop_pad)))
+        ch = min(height, int(max(b[3] - b[1] + 1 for b in bb.values()) * (1 + 2 * args.crop_pad)))
+        cen = {}
+        for f in range(len(frames)):
+            g = min(vis, key=lambda v_: abs(v_ - f)); b = bb[g]; cen[f] = ((b[0] + b[2]) / 2, (b[1] + b[3]) / 2)
+        for f in range(len(frames)):
+            win = [cen[k] for k in range(max(0, f - 2), min(len(frames), f + 3))]
+            cx, cy = float(np.median([c[0] for c in win])), float(np.median([c[1] for c in win]))
+            x0_ = int(min(max(cx - cw / 2, 0), width - cw)); y0_ = int(min(max(cy - ch / 2, 0), height - ch))
+            boxes[f] = (x0_, y0_, x0_ + cw, y0_ + ch)
 
     def fit(img):
         h, w = img.shape[:2]; s = tile / max(h, w)
@@ -235,7 +250,10 @@ def build_video(frames, seg, track_ids, out_path, args):
         return c
     for f, frame in enumerate(frames):
         m = masks[f]; canvas = frame.astype(np.float32)
-        if m.any():
+        scene = args.input_mode.startswith("video_scene")   # [R737] subject + scene 한 번에 — 전체 프레임은 어둡게 하지 않는다 (장면 묘사)
+        if scene:
+            pass
+        elif m.any():
             canvas[~m] *= args.dim
         else:
             canvas *= args.dim
@@ -247,7 +265,13 @@ def build_video(frames, seg, track_ids, out_path, args):
             else:
                 yy, xx = np.nonzero(m)
                 cv2.rectangle(canvas, (int(xx.min()), int(yy.min())), (int(xx.max()), int(yy.max())), (255, 220, 0), max(2, width // 320))
-        out.append(fit(canvas) if args.input_mode.endswith("_nocrop") else np.hstack([fit(canvas), fit(np.ascontiguousarray(frame[by0:by1, bx0:bx1]))]))
+        cx0, cy0, cx1, cy1 = boxes.get(f, (bx0, by0, bx1, by1))
+        crop = np.ascontiguousarray(frame[cy0:cy1, cx0:cx1])
+        if args.input_mode == "video_scene_dimcrop":   # crop 안만 mask 밖 어둡게 (subject 분리)
+            cm = m[cy0:cy1, cx0:cx1]; crop = crop.astype(np.float32); crop[~cm] *= args.dim; crop = crop.clip(0, 255).astype(np.uint8)
+        if scene:
+            out.append(np.hstack([fit(canvas), fit(crop)])); continue
+        out.append(fit(canvas) if args.input_mode.endswith("_nocrop") else np.hstack([fit(canvas), fit(np.ascontiguousarray(frame[cy0:cy1, cx0:cx1]))]))
     makedirs(path.dirname(out_path), exist_ok=True)
     imageio.mimwrite(out_path, out, fps=getattr(args, "_src_fps", 10.0), codec="libx264", quality=7, macro_block_size=2)   # [R737 fix] 원본 fps (30 으로 쓰면 1.6 s 가 되어 2 fps 샘플이 3~4 장뿐)
     return out_path
@@ -261,6 +285,11 @@ VIDEO_SYSTEM_HEAD = {
                       "original colours while everything else is darkened, and a thin green outline traces its boundary (the outline is only "
                       "a marker, its colour is not the object's colour). On the right is a fixed zoomed-in view (original colours) of the "
                       "region where that object is during the shot."),
+    "video_scene": ("You are shown a video clip of one shot. On the left is the full, unmodified frame, where a yellow box marks exactly one "
+                    "object (the highlighted object). On the right is a fixed-size zoomed-in view (original colours) that follows that object."),
+    "video_scene_dimcrop": ("You are shown a video clip of one shot. On the left is the full, unmodified frame, where a yellow box marks exactly one "
+                            "object (the highlighted object). On the right is a fixed-size zoomed-in view that follows that object; in this zoomed "
+                            "view the object keeps its original colours while everything else is darkened."),
     "video_outline_nocrop": ("You are shown a video clip of one shot (full frame only). Exactly one object is highlighted — it keeps its "
                              "original colours while everything else is darkened, and a thin green outline traces its boundary (the outline "
                              "is only a marker, its colour is not the object's colour)."),
@@ -418,6 +447,15 @@ def make_validate(label: str, siblings, prior_descs=()):
         if clean.rstrip().endswith("."):
             violations.append('"description" must not end with a period')
         stem = label.lower().rstrip("s")
+        if HEAD_CHECK and stem and stem in clean.lower():   # [R737] "the black cat sitting on the chair" 처럼 base noun 이 수식어 뒤에만 나오면 다른 물체를 가리킨다
+            words = clean.lower().split(); head = []
+            for j, w in enumerate(words):
+                if j > 1 and w not in label.lower().split() and w in HEAD_STOP:   # 전치사·관계사 앞까지 = 머리 명사구 (-ing 형용사 'glowing' 오탐 때문에 분사는 안 본다)
+                    break
+                head.append(w)
+            if stem not in " ".join(head):
+                violations.append(f'"description" must be about the {label} itself: "{label}" has to be the main noun of the phrase '
+                                  f'(e.g. "the green {label} ..."), not an object near or on it. The highlighted object is the {label}.')
         if stem and stem not in clean.lower():
             violations.append(f'"description" must contain the base noun "{label}"')
         for banned in ("camera", "image", "frame", "photo", "video", "yellow box", "highlight") + BAN_EXTRA:   # [R737] 영상판은 "outline" 도
@@ -479,9 +517,27 @@ def describe_node(node, graph, seg, frames, client, args, out_dir, stats=None, p
 
     started = time.time()
     system = SYSTEM if video is None else SYSTEM.replace(SYSTEM_HEAD, VIDEO_SYSTEM_HEAD[args.input_mode]).replace("across the frames", "during the clip")
+    scene_mode = getattr(args, "input_mode", "image").startswith("video_scene")
+    if scene_mode:   # [R737] 같은 호출에서 장면 묘사도
+        system = system.replace("Answer with raw JSON only.", 'Also write "scene": a short noun phrase (at most 20 words, starting with "a" or "an") describing the place and its notable '
+                                "surroundings as seen in the full frame, without describing the highlighted object. Answer with raw JSON only.")
+        prompt = prompt.replace('{"description": "the ...", ', '{"description": "the ...", "scene": "a ...", ')
+    validate0 = make_validate(label, siblings, prior_descs)
+
+    def validate_scene(payload):
+        v_ = validate0(payload)
+        if scene_mode:
+            sc = payload.get("scene")
+            if not isinstance(sc, str) or not sc.strip():
+                v_.append('"scene" must be a non-empty string')
+            elif len(sc.split()) > 24:
+                v_.append(f'"scene" must be at most 20 words (got {len(sc.split())})')
+            elif any(b in sc.lower() for b in ("yellow box", "highlight", "zoom", "frame")):
+                v_.append('"scene" must not mention the yellow box, the highlight, the zoomed view or the frame')
+        return v_
     payload, info = client.chat_json(prompt, images=[] if video else [image], system=system,
                                      **({"video": video, "video_fps": args.video_fps} if video else {}),
-                                     validate=make_validate(label, siblings, prior_descs),
+                                     validate=validate_scene,
                                      max_repairs=args.max_repairs,
                                      label=f"{graph['video']}/{node['id']}")
     seconds = time.time() - started
@@ -491,6 +547,7 @@ def describe_node(node, graph, seg, frames, client, args, out_dir, stats=None, p
                 "image": image, "seconds": round(seconds, 2)}
     return {"node_id": node["id"], "label": label, "source": "vlm",
             "description": " ".join(str(payload["description"]).split()),
+            **({"scene": " ".join(str(payload.get("scene", "")).split())} if scene_mode else {}),
             "attributes": payload.get("attributes", []),
             "action": payload.get("action", ""),
             "confidence": float(payload.get("confidence", 0.0)),
@@ -510,9 +567,10 @@ def bank_anchor_ids(out_root: str, video: str, bank_dir: str):
 
 
 def main(args):
-    global BAN_EXTRA
+    global BAN_EXTRA, HEAD_CHECK
     if getattr(args, "input_mode", "image") != "image":
-        BAN_EXTRA = ("outline",)
+        BAN_EXTRA = ("outline", "outlined")
+    HEAD_CHECK = bool(getattr(args, "head_noun_check", False))
     sys.path.insert(0, VISTA4D_ROOT)
     from utils.media import load_video
 
@@ -643,8 +701,10 @@ if __name__ == "__main__":
     parser.add_argument("--tile", default=448, type=int)          # 패널 한 칸 픽셀
     parser.add_argument("--dim", default=0.28, type=float)        # 마스크 바깥 밝기 배율
     parser.add_argument("--crop_pad", default=0.35, type=float)   # 타이트 crop 여백 비율
-    parser.add_argument("--input_mode", default="image", choices=["image", "video_box", "video_outline", "video_outline_nocrop"])   # [R737] 기본 image = 예전 (6 프레임 패널)
+    parser.add_argument("--input_mode", default="image", choices=["image", "video_box", "video_outline", "video_outline_nocrop", "video_scene", "video_scene_dimcrop"])   # [R737] 기본 image = 예전 (6 프레임 패널)
     parser.add_argument("--video_fps", default=2.0, type=float)   # [R737] 영상판 VLM 샘플 fps
+    parser.add_argument("--head_noun_check", action="store_true")   # [R737] base noun (SAM3 명사) 가 머리 명사인지 검사 (기본 끔 = 예전)
+    parser.add_argument("--crop_follow", action="store_true")   # [R737] 영상판 crop = 최대 bbox 크기 고정 창이 subject 중심을 따라감 (기본 = 전 프레임 bbox 합집합 고정 위치)
     parser.add_argument("--trace_dir", default="", type=str)      # [R737] VLM trace 저장 폴더 (기본 <output_root>/instance_desc_trace)
     parser.add_argument("--api_base", default="http://127.0.0.1:22002/v1")
     parser.add_argument("--model", default="Qwen/Qwen3-VL-30B-A3B-Instruct")

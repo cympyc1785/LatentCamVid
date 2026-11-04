@@ -118,7 +118,11 @@ def node_box_axes_world(node, T_wg, num_frames):
     R = np.stack([np.stack([c, -s_, z], -1), np.stack([s_, c, z], -1), np.stack([z, z, o], -1)], 1)   # (T,3,3) G
     A_g = R * ext[None, None, :]                                                                      # 열마다 반길이
     if hv is not None and len(hv) == num_frames:
-        A_g[:, :, 2] = R[:, :, 2] * (np.asarray(hv, dtype=np.float64)[:, None] / 2.0)              # 높이 (중력 축) 만 프레임별
+        hv = np.asarray(hv, dtype=np.float64)
+        if hv.ndim == 2:                                                                              # (T,3) 세 축 프레임별
+            A_g = R * (hv[:, None, :] / 2.0)
+        else:                                                                                         # 높이 (중력 축) 만 프레임별
+            A_g[:, :, 2] = R[:, :, 2] * (hv[:, None] / 2.0)
     return np.einsum("ij,tjk->tik", T_wg[:3, :3], A_g)
 
 
@@ -150,7 +154,7 @@ def main(args):
             if path.isfile(hp):
                 for nid, hv in json.load(open(hp, encoding="utf-8")).get("nodes", {}).items():
                     if nid in nodes:
-                        nodes[nid]["_box_height_var"] = hv["h"]
+                        nodes[nid]["_box_height_var"] = hv.get("ext") or hv["h"]   # ext = (T,3) 세 축 · 옛 사이드카는 높이만
 
         poses = np.load(target_npz, allow_pickle=False)
         keys = [str(k) for k in poses["keys"].tolist()]

@@ -3,8 +3,8 @@
 사용자 11-03 "v5f 는 변동 box 일단 돌려놔보자". graph 의 subject OBB 는 전 프레임 점을 모은 크기 하나라 자세가 바뀌어도 고정이다
 (TRUMANS 는 GT mesh AABB 가 프레임마다 있다). 여기서는 graph 와 **같은 점 추출** (`scene_graph.instances.build_instances`:
 depth mode·꼬리 자르기 + 반경 이상치 제거) 으로 앵커 노드 (merged_from 같은 kind 포함) 의 프레임별 G 점을 다시 올리고
-**중력 축 높이만** 잰다 (가로·깊이는 단일 시점에서 앞면만 보여 믿기 어려워 고정 그대로 둔다).
-  높이 = z 의 q98 − q02 (graph `--obb_trim_quantile 0.02` 와 같은 분위)
+가로·깊이·높이 세 축을 모두 잰다 (사용자 11-03 "v5f 는 어떤 형태의 물체인지 몰라서 수평 깊이도 변동으로"). OBB 로컬 축 = 프레임별 track yaw 로 돌린 (l, w) + 중력 z.
+  축별 크기 = q98 − q02 (graph `--obb_trim_quantile 0.02` 와 같은 분위)
   못 믿는 프레임 (점 < 50 · 화면 위/아래 잘림 상태가 영상 다수 프레임과 다름) → 가장 가까운 믿을 프레임 값, 그 뒤 5 프레임 중앙값
   비율 h_t / graph extent_z 는 [0.3, 1.6] 로 자른다 (깊이 튐 방지)
 출력: <out_root>/<video>/box_height_var.json = {"format": "box_height_var_v1", "nodes": {node_id: {"h": [T], "reliable": [T], "h_graph": float}}}
@@ -66,9 +66,11 @@ def one(job):
     for n in want:
         if n["kind"] != "dyn" or n.get("track_id") in stat or n.get("moving_vlm_static"):
             # 정지 물체 (static 노드 · R715 정지 판정 dyn) 는 자세가 안 바뀐다 — 프레임별 측정 노이즈 (±15%) 를 넣지 않고 graph 높이 고정
-            out[n["id"]] = {"h": [round(float(n["obb"]["extent"][2]), 5)] * T, "reliable": [False] * T, "h_graph": float(n["obb"]["extent"][2]), "fixed": True}
+            e0 = [round(float(x), 5) for x in n["obb"]["extent"]]
+            out[n["id"]] = {"ext": [e0] * T, "h": [e0[2]] * T, "reliable": [False] * T, "e_graph": e0, "fixed": True}
             continue
-        h_graph = float(n["obb"]["extent"][2]); h = np.full(T, np.nan); rel = np.zeros(T, bool); cutf = np.zeros(T, bool)
+        e_graph = np.asarray(n["obb"]["extent"], dtype=np.float64); ext = np.full((T, 3), np.nan); rel = np.zeros(T, bool); cutf = np.zeros(T, bool)
+        yaw = (n.get("track") or {}).get("yaw"); yfr = (n.get("track") or {}).get("frames") or list(range(len(yaw or [])))
         for f in range(T):
             pts = [inst[(n["kind"], t)]["points_by_frame"][f] for t in node_tracks(n)
                    if (n["kind"], t) in inst and f in inst[(n["kind"], t)]["points_by_frame"]]
@@ -79,21 +81,25 @@ def one(job):
                 continue
             boxes = [b for t in node_tracks(n) if (n["kind"], t) in inst
                      for ff, b in zip(inst[(n["kind"], t)]["frames"], inst[(n["kind"], t)]["boxes_xyxy"]) if ff == f]
-            cut = any(b[1] <= 2 or b[3] >= H - 3 for b in boxes)
-            h[f] = float(np.quantile(p[:, 2], 0.98) - np.quantile(p[:, 2], 0.02)); rel[f] = True; cutf[f] = cut
-        # 잘림 판정: 가까이 찍은 사람은 거의 모든 프레임에서 화면 아래에 걸린다 → 다수 프레임과 잘림 상태가 같으면 같은 영상 안에서 비교 가능,
-        # 상태가 바뀌는 프레임 (들어오거나 나가며 잘림이 생긴·풀린 프레임) 만 못 믿는다
+            cut = any(b[1] <= 2 or b[3] >= H - 3 or b[0] <= 2 or b[2] >= recon["depths"].shape[2] - 3 for b in boxes)
+            y = float(yaw[int(np.abs(np.asarray(yfr) - f).argmin())]) if yaw else float(n["obb"]["yaw_rad"])
+            c, s_ = np.cos(-y), np.sin(-y); q = p[:, :2] @ np.array([[c, s_], [-s_, c]])   # OBB 로컬 (l, w) 축으로
+            loc = np.column_stack([q, p[:, 2]])
+            ext[f] = np.quantile(loc, 0.98, axis=0) - np.quantile(loc, 0.02, axis=0); rel[f] = True; cutf[f] = cut
+        # 잘림 판정: 다수 프레임과 잘림 상태가 같으면 같은 영상 안에서 비교 가능, 상태가 바뀌는 프레임만 못 믿는다
         if rel.any():
             maj = cutf[rel].mean() >= 0.5
             rel &= (cutf == maj)
-        good = np.where(rel & np.isfinite(h))[0]
+        good = np.where(rel & np.isfinite(ext).all(1))[0]
         if len(good) == 0:
-            hh = np.full(T, h_graph)
+            ee = np.tile(e_graph, (T, 1))
         else:
-            hh = np.array([h[good[np.abs(good - f).argmin()]] for f in range(T)])
-            hh = np.array([np.median(hh[max(0, f - 2):f + 3]) for f in range(T)])
-            hh = np.clip(hh, 0.3 * h_graph, 1.6 * h_graph)
-        out[n["id"]] = {"h": [round(float(x), 5) for x in hh], "reliable": rel.tolist(), "h_graph": h_graph}
+            ee = np.stack([ext[good[np.abs(good - f).argmin()]] for f in range(T)])
+            ee = np.stack([np.median(ee[max(0, f - 2):f + 3], axis=0) for f in range(T)])
+            ee = np.clip(ee, 0.3 * e_graph, 1.6 * e_graph)
+        hh = ee[:, 2]
+        out[n["id"]] = {"ext": [[round(float(x), 5) for x in r] for r in ee], "h": [round(float(x), 5) for x in hh], "reliable": rel.tolist(),
+                        "e_graph": e_graph.tolist()}
     od = path.join(a["out_root"], video); os.makedirs(od, exist_ok=True)
     json.dump({"format": "box_height_var_v1", "video": video, "nodes": out}, open(path.join(od, a["out_name"]), "w"))
     return video, f"ok {len(out)}"

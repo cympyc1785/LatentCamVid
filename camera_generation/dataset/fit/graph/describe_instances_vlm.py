@@ -85,6 +85,12 @@ are more reliable than your impression. Prefer them for size, side of frame, and
 - never mention the camera, the video, the frames, the highlight, or the yellow box.
 Answer with raw JSON only. No markdown fences, no commentary outside the JSON."""
 
+BAN_EXTRA = ()   # [R737] main 이 영상판일 때 ("outline",) — 기본 image 는 예전 그대로
+SYSTEM_HEAD = ("You are shown frames from one video shot. In each frame, exactly one object is highlighted: it "
+               "keeps its original colours while everything else is darkened, and a yellow box marks it. A tight "
+               "crop of the same object is shown underneath.")
+assert SYSTEM_HEAD in SYSTEM
+
 USER = """Video shot: {width}x{height}, {num_frames} frames.
 Highlighted object: base noun "{label}"{sibling_note}
 Other objects present in this scene: {others}
@@ -202,6 +208,63 @@ def panel(frame_rgb, mask, dim: float, crop_pad: float, tile: int):
         out.paste(image, ((tile - image.width) // 2,
                           row * tile + (tile - image.height) // 2))
     return out
+
+
+def build_video(frames, seg, track_ids, out_path, args):
+    """[R737] 영상 입력판 — 사용자 11-04 "영상 2fps 로 넣어야 하는 거 아냐? crop 도 최대 크기로 고정해서 자르면 안 됨? 윤곽선 방식이랑도 pilot 비교".
+    왼쪽 = 전체 프레임 (mask 바깥 어둡게 + 표시: video_box 노란 box · video_outline 초록 윤곽선), 오른쪽 = 전 프레임 bbox 합집합 (+crop_pad) 으로 **고정** 자른 원본 색.
+    샷 전체 프레임을 담고 VLM 에는 --video_fps (기본 2) 로 넘긴다. 반환 = mp4 경로 (보인 프레임이 없으면 None)."""
+    import cv2
+    import imageio.v2 as imageio
+    masks = {f: node_mask(seg, track_ids, f) for f in range(len(frames))}
+    vis = [f for f, m in masks.items() if m.any()]
+    if not vis:
+        return None
+    height, width = masks[vis[0]].shape
+    ys, xs = np.nonzero(np.any(np.stack([masks[f] for f in vis]), 0))
+    x0, y0, x1, y1 = int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max())
+    px, py = int((x1 - x0 + 1) * args.crop_pad), int((y1 - y0 + 1) * args.crop_pad)
+    bx0, by0, bx1, by1 = max(x0 - px, 0), max(y0 - py, 0), min(x1 + px + 1, width), min(y1 + py + 1, height)
+    tile = args.tile; out = []
+
+    def fit(img):
+        h, w = img.shape[:2]; s = tile / max(h, w)
+        img = cv2.resize(img, (max(1, int(w * s)), max(1, int(h * s))), interpolation=cv2.INTER_AREA)
+        c = np.zeros((tile, tile, 3), np.uint8); oy, ox = (tile - img.shape[0]) // 2, (tile - img.shape[1]) // 2
+        c[oy:oy + img.shape[0], ox:ox + img.shape[1]] = img
+        return c
+    for f, frame in enumerate(frames):
+        m = masks[f]; canvas = frame.astype(np.float32)
+        if m.any():
+            canvas[~m] *= args.dim
+        else:
+            canvas *= args.dim
+        canvas = canvas.clip(0, 255).astype(np.uint8)
+        if m.any():
+            if args.input_mode.startswith("video_outline"):
+                cs, _ = cv2.findContours(m.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+                cv2.drawContours(canvas, cs, -1, (0, 255, 0), max(2, width // 320))
+            else:
+                yy, xx = np.nonzero(m)
+                cv2.rectangle(canvas, (int(xx.min()), int(yy.min())), (int(xx.max()), int(yy.max())), (255, 220, 0), max(2, width // 320))
+        out.append(fit(canvas) if args.input_mode.endswith("_nocrop") else np.hstack([fit(canvas), fit(np.ascontiguousarray(frame[by0:by1, bx0:bx1]))]))
+    makedirs(path.dirname(out_path), exist_ok=True)
+    imageio.mimwrite(out_path, out, fps=30, codec="libx264", quality=7, macro_block_size=2)
+    return out_path
+
+
+VIDEO_SYSTEM_HEAD = {
+    "video_box": ("You are shown a video clip of one shot. On the left is the full frame: exactly one object is highlighted — it keeps its "
+                  "original colours while everything else is darkened, and a yellow box marks it. On the right is a fixed zoomed-in view "
+                  "(original colours) of the region where that object is during the shot."),
+    "video_outline": ("You are shown a video clip of one shot. On the left is the full frame: exactly one object is highlighted — it keeps its "
+                      "original colours while everything else is darkened, and a thin green outline traces its boundary (the outline is only "
+                      "a marker, its colour is not the object's colour). On the right is a fixed zoomed-in view (original colours) of the "
+                      "region where that object is during the shot."),
+    "video_outline_nocrop": ("You are shown a video clip of one shot (full frame only). Exactly one object is highlighted — it keeps its "
+                             "original colours while everything else is darkened, and a thin green outline traces its boundary (the outline "
+                             "is only a marker, its colour is not the object's colour)."),
+}
 
 
 def build_image(frames, seg, track_ids, picks, out_path, args):
@@ -357,7 +420,7 @@ def make_validate(label: str, siblings, prior_descs=()):
         stem = label.lower().rstrip("s")
         if stem and stem not in clean.lower():
             violations.append(f'"description" must contain the base noun "{label}"')
-        for banned in ("camera", "image", "frame", "photo", "video", "yellow box", "highlight"):
+        for banned in ("camera", "image", "frame", "photo", "video", "yellow box", "highlight") + BAN_EXTRA:   # [R737] 영상판은 "outline" 도
             if VALIDATE_V2:   # [R700] 예전 부분문자열 검사는 "picture frame" 라벨에 "frame" 금지 → 통과 불가 (exhausted 282/600)
                 if banned in label.lower() or not re.search(rf"\b{re.escape(banned)}s?\b", clean.lower()):
                     continue
@@ -397,8 +460,12 @@ def describe_node(node, graph, seg, frames, client, args, out_dir, stats=None, p
     others = sorted({str(n["label"]) for n in graph["nodes"] if n["id"] != node["id"]})
     moving = bool(node.get("moving")) or float(node.get("path_len_u") or 0.0) > 0.05
 
-    image = build_image(frames, seg, track_ids, picks,
-                        path.join(out_dir, args.panel_subdir, f"{graph['video']}__{node['id']}.jpg"), args)
+    video = None
+    if getattr(args, "input_mode", "image") == "image":
+        image = build_image(frames, seg, track_ids, picks,
+                            path.join(out_dir, args.panel_subdir, f"{graph['video']}__{node['id']}.jpg"), args)
+    else:   # [R737] 영상판 — 샷 전체 프레임, 고정 crop
+        image = video = build_video(frames, seg, track_ids, path.join(out_dir, args.panel_subdir, f"{graph['video']}__{node['id']}.mp4"), args)
     sibling_note = ""
     if siblings:
         sibling_note = (f'.\nWARNING: this scene contains {len(siblings) + 1} objects called '
@@ -406,12 +473,14 @@ def describe_node(node, graph, seg, frames, client, args, out_dir, stats=None, p
     prompt = USER.format(
         width=graph["width"], height=graph["height"], num_frames=graph["num_frames"],
         label=label, sibling_note=sibling_note, others=", ".join(others) or "none",
-        frames=", ".join(str(f) for f, _ in picks),
+        frames=(", ".join(str(f) for f, _ in picks) if video is None else f"the whole shot, {graph['num_frames']} frames at {args.video_fps:g} fps"),
         motion_note=("moves during the shot." if moving else "stays roughly in place."),
         disambiguation=disambiguation_block(node, sibling_nodes, stats, prior_descs))
 
     started = time.time()
-    payload, info = client.chat_json(prompt, images=[image], system=SYSTEM,
+    system = SYSTEM if video is None else SYSTEM.replace(SYSTEM_HEAD, VIDEO_SYSTEM_HEAD[args.input_mode]).replace("across the frames", "during the clip")
+    payload, info = client.chat_json(prompt, images=[] if video else [image], system=system,
+                                     **({"video": video, "video_fps": args.video_fps} if video else {}),
                                      validate=make_validate(label, siblings, prior_descs),
                                      max_repairs=args.max_repairs,
                                      label=f"{graph['video']}/{node['id']}")
@@ -441,6 +510,9 @@ def bank_anchor_ids(out_root: str, video: str, bank_dir: str):
 
 
 def main(args):
+    global BAN_EXTRA
+    if getattr(args, "input_mode", "image") != "image":
+        BAN_EXTRA = ("outline",)
     sys.path.insert(0, VISTA4D_ROOT)
     from utils.media import load_video
 
@@ -540,7 +612,7 @@ def main(args):
                   f"{record.get('seconds', 0.0):>6.1f}  {record.get('description')}")
         print("=" * min(len(header) + 40, 140))
     if not args.dry_run:
-        client.save_trace(path.join(args.output_root, "instance_desc_trace"))
+        client.save_trace(args.trace_dir or path.join(args.output_root, "instance_desc_trace"))
 
 
 if __name__ == "__main__":
@@ -570,6 +642,9 @@ if __name__ == "__main__":
     parser.add_argument("--tile", default=448, type=int)          # 패널 한 칸 픽셀
     parser.add_argument("--dim", default=0.28, type=float)        # 마스크 바깥 밝기 배율
     parser.add_argument("--crop_pad", default=0.35, type=float)   # 타이트 crop 여백 비율
+    parser.add_argument("--input_mode", default="image", choices=["image", "video_box", "video_outline", "video_outline_nocrop"])   # [R737] 기본 image = 예전 (6 프레임 패널)
+    parser.add_argument("--video_fps", default=2.0, type=float)   # [R737] 영상판 VLM 샘플 fps
+    parser.add_argument("--trace_dir", default="", type=str)      # [R737] VLM trace 저장 폴더 (기본 <output_root>/instance_desc_trace)
     parser.add_argument("--api_base", default="http://127.0.0.1:22002/v1")
     parser.add_argument("--model", default="Qwen/Qwen3-VL-30B-A3B-Instruct")
     parser.add_argument("--temperature", type=float, default=0.1)

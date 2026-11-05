@@ -53,6 +53,7 @@ class RaycastClient:
         self.lock = self.reg + ".lock"
         self.timeout, self.pd, self.margin = timeout, probe_distance, body_margin
         self.sock = None
+        self.spawned = False         # 이 클라이언트가 서버를 **새로 띄웠나** (끝낼 때 자기 것만 끄려고)
         self._connect_or_spawn()
 
     # ── 연결 ────────────────────────────────────────────────────────────────────────────
@@ -92,6 +93,7 @@ class RaycastClient:
             time.sleep(0.2)
             os.replace(ready, self.reg)
             assert self._try(), "서버는 떴는데 연결이 안 된다"
+            self.spawned = True
 
     def _call(self, req):
         self.fh.write((json.dumps(req) + "\n").encode())
@@ -131,3 +133,34 @@ class RaycastClient:
         finally:
             if path.exists(self.reg):
                 os.remove(self.reg)
+
+
+# ── [R487·R795] subject 화면 지표를 GT 사람 mesh 로 (뱅크 fit 과 eval 이 같은 코드를 탄다) ──────────────────
+def open_mesh_clip(out_root: str, video: str, verts: bool = True, client=None):
+    """이 코드가 답하는 질문: "TRUMANS 클립 하나의 GT mesh raycast 를 물으려면 무엇을 준비하나".
+
+    `<out_root>/<video>/mesh_grid.npz` 의 `frame_list`(49 blend 프레임) 로 클립을 올리고
+    `(client, clip, anchor_c2w)` 를 돌려준다. `anchor_c2w @ poses` 가 뱅크(=점군) world 의 **OpenCV c2w**
+    를 blend world OpenCV c2w 로 옮긴다 (`fit_hole_ladder` D277). recording = `video.split("_")[1]`.
+    """
+    grid = np.load(path.join(out_root, video, "mesh_grid.npz"), allow_pickle=True)
+    if client is None:                      # 같은 recording 의 다음 클립이면 호출자가 기존 클라이언트를 넘긴다
+        client = RaycastClient(video.split("_")[1])
+    client.load_clip(video, np.asarray(grid["frame_list"]).tolist(), verts=verts)
+    return client, video, np.asarray(grid["anchor_c2w"], dtype=np.float64)
+
+
+def mesh_screen_series(ray, poses, frames, K, W, H, center_box: float, grid=(128, 72)):
+    """이 코드가 답하는 질문: "이 궤적에서 사람 GT mesh 실루엣은 프레임마다 어디에·얼마나·얼마나 안 가려져 보이나".
+
+    `ray` = `open_mesh_clip` 반환값. `poses` = 점군 world **OpenCV** c2w (F,4,4), `frames` = 잴 프레임
+    인덱스 (뱅크 fit 은 `measured_frames`, eval 은 전 49). `K` = (fx, fy, cx, cy) — `W`,`H` 픽셀 기준.
+    반환 (`frames` 와 1:1): area (실루엣/격자 면적비), visible (정적 광선 가림 없는 비율, 실루엣 0 이면 0),
+    center ([x,y] 0~1 또는 None), in_box (중심이 `center_box` 상자 안). 프레임 접기(mean/median)는 호출자 몫.
+    """
+    client, clip, anchor = ray
+    row = client.screen(clip, [anchor @ np.asarray(poses)], frames, K, W, H, gw=grid[0], gh=grid[1])[0]
+    lo, hi = (1 - center_box) / 2, 1 - (1 - center_box) / 2
+    inb = [c is not None and lo <= c[0] <= hi and lo <= c[1] <= hi for c in row["center"]]
+    return {"area": np.asarray(row["area"], dtype=float), "visible": np.asarray(row["visible"], dtype=float),
+            "center": row["center"], "in_box": inb}

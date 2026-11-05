@@ -19,6 +19,16 @@
 `subject_pixel_coverage` 는 **크기**(화면 면적비)라 상판에 가려 반쯤 사라진 subject 도 둘 다
 멀쩡히 통과한다. 기본값 off = 기존 표와 비트 단위로 같다.
 
+`--subject_screen mesh` (R795, TRUMANS 전용) 이면 subject 열을 점군 렌더 대신 **GT 사람 mesh**
+(Blender raycast 서버, `lbm.blender_raycast.mesh_screen_series` — 뱅크 fit `--subject_screen mesh` 와 같은 코드)
+로 잰다. 점군은 가림을 못 다룬다 (보이지 않던 벽·가구는 점군에 없어서 subject 를 못 가린다).
+  - 실루엣 = 정점 투영 128x72 격자 (+3x3 closing), 중심·면적·소실 프레임이 여기서 나온다.
+  - 가림 = 실루엣 표본 정점 24개로 카메라→정점 정적 BVH 광선 (사람 자기 가림 제외). `--subject_occlusion` 과 무관하게 항상.
+  - 프레임은 **49 전부** (뱅크는 `measured_frames` 13개), 접기는 이 파일 정의를 따른다: visible_frac = median,
+    visible_mean = mean (뱅크 저장값 `subject_visible_frac` 은 mean 이므로 visible_mean 과 대조할 것).
+  - hole_fraction 은 정의상 점군 그대로. 점군 렌더 값은 `*_render` 열로 같이 남긴다 (가림 2-pass 는 `--subject_occlusion` 때만).
+  기본 `render` = 기존 표와 비트 단위로 같다.
+
 **게이지 주의**: arm 마다 world 스케일이 다를 수 있다. GenDoP 을 `--no_rescale`(raw)로 변환하면
 DataDoP 게이지가 그대로 남아 씬 단위와 무관한 크기로 렌더된다. 그 상태의 `subject_in_frame` 은
 "구도가 맞나"와 "크기가 맞나"를 **같이** 재는 값이다. 크기를 GT 에서 빌린 arm 과 비교하려면
@@ -48,6 +58,7 @@ from argparse import ArgumentParser
 from collections import defaultdict
 from glob import glob
 from os import makedirs, path
+from time import perf_counter
 
 import numpy as np
 
@@ -59,6 +70,7 @@ from lbm.cloud import EVAL_DATA_DEFAULT, VISTA4D_ROOT_DEFAULT, subject_point_mas
 from lbm.render import add_cloud_source_args, open_renderer                        # noqa: E402
 from fit.bank.build_candidate_board import subject_track_volume                     # noqa: E402
 from verify import measure, render_plan                                            # noqa: E402
+from lbm.blender_raycast import mesh_screen_series, open_mesh_clip                 # noqa: E402  [R795]
 
 GL2CV = np.diag([1.0, -1.0, -1.0, 1.0])   # eval JSON(OpenGL c2w) <-> OpenCV c2w, 자기역원
 
@@ -147,8 +159,35 @@ def occlusion_series(renderer, poses, rendered: list, subject_points, scale: flo
     return np.asarray(seen, dtype=np.float64)
 
 
+def mesh_columns(row: dict, renderer, poses, args, ray):
+    """[R795] `--subject_screen mesh`: subject 열을 GT 사람 mesh 로 덮어쓴다 (49 프레임 전부).
+
+    점군 렌더로 잰 같은 이름의 열은 `<열>_render` 로 옮겨 남긴다 — 한 번 돌려 두 측정을 나란히 본다.
+    접기 규칙은 render 경로와 같다 (in_frame = 프레임 평균, coverage = median, visible_frac = median,
+    visible_mean = 평균, visible_min = 최악). K 는 뱅크 `mesh_screen_override` 와 같이 점군 원해상도
+    `K_src[0]` (fixed_focal) — 격자 좌표라 `--height/--width` 와 무관하다.
+    """
+    for k in ("subject_in_frame", "subject_pixel_coverage", "subject_zero_frames", "centers",
+              "subject_visible_frac", "subject_visible_min", "subject_visible_mean"):
+        if k in row:
+            row[f"{k}_render"] = row.pop(k)
+    K = np.asarray(renderer.K_src[0], dtype=np.float64)
+    m = mesh_screen_series(ray, poses, list(range(len(poses))), (K[0, 0], K[1, 1], K[0, 2], K[1, 2]),
+                           renderer.width, renderer.height, args.center_box)
+    vis = m["visible"]
+    row.update({"subject_screen_source": "mesh",
+                "subject_in_frame": float(np.mean(m["in_box"])),
+                "subject_pixel_coverage": float(np.median(m["area"])),
+                "subject_zero_frames": int((m["area"] == 0).sum()),
+                "centers": m["center"],
+                "subject_visible_frac": float(np.median(vis)),
+                "subject_visible_min": float(vis.min()),
+                "subject_visible_mean": float(vis.mean())})
+    return row
+
+
 def score(renderer, poses, args, scene, entry, name, label, subject_id,
-          subject_points=None, scale: float = 1.0):
+          subject_points=None, scale: float = 1.0, ray=None):
     """한 arm 의 49프레임을 렌더해 지표 한 줄로. `centers` 를 같이 실어 사후 sweep 을 가능하게.
 
     `subject_points` 를 주면 `subject_visible_frac` 열이 붙는다 (렌더 2-pass). 안 주면 열이
@@ -171,6 +210,8 @@ def score(renderer, poses, args, scene, entry, name, label, subject_id,
         row["subject_visible_frac"] = float(np.median(seen))
         row["subject_visible_min"] = float(seen.min())
         row["subject_visible_mean"] = float(seen.mean())
+    if ray is not None:                     # [R795] mesh 모드만. None 이면 위 그대로 = 기존 동작
+        mesh_columns(row, renderer, poses, args, ray)
     return row
 
 
@@ -216,13 +257,37 @@ def main(args):
     # 기존 동작과 비트 단위로 같다. `--scenes` 를 **먼저** 거르고 샤딩은 그 뒤다 — 순서가
     # 반대면 샤드마다 표본 크기가 들쭉날쭉해진다.
     scenes = sorted(by_scene)
-    if args.num_shards > 1:
+    if args.num_shards > 1 and args.subject_screen == "mesh":
+        # [R795] mesh 모드는 **recording 단위** 샤딩 — 씬 단위면 같은 recording 이 두 샤드에 동시에 걸려
+        # 한 샤드가 끝에 끈 Blender 서버를 다른 샤드가 아직 쓰는 중일 수 있다. render 모드는 아래 그대로.
+        recs = sorted({s.split("_")[1] for s in scenes})
+        mine = {r for i, r in enumerate(recs) if i % args.num_shards == args.shard_id}
+        scenes = [s for s in scenes if s.split("_")[1] in mine]
+        print(f"[shard {args.shard_id}/{args.num_shards}] recording {len(mine)}/{len(recs)} · 씬 {len(scenes)}/{len(by_scene)}",
+              flush=True)
+    elif args.num_shards > 1:
         scenes = [s for i, s in enumerate(scenes) if i % args.num_shards == args.shard_id]
         print(f"[shard {args.shard_id}/{args.num_shards}] 씬 {len(scenes)}/{len(by_scene)}",
               flush=True)
 
     rows, skipped = [], []
+    # [R795] mesh 모드: recording 당 Blender 서버 하나 (씬은 정렬돼 같은 recording 이 붙어 있다).
+    # 이 프로세스가 **새로 띄운** 서버만 recording 이 바뀔 때·끝날 때 끈다 (뱅크 등 남이 띄운 건 그대로).
+    mesh_clients = {}
+
+    def _close_mesh(keep=None):
+        for rec in [r for r in mesh_clients if r != keep]:
+            client = mesh_clients.pop(rec)
+            if client.spawned:
+                client.shutdown()
+                # 앞 줄바꿈: 직전 `Loading` 진행바(\r, 줄바꿈 없음)와 한 줄로 붙어 `grep -v Loading` 에 같이 지워진다
+                print(f"\n[mesh] {rec} 서버 종료 (이 프로세스가 띄운 것)", flush=True)
+
+    if args.subject_screen == "mesh":       # 중간에 죽어도 띄운 서버는 끈다
+        import atexit
+        atexit.register(_close_mesh)
     for scene in scenes:
+        t_scene = perf_counter()
         graph_path = path.join(args.cloud_root, scene, "scene_graph.json")
         # npz 모드는 cloud.npz 가 있어야 하고, memory 모드는 recon 만 있으면 된다.
         needed = [graph_path] + ([path.join(args.cloud_root, scene, "cloud.npz")]
@@ -233,6 +298,12 @@ def main(args):
         with open(graph_path, encoding="utf-8") as file:
             graph = json.load(file)
         renderer, recon = open_renderer(args, args.cloud_root, graph, video=scene)
+        ray = None
+        if args.subject_screen == "mesh":
+            rec = scene.split("_")[1]
+            _close_mesh(keep=rec)
+            ray = open_mesh_clip(args.cloud_root, scene, verts=True, client=mesh_clients.get(rec))
+            mesh_clients[rec] = ray[0]
 
         # 가림 판정의 depth 여유(0.02·S)는 씬 게이지를 따라야 한다 — `gates.evaluate` 와 같은 값.
         scene_scale = float(graph["scale"]["S"])
@@ -266,17 +337,22 @@ def main(args):
                 assert len(poses) == renderer.num_frames, \
                     f"{pred_path}: {len(poses)} pose vs cloud {renderer.num_frames} 프레임"
                 rows.append(score(renderer, poses, args, scene, entry, name,
-                                  label, subject_id, subject_points=occl, scale=scene_scale))
+                                  label, subject_id, subject_points=occl, scale=scene_scale,
+                                  ray=ray))
             # GT(ref)는 천장. arm 과 같은 렌더 경로로 재서 비교 가능하게 둔다.
             if args.include_gt:
                 poses = load_c2w(path.join(args.ref_eval_dir, "test",
                                            f"{name}_transforms_ref.json"))
                 rows.append(score(renderer, poses, args, scene, entry, name,
-                                  "gt", subject_id, subject_points=occl, scale=scene_scale))
+                                  "gt", subject_id, subject_points=occl, scale=scene_scale,
+                                  ray=ray))
             print(f"  {name:<48} {subject_id:<8} "
                   + "  ".join(f"{r['arm']} {r['subject_in_frame']:.3f}"
                               for r in rows if r["name"] == name), flush=True)
         del renderer
+        if ray is not None:
+            print(f"[mesh] {scene} {perf_counter() - t_scene:.1f} s", flush=True)
+    _close_mesh()
 
     labels = (["gt"] if args.include_gt else []) + list(arms)
     report = {"format": "subject_in_frame_v1", "center_box": args.center_box,
@@ -285,6 +361,8 @@ def main(args):
               "entries": len(refs), "subject_occlusion": bool(args.subject_occlusion),
               "num_shards": args.num_shards, "shard_id": args.shard_id,
               "skipped": skipped, "rows": rows}
+    if args.subject_screen != "render":     # [R795] 기본 render 면 키를 안 붙인다 (기존 JSON 과 같게)
+        report["subject_screen"] = args.subject_screen
     if args.out:
         makedirs(path.dirname(path.abspath(args.out)), exist_ok=True)
         with open(args.out, "w", encoding="utf-8") as file:
@@ -310,6 +388,23 @@ def summarize(rows, labels, args, report):
     찍힌 표를 사람이 눈으로 더할 수는 없다 (arm 평균은 샤드 크기 가중이라 단순 평균이 틀린다).
     """
     occl_on = any("subject_visible_frac" in r for r in rows)
+    mesh_on = any(r.get("subject_screen_source") == "mesh" for r in rows)
+    if mesh_on:
+        # [R795] mesh 모드만 — segment 단위 프레임 평균을 segment 들에 대해 다시 평균 (사용자 "다 평균으로").
+        # rate = 49 프레임 전부 중심이 상자 안인 segment 비율. *_r = 점군 렌더 값 (같은 행).
+        print(f"\n[mesh] {'arm':<10}{'n':>5}{'in_frame':>10}{'rate':>8}{'vis_mean':>10}"
+              f"{'in_frame_r':>12}{'rate_r':>8}{'vis_mean_r':>12}")
+        for label in labels:
+            sub = [r for r in rows if r["arm"] == label]
+            if not sub:
+                continue
+            def _m(key, fn=lambda x: x):
+                v = [fn(r[key]) for r in sub if key in r]
+                return f"{np.mean(v):.4f}" if v else "-"
+            print(f"[mesh] {label:<10}{len(sub):>5}{_m('subject_in_frame'):>10}"
+                  f"{_m('subject_in_frame', lambda x: float(x >= 1.0)):>8}{_m('subject_visible_mean'):>10}"
+                  f"{_m('subject_in_frame_render'):>12}{_m('subject_in_frame_render', lambda x: float(x >= 1.0)):>8}"
+                  f"{_m('subject_visible_mean_render'):>12}")
     print(f"\n{'arm':<12}{'n':>4}{'subj_in_frame':>15}{'median':>9}"
           f"{'hole':>8}{'subj_cov':>10}{'zero_f':>8}"
           + (f"{'vis_frac':>10}{'vis_min':>9}" if occl_on else ""))
@@ -458,6 +553,10 @@ if __name__ == "__main__":
     # 점 수가 실루엣 몫뿐이라 싸지만 그래도 렌더가 늘어나므로 기본값은 off — 끄면 열이 안 붙고
     # 기존 표와 비트 단위로 같다. `subject_in_frame`(위치) / `subject_pixel_coverage`(크기) 로는
     # 가림이 안 잡힌다.
+    # [R795] subject 화면 지표의 출처. render (기본) = 점군 렌더 = 기존 동작 그대로. mesh = TRUMANS GT 사람 mesh
+    # (Blender raycast 서버, `<cloud_root>/<scene>/mesh_grid.npz` 필요) — 실루엣·중심·가림을 mesh 로 재고, 점군 값은
+    # `*_render` 열로 남긴다. 서버는 recording 당 하나, 이 프로세스가 띄운 것만 끝에 끈다. 서버는 CPU (Blender -b).
+    parser.add_argument("--subject_screen", default="render", choices=("render", "mesh"))
     parser.add_argument("--subject_occlusion", dest="subject_occlusion",
                         action="store_true", default=False)
     parser.add_argument("--no_subject_occlusion", dest="subject_occlusion",

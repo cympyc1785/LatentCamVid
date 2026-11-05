@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- **`dataset/eval/eval_subject_in_frame.py`** (R795) `--subject_screen {render,mesh}`: TRUMANS 처럼 GT 사람 mesh 가 있으면 subject 지표 (in_frame · visible_frac/min/**mean**) 를 Blender raycast 서버의 mesh 실루엣·mesh 가림으로 잰다 (점군 값은 같은 행 `*_render` 로 남음, recording 단위 샤딩, 자기가 띄운 서버만 종료). 기본 render = 예전 그대로. 뱅크 저장값과 대조 n=45: in_frame 0.9299 vs 0.9293. 서버 호출은 `lbm/blender_raycast.py` 의 새 공용 함수 `open_mesh_clip` · `mesh_screen_series` 로 옮기고 `fit/bank/fit_hole_ladder.py` 도 이를 쓰게 바꿈 (리팩터 전후 46/46 동일).
 - **`dataset/viz/render_pred_depth_warp.py`** (R792) `--footer TEXT`: 타일별 긴 캡션 대신 시트 아래에 큰 글씨 한 줄 (예 "subject: cyclist     camera: track_orbit_left"). 비우면 (기본) 예전 그대로.
 - **`dataset/fit/graph/describe_instances_vlm.py`** (R762) `--crop_dim`: video_box 오른쪽 확대 칸도 mask 밖을 어둡게 (큰 정적 물체 box 안에 사람이 있으면 원본색 확대가 사람을 가리키던 문제). 기본 끔 = 예전 그대로.
 - **`dataset/eval/subject_find_compare.py`** (R781) `--merged_fix`: GT mask 에 scene graph `merged_from` 트랙 ("dyn#17" 문자열) 을 같은 kind 번호로 풀어 포함 (`viz/subject_find_overlay.gt_masks` R713 규칙과 같음). 기본 끔 = 예전 채점 그대로 — 새 test 1,444 쌍 중 346 쌍이 해당.

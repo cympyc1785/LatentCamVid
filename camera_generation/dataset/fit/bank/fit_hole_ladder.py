@@ -214,6 +214,7 @@ from fit.bank.build_candidate_board import subject_track_volume                 
 from scene_graph.lift import apply_transform                                  # noqa: E402
 from lbm.gates import local_ground_height, node_margins, obb_gate_nodes        # noqa: E402
 from lbm.mesh_collision import resolve_mesh_grid                               # noqa: E402
+from lbm.blender_raycast import mesh_screen_series                            # noqa: E402  [R795]
 from fit.bank.sample_camera_bank import register_external                       # noqa: E402
 from fit.bank.sample_camera_bank import (FIT_TAU_MAX_SCALE, ROTATION_ONLY_PRESETS,  # noqa: E402
                                         behind_context, geometry_stats, make_decision,
@@ -560,12 +561,10 @@ def mesh_screen_override(stats: dict, poses, renderer, center_box: float, occl_o
     if not frames or RAY_CLIENT is None:
         return
     K = np.asarray(renderer.K_src[frames[0]], dtype=np.float64)
-    row = RAY_CLIENT[0].screen(RAY_CLIENT[1], [RAY_CLIENT[2] @ np.asarray(poses)], frames,
-                               (K[0, 0], K[1, 1], K[0, 2], K[1, 2]), renderer.width, renderer.height,
-                               gw=grid[0], gh=grid[1])[0]
-    areas = np.asarray(row["area"], dtype=float)
-    lo, hi = (1 - center_box) / 2, 1 - (1 - center_box) / 2
-    inb = [c is not None and lo <= c[0] <= hi and lo <= c[1] <= hi for c in row["center"]]
+    # [R795] 서버 호출·상자 판정은 `lbm.blender_raycast.mesh_screen_series` 로 옮겼다 (eval 이 같은 코드를 탄다).
+    row = mesh_screen_series(RAY_CLIENT, poses, frames, (K[0, 0], K[1, 1], K[0, 2], K[1, 2]),
+                             renderer.width, renderer.height, center_box, grid=grid)
+    areas, inb = row["area"], row["in_box"]
     stats.update({"subject_area_med": round(float(np.median(areas)), 4), "subject_area_last": round(float(areas[-1]), 4),
                   "subject_onscreen_frac": round(float(np.mean(areas >= 0.002)), 3),
                   "subject_in_frame": round(float(np.mean(inb)), 3), "subject_screen_source": "mesh"})
@@ -573,7 +572,7 @@ def mesh_screen_override(stats: dict, poses, renderer, center_box: float, occl_o
         stats.update({"subject_area_seq": [round(float(a), 4) for a in areas],
                       "subject_area_start": round(float(areas[0]), 4), "subject_area_end": round(float(areas[-1]), 4)})
     if occl_on:
-        vis = np.asarray(row["visible"], dtype=float)
+        vis = row["visible"]
         stats.update({"subject_visible_frac": round(float(vis.mean()), 4), "subject_visible_min": round(float(vis.min()), 4)})
 
 
@@ -993,15 +992,13 @@ def main(args):
     RAY_CLIENT = None
     assert args.subject_screen == "render" or args.ray_gate == "server", "--subject_screen mesh 는 --ray_gate server 가 필요하다 (R487)"
     if args.ray_gate == "server":
-        from lbm.blender_raycast import RaycastClient
-        grid = np.load(path.join(out_root, args.video, "mesh_grid.npz"), allow_pickle=True)
+        from lbm.blender_raycast import open_mesh_clip
         RAY_GATE = {"min_clearance": args.ray_min_clearance, "min_floor_drop": args.ray_min_floor_drop,
                     "min_subject_dist": args.ray_min_subject_dist,
                     "min_clear_frac": args.ray_min_clear_frac}
-        client = RaycastClient(args.video.split("_")[1])
-        client.load_clip(args.video, np.asarray(grid["frame_list"]).tolist(),
-                         verts=(args.subject_screen == "mesh"))             # [R487] mesh 실루엣용 정점 캐시
-        RAY_CLIENT = (client, args.video, np.asarray(grid["anchor_c2w"], dtype=np.float64))
+        # [R795] 클라이언트·클립 준비는 `lbm.blender_raycast.open_mesh_clip` (eval 과 공유). 같은 (client, clip, anchor_c2w).
+        RAY_CLIENT = open_mesh_clip(out_root, args.video,
+                                    verts=(args.subject_screen == "mesh"))  # [R487] mesh 실루엣용 정점 캐시
         print(f"[ray] GT mesh raycast gate ON  {RAY_GATE}", flush=True)
     num_frames = int(graph["num_frames"])
     nodes = {n["id"]: n for n in graph["nodes"]}

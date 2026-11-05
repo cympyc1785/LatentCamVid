@@ -447,7 +447,7 @@ def load_bundle(bundle_root: str, presets=(), arms=(), variant_filter=(), cx_rec
     return motions
 
 
-def load_eval_dirs(specs, entry: str, cx_recon=None):
+def load_eval_dirs(specs, entry: str, cx_recon=None, anchor: str = "dyn_0"):
     """latentcam eval 폴더들 -> `load_bundle` 과 같은 모양 [(label, c2w (F,4,4), row)].
 
     GT 와 모델 출력을 점군 위에 같이 보려는 경로다 (R103). `specs` 는 `label=<eval_dir>` 목록,
@@ -477,7 +477,7 @@ def load_eval_dirs(specs, entry: str, cx_recon=None):
             row = dict(cap)
             row["bundle"], row["preset"], row["arm"] = True, "eval", arm
             row["fx"], row["fy"] = fx, fy
-            row["anchor_id"] = "dyn_0"
+            row["anchor_id"] = anchor   # [R797] --eval_anchor (기본 dyn_0 = 예전) — subject track 초록선을 어느 노드로 그릴지
             row["path_len_u"] = round(float(np.linalg.norm(
                 np.diff(c2w[:, :3, 3], axis=0), axis=-1).sum()), 4)
             motions.append((arm, c2w, row))
@@ -699,6 +699,7 @@ def main():
     # `--entry` 는 data_name (예 dynpose_<video>_0). 둘 다 없으면 예전 동작.
     parser.add_argument("--eval_dir", nargs="*", default=[], type=str)
     parser.add_argument("--entry", default="", type=str)
+    parser.add_argument("--eval_anchor", default="dyn_0", type=str)   # [R797] eval 궤적의 subject 노드 (예전엔 dyn_0 고정이라 cyclist 오른쪽 dyn_1 을 왼쪽으로 그렸다)
     # 기동 직후부터 **동시에** 그려둘 target 카메라. 라벨 부분일치(OR)라 `--pin orbit_left
     # dolly_in` 처럼 주면 맞는 변이를 전부 pin 한다. 띄운 뒤에는 GUI `motion > pin current`
     # 로 늘리고 줄인다. 활성 motion(주황) 은 pin 과 별개로 계속 그려진다.
@@ -954,7 +955,7 @@ def main():
     # 픽셀로 되돌려야 프러스텀 화각이 npz arm 과 같은 눈금에 앉는다.
     motions = load_bundle(bundle_root, args.bundle_presets, args.bundle_arms,
                           args.variant, float(intrinsics[0, 0, 2])) if bundle_root else []
-    motions += (load_eval_dirs(args.eval_dir, args.entry, float(intrinsics[0, 0, 2]))
+    motions += (load_eval_dirs(args.eval_dir, args.entry, float(intrinsics[0, 0, 2]), args.eval_anchor)
                 if args.eval_dir else [])
     motions += load_motions(args.out, args.video, banks, args.variant) if banks else []
     # `scene_root` 를 쓴다 (`out/<video>` 를 직접 조립하면 안 된다) — `--bundle` 만 주고 띄우면

@@ -1309,6 +1309,8 @@ class CamDataset(torch.utils.data.Dataset):
         dyn = torch.from_numpy(np.unpackbits(z['dyn_bits'])[:Tall * S * S].reshape(Tall, S, S)[s:e].astype(np.float32))
         if d.shape[0] < e - s:                                              # 소스가 짧으면 마지막 프레임 반복 (_depth_vid 와 같은 규칙)
             k = e - s - d.shape[0]; d = torch.cat([d, d[-1:].expand(k, -1, -1)], 0); dyn = torch.cat([dyn, dyn[-1:].expand(k, -1, -1)], 0)
+        if not getattr(self.cfg, 'depth_vid_dense_dyn', True):              # [11-05] dynamic 채널 끔 (ablation) — 모양 그대로 0
+            dyn = torch.zeros_like(dyn)
         v = (d > 0).float()
         return torch.stack([torch.log1p(d / float(norm_scale)) * v, v, dyn * v], 0).half()
 
@@ -1331,6 +1333,8 @@ class CamDataset(torch.utils.data.Dataset):
         idx = list(range(s, min(e, Tall))) + [Tall - 1] * max(0, e - Tall)          # 소스가 짧으면 마지막 프레임 반복 (같은 규칙)
         d = torch.from_numpy(np.ascontiguousarray(z['depth'][idx]))
         bits = np.unpackbits(z['dyn_bits'])[:Tall * S * S].reshape(Tall, S, S)[idx]
+        if not getattr(self.cfg, 'depth_vid_dense_dyn', True):              # [11-05] dynamic 채널 끔 (ablation) — _depth_vid_dense 와 같은 규칙
+            bits = np.zeros_like(bits)
         return {'depth_vid_raw': d, 'depth_vid_dynbits': torch.from_numpy(np.packbits(bits.reshape(-1))),
                 'depth_vid_ns': torch.tensor(float(norm_scale), dtype=torch.float32)}
 
@@ -2056,10 +2060,14 @@ class CamDataset(torch.utils.data.Dataset):
 
     def _mix_caption(self, scene_idx, data_name, caption):
         """[R495 B] 학습 샘플마다 확률 `prompts_mix_prob` 로 캡션을 `prompts_file_mix` 의 문장으로 바꾼다 (같은 세그먼트 키).
-        기본 (prob 0 / 파일 없음) 이면 원래 캡션 그대로 — 예전과 같다. test/val 은 안 바꾼다."""
+        기본 (prob 0 / 파일 없음) 이면 원래 캡션 그대로 — 예전과 같다. test/val 은 안 바꾼다.
+        [11-05 v6 반반] prompts_mix_eval='vlm' 이면 test/val 은 **항상** mix 문장 (확률 무관, 키 없으면 원래 캡션). 기본 'rule' = 예전과 같음."""
         p = float(getattr(self.cfg, 'prompts_mix_prob', 0.0) or 0.0)
         name = getattr(self.cfg, 'prompts_file_mix', None)
-        if self.type != 'train' or p <= 0.0 or not name or random.random() >= p:
+        if self.type != 'train':
+            if not name or str(getattr(self.cfg, 'prompts_mix_eval', 'rule') or 'rule') != 'vlm':
+                return caption
+        elif p <= 0.0 or not name or random.random() >= p:
             return caption
         if not hasattr(self, '_mix_cache'):
             self._mix_cache = {}

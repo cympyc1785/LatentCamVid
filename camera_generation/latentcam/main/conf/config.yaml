@@ -276,6 +276,8 @@ prompts_file: prompts.json
 # [R495 B] 학습 샘플마다 prompts_mix_prob 확률로 캡션을 prompts_file_mix (같은 세그먼트 키) 문장으로 바꾼다. 0 / null = 예전 그대로
 prompts_file_mix: null
 prompts_mix_prob: 0.0
+prompts_mix_eval: rule      # [11-05 v6 반반] val/test 캡션: rule = prompts_file 그대로 (기본, 예전과 같음) | vlm = 항상 prompts_file_mix 문장 (없는 키는 rule 문장)
+text_emb_cache_mix_path: null   # [11-05 v6 반반] prompts_file_mix 문장의 umt5 캐시. text_emb_cache_path 에 없는 문장을 여기서 찾는다 (둘 다 없으면 live umT5). null = 예전 그대로
 # [new 2026-08-27] subject OBB track concat 조건. >0 이면 <scene>/da3/target_track.npz 의
 # world 궤적을 frame-s 카메라 좌표 + norm_scale 게이지로 옮긴 (T,4)[xyz,valid] 를 latent 토큰
 # 길이로 interp 해 x_t 채널에 concat 한다 (4 = xyz+valid). 0 = 기존 구조/동작 비트 동일.
@@ -295,6 +297,7 @@ depth_vid_dense: false        # [R588] true = Molmo2 첫 입력처럼 378² 픽�
 depth_vid_dense_file: dense_depth378.npz
 depth_vid_dense_depth: true    # depth 3채널 (log z · valid · dynamic) 을 넣을지
 depth_vid_dense_plucker: true  # 픽셀 Plücker 6채널 (소스 카메라) 을 넣을지
+depth_vid_dense_dyn: true      # [11-05 v6 반반] depth 3채널 중 dynamic mask 채널을 채울지. false = 그 채널을 0 으로 (모델 모양 그대로, ablation). 기본 true = 예전과 같음
 depth_vid_dense_q: 16          # 시간칸당 resampler query 수 (토큰 = 13 × Q)
 depth_vid_dense_gpu: false     # [R591] true = depth 채널 조립을 GPU 에서 (같은 값, CPU·전송 1/3)
 depth_vid_dense_dir: null      # [R591] <dir>/<scene>.npz 를 먼저 읽는다 (예 /dev/shm/dense378 RAM 사본). 없으면 코퍼스 경로

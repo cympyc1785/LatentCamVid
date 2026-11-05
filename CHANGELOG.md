@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- **`latentcam/main`** (R806) `prompts_mix_eval {rule,vlm}` (val/test 를 rule 문장 또는 섞을 문장 파일 `prompts_file_mix` 로; 기본 rule) · `text_emb_cache_mix_path` (두 번째 umT5 캐시, 주 캐시 miss 때 조회) · `depth_vid_dense_dyn` (dense 입력의 동적 mask 채널 on/off, 기본 true = 지금과 같음). train 반반 섞기는 기존 R495 `prompts_file_mix`·`prompts_mix_prob` 그대로 사용.
 - **`dataset/eval/pred_collision_rate.py`** (R804) `--esdf_cache <dir|auto>` · `--stage build_cache`: scene 단위 ESDF 캐시 (정적 occ·EDT·free, all_static 판, 앵커 점, 동적 점 r/8 묶음) 를 <graph>/<video>/esdf_cache.npz 로 한 번 굽고 평가 때 읽음 — 격자는 scene 마다 고정 (정적 점 1~99% ∪ 소스 카메라 + 여유). 평가 7.0 → 0.43 s/scene, 파일 2~5 MB. 옵션 없으면 기존 경로 그대로 (행 단위 동일).
 - **`dataset/lbm/cloud.py`** (R804) `--indices_dtype {int32,int16}`: cloud.npz 의 픽셀 인덱스 (f,h,w) 를 int16 으로 저장 (scene 당 1.45 GB 중 513 MB → 256 MB, 범위 assert). 읽기 (load_cloud) 는 둘 다 int32 로 되돌림. 기본 int32 = 예전 그대로.
 - **`dataset/eval/pred_collision_rate.py`** (R803) `--method esdf` 에 `--all_static` (동적 점도 49 프레임 합집합으로 정적 점유, 동적 KD-tree 판정 끔) · `--exclude_subject` (그 entry 의 앵커 mask (merged_from 포함) 픽셀을 점유에서 뺌, 앵커별 occ/EDT 캐시) · `--subject_dilate`. 둘 다 끄면 기존 esdf_scene 그대로 (4 씬 58/58 비트 동일).

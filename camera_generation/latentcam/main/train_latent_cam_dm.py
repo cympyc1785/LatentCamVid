@@ -965,6 +965,12 @@ def train():
         # cfg.text_emb_cache_path 가 null 이면 이 줄은 아무 일도 안 한다 (예전 동작 그대로).
         if getattr(cfg, 'text_emb_cache_path', None):
             from models.t5 import CachedT5TextEmbeddings
+            # [11-05 v6 반반] text_emb_cache_mix_path: prompts_file_mix 문장 캐시를 두 번째 단으로 끼운다.
+            # 주 캐시 miss → mix 캐시 → 그래도 miss 면 live umT5 (사슬 fallback, 병합 파일 불필요). null = 예전 그대로.
+            if getattr(cfg, 'text_emb_cache_mix_path', None):
+                text_encoder = CachedT5TextEmbeddings(
+                    cfg.text_emb_cache_mix_path, fallback=text_encoder, text_len=cfg.text_len,
+                    mmap=bool(getattr(cfg, 'text_emb_cache_mmap', True)))
             text_encoder = CachedT5TextEmbeddings(
                 cfg.text_emb_cache_path, fallback=text_encoder, text_len=cfg.text_len,
                 mmap=bool(getattr(cfg, 'text_emb_cache_mmap', True)))

@@ -235,10 +235,13 @@ def cloud_from_recon(recon: dict, vista4d, *, video: str, eval_data: str,
     }
 
 
-def save_cloud(output_path: str, colors, points_world, visible, indices, meta: dict):
-    """visible (n, f) bool 은 그대로 저장하면 n*f 바이트라 packbits 로 8배 줄인다."""
+def save_cloud(output_path: str, colors, points_world, visible, indices, meta: dict, indices_dtype: str = "int32"):
+    """visible (n, f) bool 은 그대로 저장하면 n*f 바이트라 packbits 로 8배 줄인다.
+    [R804] indices_dtype="int16": (f, h, w) 는 모두 < 32768 이라 int16 으로 저장 (scene 당 513 MB → 256 MB). 읽을 때는 int32 로 되돌린다."""
     makedirs(path.dirname(output_path), exist_ok=True)
     visible_np = visible.cpu().numpy()
+    if indices_dtype == "int16":
+        assert int(indices.max()) < 32768, f"int16 인덱스 범위 초과 ({int(indices.max())})"
     np.savez(
         output_path,
         format=CLOUD_FORMAT,
@@ -246,7 +249,7 @@ def save_cloud(output_path: str, colors, points_world, visible, indices, meta: d
         points_world=points_world.cpu().numpy().astype(np.float32),
         visible_packed=np.packbits(visible_np, axis=1),
         visible_num_frames=np.int32(visible_np.shape[1]),
-        indices=indices.cpu().numpy().astype(np.int32),
+        indices=indices.cpu().numpy().astype(np.int16 if indices_dtype == "int16" else np.int32),
         **{f"meta_{k}": v for k, v in meta.items()},
     )
 
@@ -261,7 +264,7 @@ def load_cloud(input_path: str, device: str = "cuda", dtype=torch.float32):
         "colors": torch.as_tensor(data["colors"], device=device).to(dtype),
         "points_world": torch.as_tensor(data["points_world"], device=device).to(dtype),
         "visible": torch.as_tensor(visible, device=device),
-        "indices": torch.as_tensor(data["indices"], device=device),
+        "indices": torch.as_tensor(np.asarray(data["indices"]).astype(np.int32, copy=False), device=device),   # [R804] int16 저장판도 int32 로
         "meta": {k[5:]: data[k] for k in data.files if k.startswith("meta_")},
     }
 
@@ -312,7 +315,7 @@ def main(args):
     frame0_rot_deg = cloud["meta"]["frame0_rot_deg"]
 
     save_cloud(output_path, cloud["colors"], points_world, cloud["visible"], cloud["indices"],
-               meta=cloud["meta"])
+               meta=cloud["meta"], indices_dtype=args.indices_dtype)
 
     print(f"\n{'video':<18}{'points':>12}{'dynamic':>12}{'S':>10}{'z_med':>9}{'parallax':>10}{'f0_rot':>9}")
     print(f"{args.video:<18}{points_world.shape[0]:>12,}{num_dynamic:>12,}"
@@ -344,6 +347,7 @@ if __name__ == "__main__":
     # 없는 씬을 굽고 싶을 때만 켠다 — 켜면 meta 의 `dynamic_mask_frac` 이 0 으로 남아 나중에
     # 그 씬들만 골라낼 수 있다.
     parser.add_argument("--allow_empty_dynamic_mask", action="store_true", default=False)
+    parser.add_argument("--indices_dtype", default="int32", choices=["int32", "int16"])   # [R804] int16 = 픽셀 인덱스 절반 크기 (읽기는 둘 다 int32)
 
     # S 의 정의. `build_scene_graph.py` 와 **같은 값이어야 한다** — 두 산출물(`scene_graph.json`,
     # `cloud.npz`)이 서로 다른 게이지를 들고 있으면 게이트 마진 `0.02·S` 와 후보 거리가 어긋난다.

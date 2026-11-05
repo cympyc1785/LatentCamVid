@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- **`dataset/lbm/cloud.py`** (R804) `--indices_dtype {int32,int16}`: cloud.npz 의 픽셀 인덱스 (f,h,w) 를 int16 으로 저장 (scene 당 1.45 GB 중 513 MB → 256 MB, 범위 assert). 읽기 (load_cloud) 는 둘 다 int32 로 되돌림. 기본 int32 = 예전 그대로.
 - **`dataset/eval/pred_collision_rate.py`** (R803) `--method esdf` 에 `--all_static` (동적 점도 49 프레임 합집합으로 정적 점유, 동적 KD-tree 판정 끔) · `--exclude_subject` (그 entry 의 앵커 mask (merged_from 포함) 픽셀을 점유에서 뺌, 앵커별 occ/EDT 캐시) · `--subject_dilate`. 둘 다 끄면 기존 esdf_scene 그대로 (4 씬 58/58 비트 동일).
 - **`dataset/eval/eval_subject_in_frame.py`** (R794) `--allow_empty_dynamic_mask` (lbm.cloud 가드 통과 — DynPose-100K-nd 는 "동적 없음" 판정 씬이 정상적으로 all-zero) · `--skip_scene_errors` (cloud 를 못 굽는 씬은 skipped 에 사유를 남기고 계속). 둘 다 기본 off = 예전 그대로. v6 test GT SiF 첫 판이 이 가드에서 두 샤드 모두 멈췄다.
 - **`dataset/eval/eval_subject_in_frame.py`** (R795) `--subject_screen {render,mesh}`: TRUMANS 처럼 GT 사람 mesh 가 있으면 subject 지표 (in_frame · visible_frac/min/**mean**) 를 Blender raycast 서버의 mesh 실루엣·mesh 가림으로 잰다 (점군 값은 같은 행 `*_render` 로 남음, recording 단위 샤딩, 자기가 띄운 서버만 종료). 기본 render = 예전 그대로. 뱅크 저장값과 대조 n=45: in_frame 0.9299 vs 0.9293. 서버 호출은 `lbm/blender_raycast.py` 의 새 공용 함수 `open_mesh_clip` · `mesh_screen_series` 로 옮기고 `fit/bank/fit_hole_ladder.py` 도 이를 쓰게 바꿈 (리팩터 전후 46/46 동일).

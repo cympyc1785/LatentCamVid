@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- **`dataset/eval/pred_collision_rate.py`** (R804) `--esdf_cache <dir|auto>` · `--stage build_cache`: scene 단위 ESDF 캐시 (정적 occ·EDT·free, all_static 판, 앵커 점, 동적 점 r/8 묶음) 를 <graph>/<video>/esdf_cache.npz 로 한 번 굽고 평가 때 읽음 — 격자는 scene 마다 고정 (정적 점 1~99% ∪ 소스 카메라 + 여유). 평가 7.0 → 0.43 s/scene, 파일 2~5 MB. 옵션 없으면 기존 경로 그대로 (행 단위 동일).
 - **`dataset/lbm/cloud.py`** (R804) `--indices_dtype {int32,int16}`: cloud.npz 의 픽셀 인덱스 (f,h,w) 를 int16 으로 저장 (scene 당 1.45 GB 중 513 MB → 256 MB, 범위 assert). 읽기 (load_cloud) 는 둘 다 int32 로 되돌림. 기본 int32 = 예전 그대로.
 - **`dataset/eval/pred_collision_rate.py`** (R803) `--method esdf` 에 `--all_static` (동적 점도 49 프레임 합집합으로 정적 점유, 동적 KD-tree 판정 끔) · `--exclude_subject` (그 entry 의 앵커 mask (merged_from 포함) 픽셀을 점유에서 뺌, 앵커별 occ/EDT 캐시) · `--subject_dilate`. 둘 다 끄면 기존 esdf_scene 그대로 (4 씬 58/58 비트 동일).
 - **`dataset/eval/eval_subject_in_frame.py`** (R794) `--allow_empty_dynamic_mask` (lbm.cloud 가드 통과 — DynPose-100K-nd 는 "동적 없음" 판정 씬이 정상적으로 all-zero) · `--skip_scene_errors` (cloud 를 못 굽는 씬은 skipped 에 사유를 남기고 계속). 둘 다 기본 off = 예전 그대로. v6 test GT SiF 첫 판이 이 가드에서 두 샤드 모두 멈췄다.

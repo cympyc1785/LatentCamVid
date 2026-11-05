@@ -12,6 +12,8 @@ world, `traj_time_metrics` 의 framing 이 같은 가정으로 subject 를 투�
 출력: <out>/per_entry.csv (arm, entry, coll_any, coll_frac, coll_static_frac, coll_dyn_frac) + summary.json.
 GT (`ref`) 도 같은 식으로 잰다 — 뱅크가 collision 게이트를 통과시킨 궤적이라 거의 0 이어야 하고, 아니면 좌표가 틀린 것.
 env: vista4d.  예) python eval/pred_collision_rate.py --arm F2=<eval_dir> --arm MST=<eval_dir> --out <dir> [--workers 16]
+[esdf_cache 11-05] --method esdf 는 `--esdf_cache <dir>` 로 scene 단위 격자 (occ·ESDF·free·동적 점·앵커 제거표) 를 <dir>/<video>/esdf_cache.npz
+에 한 번 굽고 읽는다 (격자 범위 = scene 고정, 예측 카메라 무관). 미리 굽기: --stage build_cache --scenes <video 목록> --esdf_cache <dir>.
 """
 import argparse
 import csv
@@ -43,6 +45,8 @@ def load_c2w(p):
 def scene_job(job):
     """한 씬의 모든 (arm, entry) 를 잰다 — depth 를 한 번만 읽는다."""
     video, items = job
+    if ARGS.method == "esdf" and ARGS.esdf_cache:    # [esdf_cache 11-05] scene 단위 ESDF 캐시 (기본 끔 = 아래 경로 그대로)
+        return esdf_scene_cached(video, items)
     from lbm.gates import behind_profile
     from scene_graph.io import import_vista4d
     v4 = import_vista4d(ARGS.vista4d_root)
@@ -337,6 +341,299 @@ def esdf_scene_r803(recon, K, S, trajs, video):
     return out
 
 
+CACHE_VERSION = 1
+CACHE_PARAMS = ("vox_frac", "radius_frac", "max_dim", "pix_stride", "src_free", "cache_margin_frac", "cache_dyn_div", "subject_dilate", "prompts_name")
+
+
+def _cache_path(video):
+    return osp.join(ARGS.esdf_cache, video, ARGS.cache_name)
+
+
+def _load_scene(video):
+    """recon · K (N,3,3) · S — scene_job 과 같은 읽기."""
+    from scene_graph.io import import_vista4d
+    v4 = import_vista4d(ARGS.vista4d_root)
+    recon = v4["load_recon_and_seg"](osp.join(ARGS.eval_data, "eval_data", "recon_and_seg", video))
+    S = float(json.load(open(osp.join(ARGS.graph_root, video, "scene_graph.json")))["scale"]["S"])
+    K = np.asarray(recon["intrinsics"], dtype=np.float64)
+    if K.ndim == 2:
+        K = np.stack([np.array([[k[0], 0, k[2]], [0, k[1], k[3]], [0, 0, 1]]) for k in K])
+    return recon, K, S
+
+
+def _video_anchors(video):
+    """코퍼스 prompts 의 앵커 노드 id 전부 (= _anchor_of 가 낼 수 있는 값). 파일이 없으면 빈 목록."""
+    p = osp.join(ARGS.corpus, "dynpose", video, "da3", ARGS.prompts_name)
+    if not osp.exists(p):
+        return []
+    return sorted({str(v["variant_id"]).split("__")[0] for v in json.load(open(p)).values() if isinstance(v, dict) and "variant_id" in v})
+
+
+def _free_proj(D, sky, Cw, K, lo, vox, dims):
+    """esdf_scene 의 free 투영과 같은 식 (voxel 중심을 소스 프레임마다 투영, GPU)."""
+    import torch
+    dev = "cuda" if torch.cuda.is_available() else "cpu"
+    T, H, W = D.shape
+    g = [torch.arange(n, device=dev, dtype=torch.float32) for n in dims]
+    ctr = torch.stack(torch.meshgrid(*g, indexing="ij"), -1).reshape(-1, 3) * vox + torch.tensor(lo + vox / 2, device=dev, dtype=torch.float32)
+    free = torch.zeros(len(ctr), dtype=torch.bool, device=dev)
+    Dt = torch.from_numpy(np.where(np.isfinite(D) & (D > 0) & ~sky, D, np.inf)).to(dev)
+    w2c = torch.from_numpy(np.linalg.inv(Cw)).float().to(dev); Kt = torch.from_numpy(K).float().to(dev)
+    for t in range(T):
+        for c0 in range(0, len(ctr), 1 << 22):
+            x = ctr[c0:c0 + (1 << 22)] @ w2c[t, :3, :3].T + w2c[t, :3, 3]
+            z = x[:, 2]; zc = z.clamp(min=1e-6)
+            u = (Kt[t, 0, 0] * x[:, 0] / zc + Kt[t, 0, 2]).floor().long(); v_ = (Kt[t, 1, 1] * x[:, 1] / zc + Kt[t, 1, 2]).floor().long()
+            ins = (z > 1e-6) & (u >= 0) & (u < W) & (v_ >= 0) & (v_ < H)
+            dd = torch.full_like(z, -1.0); dd[ins] = Dt[t, v_[ins], u[ins]]
+            free[c0:c0 + (1 << 22)] |= ins & (z < dd - vox)
+    return free.reshape(*dims).cpu().numpy()
+
+
+class _SceneCtx:
+    """캐시 굽기용 점 문맥 — esdf_scene_r803 과 같은 역투영. 점마다 flat voxel 인덱스 (격자 밖 −1) 를 한 번 계산해 둔다."""
+
+    def __init__(self, video, recon, K, S, lo, vox, dims):
+        self.video, self.lo, self.vox, self.dims = video, lo, vox, dims
+        D = np.asarray(recon["depths"], np.float32); self.T, self.H, self.W = D.shape
+        sky = np.asarray(recon["sky_mask"], bool); dyn = np.asarray(recon["dynamic_mask"], bool)
+        Cw = np.asarray(recon["cam_c2w"], np.float64); st = ARGS.pix_stride
+        self.vv, self.uu = vv, uu = np.mgrid[0:self.H:st, 0:self.W:st]
+        self.X, self.OK, self.DM = [], [], []
+        for t in range(self.T):
+            d = D[t][vv, uu]; ok = np.isfinite(d) & (d > 0) & ~sky[t][vv, uu]
+            Xc = np.stack([(uu + 0.5 - K[t][0, 2]) / K[t][0, 0] * d, (vv + 0.5 - K[t][1, 2]) / K[t][1, 1] * d, d], -1)
+            self.X.append(Xc @ Cw[t][:3, :3].T + Cw[t][:3, 3]); self.OK.append(ok); self.DM.append(dyn[t][vv, uu])
+
+    def flat(self, P):
+        ij = np.floor((P - self.lo) / self.vox).astype(int); inb = ((ij >= 0) & (ij < self.dims)).all(1)
+        return np.ravel_multi_index(tuple(ij[inb].T), tuple(self.dims))
+
+    def occ(self, sm=None, all_static=False):
+        o = np.zeros(int(np.prod(self.dims)), bool)
+        for t in range(self.T):
+            m = self.OK[t] & ~sm[t][self.vv, self.uu] if sm is not None else self.OK[t]
+            if not all_static:
+                m = m & ~self.DM[t]
+            o[self.flat(self.X[t][m])] = True
+        return o.reshape(self.dims)
+
+    def dyn(self, q):
+        """프레임별 동적 점 → 저장값. q > 0 이면 프레임마다 q 격자 칸으로 묶어 (칸 정수 좌표, lo 기준) 중복 제거, q = 0 이면 점 그대로
+        (float32). self.dinv = 점마다 저장 행 번호 (앵커 제거표 계산용)."""
+        out, cnt, inv = [], [], []; base = 0
+        for t in range(self.T):
+            X = self.X[t][self.OK[t] & self.DM[t]]
+            if q > 0 and len(X):
+                ij = np.floor((X - self.lo) / q).astype(np.int64); mn = ij.min(0); n = ij.max(0) - mn + 1
+                uk, iv = np.unique(np.ravel_multi_index(tuple((ij - mn).T), tuple(n)), return_inverse=True)
+                out.append(np.stack(np.unravel_index(uk, tuple(n)), 1) + mn); inv.append(base + iv.ravel())
+            else:
+                out.append(X if q <= 0 else np.zeros((0, 3), np.int64)); inv.append(base + np.arange(len(X)))
+            cnt.append(len(out[-1])); base += cnt[-1]
+        self.dinv = np.concatenate(inv) if inv else np.zeros(0, int); self.ndyn = base
+        P = np.concatenate(out) if out else np.zeros((0, 3))
+        if q > 0:
+            P = P.astype(np.int16) if len(P) == 0 or np.abs(P).max() < 32767 else P.astype(np.int32)
+        else:
+            P = P.astype(np.float32)
+        return P, np.asarray(cnt, np.int32)
+
+    def anchor(self, aid, occ_b, occ_as):
+        """앵커 하나: base · all_static 판에서 빠지는 occupied voxel (flat) · 빠지는 동적 저장 행 (앵커 점만 든 칸) · 프레임 coverage.
+        self.dyn() 을 먼저 불러 둬야 한다."""
+        sm = _subject_masks(self.video, aid, self.T, self.H, self.W)
+        rm_b = np.flatnonzero(occ_b & ~self.occ(sm)).astype(np.int32)
+        rm_as = np.flatnonzero(occ_as & ~self.occ(sm, all_static=True)).astype(np.int32)
+        pa = np.concatenate([sm[t][self.vv, self.uu][self.OK[t] & self.DM[t]] for t in range(self.T)]) if self.T else np.zeros(0, bool)
+        keep_n = np.bincount(self.dinv, weights=(~pa).astype(np.float64), minlength=self.ndyn)
+        hit_n = np.bincount(self.dinv, weights=pa.astype(np.float64), minlength=self.ndyn)
+        drm = np.flatnonzero((keep_n == 0) & (hit_n > 0)).astype(np.int32)     # 앵커 점만 든 행 (q = 0 이면 앵커 점 그대로)
+        return rm_b, rm_as, drm, float(sm.any(axis=(1, 2)).mean())
+
+
+def _build_esdf_cache(video, anchors=None):
+    """[esdf_cache 11-05] scene 하나의 ESDF 캐시를 만든다 (dict). 격자 = 정적 점 축별 1~99% ∪ 소스 카메라 ∪ 여유
+    max(`--cache_margin_frac`·S, 2r) — 예측 카메라를 넣지 않아 arm 과 무관하게 scene 마다 고정."""
+    import time
+    from scipy.ndimage import distance_transform_edt
+    t0 = time.time()
+    recon, K, S = _load_scene(video)
+    t_load = time.time() - t0
+    Cw = np.asarray(recon["cam_c2w"], np.float64); r = ARGS.radius_frac * S
+    tmp = _SceneCtx(video, recon, K, S, np.zeros(3), 1.0, np.ones(3, int))
+    P = np.concatenate([tmp.X[t][tmp.OK[t] & ~tmp.DM[t]] for t in range(tmp.T)]) if tmp.T else np.zeros((0, 3))
+    cams = Cw[:, :3, 3]; m = max(ARGS.cache_margin_frac * S, 2 * r)
+    lo = np.minimum(np.percentile(P, 1, 0) if len(P) else cams.min(0), cams.min(0)) - m
+    hi = np.maximum(np.percentile(P, 99, 0) if len(P) else cams.max(0), cams.max(0)) + m
+    vox = max(ARGS.vox_frac * S, float((hi - lo).max()) / ARGS.max_dim)
+    dims = np.ceil((hi - lo) / vox).astype(int) + 1
+    ctx = tmp; ctx.lo, ctx.vox, ctx.dims = lo, vox, dims
+    D = np.asarray(recon["depths"], np.float32); sky = np.asarray(recon["sky_mask"], bool)
+    free0 = _free_proj(D, sky, Cw, K, lo, vox, dims)
+    if ARGS.src_free:                       # esdf_scene 과 같은 소스 카메라 반경 r free
+        n = int(np.ceil(r / vox)); o = np.stack(np.meshgrid(*[np.arange(-n, n + 1)] * 3, indexing="ij"), -1).reshape(-1, 3)
+        o = o[(np.linalg.norm(o, axis=1) * vox) <= r + vox / 2]
+        kk = (np.floor((Cw[:, :3, 3] - lo) / vox).astype(int)[:, None] + o[None]).reshape(-1, 3)
+        kk = kk[((kk >= 0) & (kk < dims)).all(1)]; free0[tuple(kk.T)] = True
+    occ_b = ctx.occ(); occ_as = ctx.occ(all_static=True)
+    edt = lambda o: distance_transform_edt(~o).astype(np.float16) if o.any() else np.full(dims, np.inf, np.float16)   # voxel 단위
+    dq = ARGS.radius_frac * S / ARGS.cache_dyn_div if ARGS.cache_dyn_div > 0 else 0.0
+    dpts, dcnt = ctx.dyn(dq)
+    out = {"lo": lo, "vox": np.float64(vox), "dims": dims.astype(np.int64), "r": np.float64(r), "S": np.float64(S),
+           "occ": np.packbits(occ_b.ravel()), "esdf": edt(occ_b), "free0": np.packbits(free0.ravel()),
+           "occ_as": np.packbits(occ_as.ravel()), "esdf_as": edt(occ_as),
+           "dyn_pts": dpts, "dyn_cnt": dcnt, "dyn_q": np.float64(dq)}
+    anchors = _video_anchors(video) if anchors is None else anchors
+    a_ok, a_err = [], {}
+    for aid in anchors:
+        try:
+            rb, ras, drm, cov = ctx.anchor(aid, occ_b, occ_as)
+        except Exception as e:  # noqa: BLE001 — esdf_scene_r803 과 같은 오류 문구로 평가 때 그 entry 만 빠진다
+            a_err[aid] = f"r803 {type(e).__name__}: {str(e)[:60]}"; continue
+        out[f"rm__{aid}"], out[f"rmas__{aid}"], out[f"drm__{aid}"], out[f"cov__{aid}"] = rb, ras, drm, np.float64(cov)
+        a_ok.append(aid)
+    meta = {"version": CACHE_VERSION, **{k: getattr(ARGS, k) for k in CACHE_PARAMS}, "anchors": a_ok, "anchor_err": a_err,
+            "T": ctx.T, "H": ctx.H, "W": ctx.W, "load_sec": round(t_load, 2), "build_sec": round(time.time() - t0, 2)}
+    out["meta"] = np.array(json.dumps(meta))
+    return out
+
+
+def _save_cache(video, c):
+    p = _cache_path(video); os.makedirs(osp.dirname(p), exist_ok=True)
+    tmpp = f"{p[:-4]}.tmp{os.getpid()}.npz"
+    np.savez_compressed(tmpp, **c); os.replace(tmpp, p)       # 원자적 교체 (같은 scene 을 동시에 구워도 반쯤 쓴 파일이 안 남는다)
+
+
+def _read_cache(video):
+    """캐시 dict (packbits 풀기) — 없으면 `--cache_build_missing` 일 때 굽고 쓴다. 인자 불일치는 오류."""
+    p = _cache_path(video)
+    if not osp.exists(p):
+        if not ARGS.cache_build_missing:
+            raise FileNotFoundError(f"esdf_cache 없음 {p}")
+        c = _build_esdf_cache(video); _save_cache(video, c)
+    else:
+        z = np.load(p); c = {k: z[k] for k in z.files}
+    meta = json.loads(str(c["meta"]))
+    bad = [k for k in CACHE_PARAMS if meta.get(k) != getattr(ARGS, k)]
+    if meta.get("version") != CACHE_VERSION or bad:
+        raise ValueError(f"esdf_cache 인자 불일치 {bad or 'version'}")
+    dims = tuple(int(x) for x in c["dims"]); n = int(np.prod(dims))
+    for k in ("occ", "free0", "occ_as"):
+        c[k] = np.unpackbits(c[k], count=n).astype(bool).reshape(dims)
+    c["meta"] = meta
+    return c
+
+
+def esdf_scene_cached(video, items):
+    """[esdf_cache 11-05] `--esdf_cache` — 캐시된 scene 격자로 esdf_scene / esdf_scene_r803 과 같은 판정·같은 열.
+    차이는 격자 범위 하나 (예측 카메라를 안 넣고 scene 마다 고정 → 격자 밖 카메라는 지금처럼 unknown)."""
+    from scipy.ndimage import distance_transform_edt
+    from scipy.spatial import cKDTree
+    try:
+        c = _read_cache(video)
+    except Exception as e:      # noqa: BLE001 — scene_job 과 같이 그 씬만 빠진다
+        return [{"arm": a, "entry": n, "error": str(e)[:80]} for a, n, _ in items]
+    trajs = [(a, n, load_c2w(p)) for a, n, p in items]
+    lo, vox, r, S = c["lo"], float(c["vox"]), float(c["r"]), float(c["S"]); dims = np.asarray(c["dims"])
+    meta = c["meta"]; T = int(meta["T"]); r803 = ARGS.all_static or ARGS.exclude_subject
+    occ0, esdf0 = (c["occ_as"], c["esdf_as"]) if ARGS.all_static else (c["occ"], c["esdf"])
+    dq = float(c["dyn_q"]); dP = c["dyn_pts"].astype(np.float64)
+    dP = (dP + 0.5) * dq + lo if dq > 0 else dP                # q 칸 중심 (q = 0 이면 점 그대로)
+    dsplit = np.split(dP, np.cumsum(c["dyn_cnt"])[:-1])
+    lazy = {}
+    grids = {}
+
+    def grid(aid):
+        if aid in grids:
+            return grids[aid]
+        if aid is None:
+            occ, esdf = occ0, esdf0.astype(np.float64) * vox
+            drm, cov = np.zeros(0, int), float("nan")
+        else:
+            if aid in meta["anchor_err"]:
+                raise RuntimeError(meta["anchor_err"][aid])
+            if f"rm__{aid}" in c:
+                rb, ras, drm, cov = c[f"rm__{aid}"], c[f"rmas__{aid}"], c[f"drm__{aid}"], float(c[f"cov__{aid}"])
+            else:                               # 캐시에 없는 앵커 (prompts 밖) — recon 을 읽어 그 앵커만 계산 (캐시는 안 고친다)
+                if "ctx" not in lazy:
+                    recon, K, _ = _load_scene(video)
+                    lazy["ctx"] = _SceneCtx(video, recon, K, S, lo, vox, dims); lazy["ctx"].dyn(dq)
+                rb, ras, drm, cov = lazy["ctx"].anchor(aid, c["occ"], c["occ_as"])
+            occ = occ0.copy(); occ.flat[ras if ARGS.all_static else rb] = False
+            esdf = distance_transform_edt(~occ) * vox if occ.any() else np.full(dims, np.inf)
+        free = c["free0"] & ~occ
+        if ARGS.all_static:
+            trees = [None] * T
+        else:
+            keep = np.ones(len(c["dyn_pts"]), bool); keep[drm] = False
+            ks = np.split(keep, np.cumsum(c["dyn_cnt"])[:-1])
+            trees = [cKDTree(p[k]) if k.any() else None for p, k in zip(dsplit, ks)]
+        grids[aid] = (occ, esdf, free, trees, cov)
+        return grids[aid]
+    out = []
+    for arm, name, poses in trajs:
+        try:
+            aid = _anchor_of(video, name) if ARGS.exclude_subject else None
+            occ, esdf, free, trees, sub_cov = grid(aid)
+        except Exception as e:  # noqa: BLE001
+            out.append({"arm": arm, "entry": name, "error": f"r803 {type(e).__name__}: {str(e)[:60]}" if not str(e).startswith("r803") else str(e)}); continue
+        Tp = len(poses); cs = cd = unk = fr = 0; cs_m = []
+        for f in range(Tp):
+            cc = poses[f][:3, 3]; k = np.floor((cc - lo) / vox).astype(int); ing = bool(((k >= 0) & (k < dims)).all())
+            s_hit = ing and esdf[tuple(k)] < r
+            tr = trees[int(round(f * (T - 1) / max(Tp - 1, 1)))]
+            d_hit = tr is not None and tr.query(cc, distance_upper_bound=r)[0] < r
+            cs += s_hit; cd += d_hit
+            if not (s_hit or d_hit):
+                if ing and free[tuple(k)]:
+                    fr += 1
+                else:
+                    unk += 1
+            cs_m.append(s_hit or d_hit)
+        nc = sum(cs_m)
+        row = {"arm": arm, "entry": name, "coll_any": float(nc > 0), "coll_frac": nc / Tp, "coll_static_frac": cs / Tp,
+               "coll_dyn_frac": cd / Tp, "unk_frac": unk / Tp, "unk_any": float(unk > 0), "free_frac": fr / Tp,
+               "coll_or_unk_any": float(nc + unk > 0), "vox": vox / S, "n_vox": int(np.prod(dims)),
+               "occ_frac": float(occ.mean()), "free_vox_frac": float(free.mean())}
+        if r803:
+            row.update(anchor=aid or "", subj_frame_cov=sub_cov)
+        out.append(row)
+    return out
+
+
+def build_cache_job(video):
+    """`--stage build_cache` 한 scene — 이미 있으면 건너뛴다."""
+    import time
+    p = _cache_path(video)
+    if osp.exists(p) and not ARGS.cache_overwrite:
+        return video, "skip", 0.0, 0.0
+    t0 = time.time()
+    try:
+        c = _build_esdf_cache(video); _save_cache(video, c)
+    except Exception as e:  # noqa: BLE001
+        return video, f"error {type(e).__name__}: {str(e)[:80]}", time.time() - t0, 0.0
+    return video, "ok", time.time() - t0, osp.getsize(p) / 2 ** 20
+
+
+def build_cache_main():
+    vids = [l.strip() for l in open(ARGS.scenes) if l.strip()]
+    os.makedirs(ARGS.out, exist_ok=True)
+    n = {"ok": 0, "skip": 0, "error": 0}; secs, mbs = [], []
+    with Pool(ARGS.workers) as pool, open(osp.join(ARGS.out, "build_cache.tsv"), "a") as f:
+        for i, (v, st, sec, mb) in enumerate(pool.imap_unordered(build_cache_job, vids)):
+            key = st.split()[0]; n[key] += 1
+            if key == "ok":
+                secs.append(sec); mbs.append(mb)
+            f.write(f"{v}\t{st}\t{sec:.1f}\t{mb:.2f}\n"); f.flush()
+            if key == "error":
+                print(f"[error] {v} {st}", flush=True)
+            if i % 50 == 0:
+                print(f"[{i + 1}/{len(vids)}] {n}", flush=True)
+    print("build_cache", json.dumps({**n, "sec_mean": float(np.mean(secs)) if secs else None,
+                                     "mb_mean": float(np.mean(mbs)) if mbs else None, "mb_sum": float(np.sum(mbs))}), flush=True)
+
+
 def main():
     global ARGS
     ap = argparse.ArgumentParser()
@@ -365,7 +662,18 @@ def main():
     ap.add_argument("--exclude_subject", action="store_true")          # [R803] esdf: entry 앵커 노드 mask 픽셀을 occupied 에서 뺀다 (기본 끔)
     ap.add_argument("--prompts_name", default="prompts_v2.json")       # [R803] --exclude_subject 의 앵커 출처 (variant_id 앞머리)
     ap.add_argument("--subject_dilate", type=int, default=0)           # [R803] 앵커 mask 팽창 픽셀 (기본 0)
+    ap.add_argument("--stage", default="eval", choices=["eval", "build_cache"])   # [esdf_cache 11-05] build_cache = --scenes 목록만으로 캐시 굽기
+    ap.add_argument("--esdf_cache", default=None)                      # [esdf_cache 11-05] 캐시 루트 (<dir>/<video>/<cache_name>, 권장 = --graph_root). 기본 끔 = 예전 그대로
+    ap.add_argument("--cache_name", default="esdf_cache.npz")
+    ap.add_argument("--cache_margin_frac", type=float, default=0.1)    # 캐시 격자 여유 / S (실제 여유 = max(이 값·S, 2r))
+    ap.add_argument("--cache_dyn_div", type=int, default=8)           # 동적 점을 프레임마다 (r / 이 값) 칸으로 묶어 저장 (위치 오차 ≤ 0.87·r/값). 0 = 점 그대로 float32 (scene 당 수십 MB)
+    ap.add_argument("--cache_build_missing", type=int, default=1)     # eval 때 캐시가 없으면 굽고 쓴다 (0 = 그 씬 오류)
+    ap.add_argument("--cache_overwrite", action="store_true")          # build_cache: 있어도 다시 굽는다
+    ap.add_argument("--scenes", default=None)                          # build_cache: video 목록 파일 (한 줄 하나)
     ARGS = ap.parse_args()
+    if ARGS.stage == "build_cache":
+        assert ARGS.esdf_cache and ARGS.scenes, "--stage build_cache 는 --esdf_cache 와 --scenes 가 필요"
+        return build_cache_main()
     arms = [s.split("=", 1) for s in ARGS.arm]
     gt_arm = ARGS.gt_from or (arms[0][0] if arms else "GT")
     keep = set(open(ARGS.entries).read().split()) if ARGS.entries else None

@@ -210,13 +210,15 @@ def main(args):
                 tiles.append(src_tile if not args.labels else
                              label_tile(src_tile,
                                         "SOURCE" + f1_tag,
+                                        "" if args.footer else
                                         f"{name}  frame {f * max(args.stride, 1)}" if not entry else
                                         f"#{name.rsplit('_', 1)[1]}  {entry['variant_id']}"
                                         f"  tau {entry['tau_max']}  frame {f * max(args.stride, 1)}"))
             for label, caption, frames in rendered:
-                tiles.append(label_tile(frames[f].copy(), label, caption) if args.labels
+                tiles.append(label_tile(frames[f].copy(), label, "" if args.footer else caption) if args.labels
                              else frames[f])
-            sheet_frames.append(contact_sheet(tiles, columns=len(tiles)))
+            sheet = contact_sheet(tiles, columns=len(tiles))
+            sheet_frames.append(footer_band(sheet, args.footer) if args.footer else sheet)
 
         out_path = path.join(args.out_dir, f"{name}__warp.mp4")
         write_video(out_path, sheet_frames, args.fps)
@@ -258,6 +260,16 @@ def main(args):
     print(f"{'out':<14}{args.out_dir}")
 
 
+def footer_band(sheet: np.ndarray, text: str, height: int = 48, scale: float = 1.1):
+    """[R792] 시트 아래 큰 글씨 한 줄 (예 "subject: cyclist   camera: track_orbit_left") — 타일별 긴 캡션 대신."""
+    import cv2
+    band = np.zeros((height, sheet.shape[1], 3), np.uint8)
+    (tw, th), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, scale, 2)
+    cv2.putText(band, text, (max((sheet.shape[1] - tw) // 2, 8), (height + th) // 2), cv2.FONT_HERSHEY_SIMPLEX, scale,
+                (255, 255, 255), 2, cv2.LINE_AA)
+    return np.concatenate([sheet, band], 0)
+
+
 def build_parser():
     """씬 루프 드라이버(`render_eval_val_warp.py`)가 같은 인자를 재사용할 수 있게 분리."""
     parser = ArgumentParser(description=__doc__)
@@ -272,6 +284,7 @@ def build_parser():
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--stride", type=int, default=1)
     parser.add_argument("--fps", type=float, default=12.0)
+    parser.add_argument("--footer", default="")   # [R792] 비우면 기존 타일별 캡션, 주면 타일 캡션 대신 시트 아래 큰 글씨 한 줄
     parser.add_argument("--with_source", action="store_true", default=True)
     parser.add_argument("--no_with_source", dest="with_source", action="store_false")
     parser.add_argument("--reel", action="store_true", default=True)   # 전 entry 이어붙인 1편

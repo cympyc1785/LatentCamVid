@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- **`dataset/viz/render_pred_depth_warp.py`** (R792) `--footer TEXT`: 타일별 긴 캡션 대신 시트 아래에 큰 글씨 한 줄 (예 "subject: cyclist     camera: track_orbit_left"). 비우면 (기본) 예전 그대로.
 - **`dataset/fit/graph/describe_instances_vlm.py`** (R762) `--crop_dim`: video_box 오른쪽 확대 칸도 mask 밖을 어둡게 (큰 정적 물체 box 안에 사람이 있으면 원본색 확대가 사람을 가리키던 문제). 기본 끔 = 예전 그대로.
 - **`dataset/eval/subject_find_compare.py`** (R781) `--merged_fix`: GT mask 에 scene graph `merged_from` 트랙 ("dyn#17" 문자열) 을 같은 kind 번호로 풀어 포함 (`viz/subject_find_overlay.gt_masks` R713 규칙과 같음). 기본 끔 = 예전 채점 그대로 — 새 test 1,444 쌍 중 346 쌍이 해당.
 - **`dataset/configs/bank/v5f_t150z.json`** (R775) t190 test — VLM 일치 검사로만 뺐던 33 앵커 되살림 (v5f_t150y 와 같은 route, free off).

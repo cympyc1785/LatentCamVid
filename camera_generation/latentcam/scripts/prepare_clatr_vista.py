@@ -86,6 +86,8 @@ def stage_json(args):
         makedirs(out_split, exist_ok=True)
         names = []
         levels = [x for x in args.intent_levels.split(',') if x] if args.intents_file else []
+        if args.alt_prompts_file:   # [R811] alt 판은 intents 와 같은 변형 경로 (`<name>__<alt_name>_caption.json`)
+            levels = levels + [args.alt_name]
 
         for ent in entries:
             # 'vista4d/<scene>/<idx>'
@@ -98,6 +100,10 @@ def stage_json(args):
                 with open(path.join(d, args.prompts_file)) as f:       # [R466] 기본 prompts.json (예전과 같음)
                     prompts = json_load(f)
                 intents = {}
+                if args.alt_prompts_file and path.isfile(path.join(d, args.alt_prompts_file)):   # [R811] 두 번째 문장 판 (예 VLM) → 변형 이름 args.alt_name
+                    with open(path.join(d, args.alt_prompts_file)) as f:
+                        intents = {k: {args.alt_name: ((e.get('prompt_camera_with_scene_video') or {}).get('concise') or '')}
+                                   for k, e in json_load(f).items() if isinstance(e, dict)}
                 if args.intents_file and path.isfile(path.join(d, args.intents_file)):
                     with open(path.join(d, args.intents_file)) as f:
                         intents = json_load(f)
@@ -197,9 +203,11 @@ def stage_clip(args):
     model = load_clip_model(args.clip_version, device)
     print('=== stage clip ===')
     for split in ('train', 'test'):
-        names = _read_list(path.join(args.out, f'{split}_valid.txt'))
+        names = _read_list(path.join(args.out, f'{split}_valid.txt')); base = list(names)
         if args.intents_file:   # [R466] 변형 문장도 같은 seq/token 폴더에 `<name>__<lv>_caption.npy`
             names = names + [f'{n}__{lv}' for lv in args.intent_levels.split(',') if lv for n in names]
+        if args.alt_prompts_file:   # [R811] alt 판 변형 문장
+            names = names + [f'{n}__{args.alt_name}' for n in base]
         caps = []
         for n in names:
             with open(path.join(args.out, split, f'{n}_caption.json')) as f:
@@ -231,6 +239,8 @@ def main():
     ap.add_argument('--prompts_file', default='prompts.json')  # [R466] 예: prompts_es.json (끝 shot 캡션)
     ap.add_argument('--intents_file', default='')              # [R466] 예: intents_r462vc.json → 수준별 변형 문장 추가 (비우면 예전과 같음)
     ap.add_argument('--intent_levels', default='L1,L2,L3')
+    ap.add_argument('--alt_prompts_file', default='')          # [R811] 예: prompts_vlmfin.json → `<name>__<alt_name>` 변형 (비우면 예전과 같음)
+    ap.add_argument('--alt_name', default='vlm')
     args = ap.parse_args()
 
     makedirs(args.out, exist_ok=True)

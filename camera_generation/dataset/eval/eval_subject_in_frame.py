@@ -297,7 +297,13 @@ def main(args):
             continue
         with open(graph_path, encoding="utf-8") as file:
             graph = json.load(file)
-        renderer, recon = open_renderer(args, args.cloud_root, graph, video=scene)
+        try:
+            renderer, recon = open_renderer(args, args.cloud_root, graph, video=scene)
+        except AssertionError as ex:        # [R794] --skip_scene_errors: 씬 하나가 막혀도 나머지는 잰다 (사유는 skipped 에)
+            if not args.skip_scene_errors:
+                raise
+            skipped += [f"{scene}_{e}: {str(ex).splitlines()[0][:120]}" for _, e in by_scene[scene]]
+            continue
         ray = None
         if args.subject_screen == "mesh":
             rec = scene.split("_")[1]
@@ -516,6 +522,10 @@ if __name__ == "__main__":
     parser.add_argument("--eval_data", default=EVAL_DATA_DEFAULT)
     parser.add_argument("--prompts_name", default="prompts.json")    # [R590] v5f_all = prompts_v2.json
     add_cloud_source_args(parser)
+    # [R794] dynamic_mask 가 전부 0 인 씬 — DynPose-100K-nd 는 VLM 이 "동적 물체 없음" 으로 판정한 씬이 정상적으로 all-zero 다
+    #        (placeholder 가 아니다). 켜면 lbm.cloud 가드를 통과시킨다. 기본 off = 예전처럼 가드에서 멈춘다.
+    parser.add_argument("--allow_empty_dynamic_mask", action="store_true", default=False)
+    parser.add_argument("--skip_scene_errors", action="store_true", default=False)
     parser.add_argument("--vista4d_root", default=VISTA4D_ROOT_DEFAULT)
     parser.add_argument("--center_box", type=float, default=0.80)    # verify.py 기본값과 동일
     # 표에 같이 찍을 center_box sweep 범위 (렌더는 한 번, 임계만 다시 건다)

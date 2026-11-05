@@ -272,6 +272,9 @@ def build_video(frames, seg, track_ids, out_path, args):
             cm = m[cy0:cy1, cx0:cx1]; crop = crop.astype(np.float32); crop[~cm] *= args.dim; crop = crop.clip(0, 255).astype(np.uint8)
         if scene:
             out.append(np.hstack([fit(canvas), fit(crop)])); continue
+        if getattr(args, "crop_dim", False) and m.any():   # [R762] 오른쪽 확대도 mask 밖 어둡게 — 큰 정적 물체의 box 안에 사람이 있으면 원본색 확대가 사람을 가리키는 문제
+            cm = m[cy0:cy1, cx0:cx1]; cd = np.ascontiguousarray(frame[cy0:cy1, cx0:cx1]).astype(np.float32); cd[~cm] *= args.dim
+            out.append(np.hstack([fit(canvas), fit(cd.clip(0, 255).astype(np.uint8))])); continue
         out.append(fit(canvas) if (args.input_mode.endswith("_nocrop") or args.input_mode == "video_boxplain") else np.hstack([fit(canvas), fit(np.ascontiguousarray(frame[cy0:cy1, cx0:cx1]))]))
     makedirs(path.dirname(out_path), exist_ok=True)
     imageio.mimwrite(out_path, out, fps=getattr(args, "_src_fps", 10.0), codec="libx264", quality=7, macro_block_size=2)   # [R737 fix] 원본 fps (30 으로 쓰면 1.6 s 가 되어 2 fps 샘플이 3~4 장뿐)
@@ -711,6 +714,7 @@ if __name__ == "__main__":
     parser.add_argument("--workers", default=1, type=int)       # [R118] 영상 단위 병렬 요청 수 (1 = 순차)
     parser.add_argument("--num_frames", default=6, type=int)
     parser.add_argument("--tile", default=448, type=int)          # 패널 한 칸 픽셀
+    parser.add_argument("--crop_dim", action="store_true", default=False)   # [R762] video_box 의 오른쪽 확대도 mask 밖 어둡게 (기본 끔 = 예전)
     parser.add_argument("--dim", default=0.28, type=float)        # 마스크 바깥 밝기 배율
     parser.add_argument("--crop_pad", default=0.35, type=float)   # 타이트 crop 여백 비율
     parser.add_argument("--input_mode", default="image", choices=["image", "video_box", "video_outline", "video_outline_nocrop", "video_scene", "video_scene_dimcrop", "video_boxplain"])   # [R737] 기본 image = 예전 (6 프레임 패널)

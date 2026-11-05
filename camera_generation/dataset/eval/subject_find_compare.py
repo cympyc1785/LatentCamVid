@@ -227,6 +227,9 @@ def eval_one(p):
     sub = "seg_instances" if aid.startswith("dyn") else "seg_instances_static"
     meta = json.load(open(f"{SEG}/{sub}/{v}/meta.json")); mz = np.load(f"{SEG}/{sub}/{v}/masks.npz")
     ids = {node.get("track_id")} | set(node.get("merged_from") or []); gm = {}
+    if getattr(A, "merged_fix", False):   # [R781] merged_from "dyn#17" 문자열을 같은 kind 번호로 푼다 (viz/subject_find_overlay.gt_masks R713 과 같은 규칙) — 기본 끔 = 예전 그대로
+        ids = {node.get("track_id")} | {int(t.split("#")[1]) for t in (node.get("merged_from") or []) if isinstance(t, str) and t.split("#")[0] == node["kind"] and t.split("#")[-1].isdigit()} \
+            | {t for t in (node.get("merged_from") or []) if isinstance(t, int)}
     for f in range(min(F_, len(meta["frames"]))):
         k = [i for i, b in enumerate(meta["frames"][f]) if b.get("id") in ids]
         if k:
@@ -325,6 +328,7 @@ if __name__ == "__main__":
     ap.add_argument("--graph_root", default="")                        # [R691] scene graph 루트 (비우면 G = out_dynpose)
     ap.add_argument("--sam3_root", default="")                         # [R691] GT seg_instances 가 있는 eval_data 루트 (비우면 SEG)
     ap.add_argument("--pairs_file", default="")                        # [R691] 쌍 목록 (route 순위 뽑기 대신)
+    ap.add_argument("--merged_fix", action="store_true")                # [R781] GT mask 에 merged_from 트랙 포함 (R713 버그 수정판)
     ap.add_argument("--found_dir", action="append", default=[])        # [R691] label=<dir> (여러 번) — 그 산출을 방법으로 채점
     A = ap.parse_args()
     C = A.corpus_root or C; G = A.graph_root or G; SEG = A.sam3_root or SEG

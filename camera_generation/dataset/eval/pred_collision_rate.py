@@ -58,7 +58,10 @@ def scene_job(job):
     if ARGS.method == "knn":
         return knn_scene(recon, K, S, [(a, n, load_c2w(p)) for a, n, p in items])
     if ARGS.method == "esdf":
-        return esdf_scene(recon, K, S, [(a, n, load_c2w(p)) for a, n, p in items])
+        trajs = [(a, n, load_c2w(p)) for a, n, p in items]
+        if ARGS.all_static or ARGS.exclude_subject:    # [R803] 기본 둘 다 끔 = 아래 esdf_scene 그대로
+            return esdf_scene_r803(recon, K, S, trajs, video)
+        return esdf_scene(recon, K, S, trajs)
     for arm, name, path in items:
         poses = load_c2w(path)
         bad, worst, ch = behind_profile(poses, recon["depths"], K=K, cam_c2w=recon["cam_c2w"],
@@ -209,6 +212,131 @@ def esdf_scene(recon, K, S, trajs, keep=None):
     return out
 
 
+def _anchor_of(video, name):
+    """[R803] entry (dynpose_<video>_<key>) 의 앵커 노드 id = 코퍼스 prompts_v2.json variant_id 앞머리."""
+    key = name.rsplit("_", 1)[1]
+    pr = json.load(open(osp.join(ARGS.corpus, "dynpose", video, "da3", ARGS.prompts_name)))
+    return str(pr[key]["variant_id"]).split("__")[0]
+
+
+def _subject_masks(video, aid, T, H, W):
+    """[R803] 앵커 노드 mask (T,H,W) — viz/subject_find_overlay.gt_masks 규칙 (merged_from 포함, R713) 과 같은 식."""
+    import cv2
+    node = {n["id"]: n for n in json.load(open(osp.join(ARGS.graph_root, video, "scene_graph.json")))["nodes"]}[aid]
+    sub = "seg_instances" if aid.startswith("dyn") else "seg_instances_static"
+    root = osp.join(ARGS.eval_data, "eval_data", sub, video)
+    meta = json.load(open(osp.join(root, "meta.json"))); mz = np.load(osp.join(root, "masks.npz"))
+    ids = {node.get("track_id")} | {int(t.split("#")[1]) for t in (node.get("merged_from") or []) if isinstance(t, str) and t.split("#")[0] == node["kind"] and t.split("#")[-1].isdigit()} \
+        | {t for t in (node.get("merged_from") or []) if isinstance(t, int)}
+    M = np.zeros((T, H, W), bool)
+    for f in range(min(T, len(meta["frames"]))):
+        k = [i for i, b in enumerate(meta["frames"][f]) if b.get("id") in ids]
+        if k:
+            m = np.unpackbits(mz[f"{f:05d}"][k], axis=-1, count=meta["width"]).astype(bool).any(0)
+            if m.shape != (H, W):
+                m = cv2.resize(m.astype(np.uint8), (W, H), interpolation=cv2.INTER_NEAREST).astype(bool)
+            if ARGS.subject_dilate > 0:
+                m = cv2.dilate(m.astype(np.uint8), np.ones((2 * ARGS.subject_dilate + 1,) * 2, np.uint8)).astype(bool)
+            M[f] = m
+    return M
+
+
+def esdf_scene_r803(recon, K, S, trajs, video):
+    """[R803] `--all_static` / `--exclude_subject` 판 esdf (esdf_scene 과 같은 occupied/free/unknown 판정).
+
+    - `--all_static`: 동적 mask 픽셀 depth 점도 (전 소스 프레임) 정적 occupied 에 넣는다 (49 프레임 합집합), 동적 KD-tree 판정은 끈다.
+    - `--exclude_subject`: entry 의 앵커 노드 mask 픽셀을 occupied (와 동적 KD-tree) 에서 뺀다 — 카메라가 subject 에 닿는 것은 세지 않는다.
+    격자 (lo/hi/vox) 와 free 투영은 씬마다 한 번 (격자 범위 = 앵커를 빼기 전 점), occupied/EDT 는 앵커별로 캐시해 같은 앵커 entry 끼리 공유."""
+    import torch
+    from scipy.ndimage import distance_transform_edt
+    from scipy.spatial import cKDTree
+    dev = "cuda" if torch.cuda.is_available() else "cpu"
+    D = np.asarray(recon["depths"], np.float32); T, H, W = D.shape
+    sky = np.asarray(recon["sky_mask"], bool); dyn = np.asarray(recon["dynamic_mask"], bool)
+    Cw = np.asarray(recon["cam_c2w"], np.float64); st = ARGS.pix_stride
+    vv, uu = np.mgrid[0:H:st, 0:W:st]
+    Xs, OK, DM = [], [], []
+    for t in range(T):                       # _cloud 와 같은 역투영 (점마다 픽셀 위치를 기억해 앵커 mask 로 거른다)
+        d = D[t][vv, uu]; ok = np.isfinite(d) & (d > 0) & ~sky[t][vv, uu]
+        Xc = np.stack([(uu + 0.5 - K[t][0, 2]) / K[t][0, 0] * d, (vv + 0.5 - K[t][1, 2]) / K[t][1, 1] * d, d], -1)
+        Xs.append(Xc @ Cw[t][:3, :3].T + Cw[t][:3, 3]); OK.append(ok); DM.append(dyn[t][vv, uu])
+
+    def clouds(sm):                          # sm: 앵커 mask (T,H,W) 또는 None → (정적 점, 프레임별 동적 점)
+        ps, pd = [], []
+        for t in range(T):
+            ok = OK[t] & ~sm[t][vv, uu] if sm is not None else OK[t]
+            if ARGS.all_static:
+                ps.append(Xs[t][ok]); pd.append(np.zeros((0, 3)))
+            else:
+                ps.append(Xs[t][ok & ~DM[t]]); pd.append(Xs[t][ok & DM[t]])
+        return (np.concatenate(ps) if ps else np.zeros((0, 3))), pd
+
+    P0, _ = clouds(None)
+    cams = np.concatenate([Cw[:, :3, 3]] + [p[:, :3, 3] for _, _, p in trajs])
+    r = ARGS.radius_frac * S
+    lo = np.minimum(np.percentile(P0, 1, 0) if len(P0) else cams.min(0), cams.min(0)) - 2 * r
+    hi = np.maximum(np.percentile(P0, 99, 0) if len(P0) else cams.max(0), cams.max(0)) + 2 * r
+    vox = max(ARGS.vox_frac * S, float((hi - lo).max()) / ARGS.max_dim)
+    dims = np.ceil((hi - lo) / vox).astype(int) + 1
+    g = [torch.arange(n, device=dev, dtype=torch.float32) for n in dims]
+    ctr = torch.stack(torch.meshgrid(*g, indexing="ij"), -1).reshape(-1, 3) * vox + torch.tensor(lo + vox / 2, device=dev, dtype=torch.float32)
+    free0 = torch.zeros(len(ctr), dtype=torch.bool, device=dev)
+    Dt = torch.from_numpy(np.where(np.isfinite(D) & (D > 0) & ~sky, D, np.inf)).to(dev)
+    w2c = torch.from_numpy(np.linalg.inv(Cw)).float().to(dev); Kt = torch.from_numpy(K).float().to(dev)
+    for t in range(T):
+        for c0 in range(0, len(ctr), 1 << 22):
+            x = ctr[c0:c0 + (1 << 22)] @ w2c[t, :3, :3].T + w2c[t, :3, 3]
+            z = x[:, 2]; zc = z.clamp(min=1e-6)
+            u = (Kt[t, 0, 0] * x[:, 0] / zc + Kt[t, 0, 2]).floor().long(); v_ = (Kt[t, 1, 1] * x[:, 1] / zc + Kt[t, 1, 2]).floor().long()
+            ins = (z > 1e-6) & (u >= 0) & (u < W) & (v_ >= 0) & (v_ < H)
+            dd = torch.full_like(z, -1.0); dd[ins] = Dt[t, v_[ins], u[ins]]
+            free0[c0:c0 + (1 << 22)] |= ins & (z < dd - vox)
+    free0 = free0.reshape(*dims).cpu().numpy(); del ctr
+    if ARGS.src_free:
+        n = int(np.ceil(r / vox)); o = np.stack(np.meshgrid(*[np.arange(-n, n + 1)] * 3, indexing="ij"), -1).reshape(-1, 3)
+        o = o[(np.linalg.norm(o, axis=1) * vox) <= r + vox / 2]
+        kk = (np.floor((Cw[:, :3, 3] - lo) / vox).astype(int)[:, None] + o[None]).reshape(-1, 3)
+        kk = kk[((kk >= 0) & (kk < dims)).all(1)]; free0[tuple(kk.T)] = True
+    cache = {}
+
+    def grid(aid):                           # 앵커별 occupied / ESDF / free / 동적 KD-tree (캐시)
+        if aid not in cache:
+            sm = _subject_masks(video, aid, T, H, W) if aid is not None else None
+            P, pd = clouds(sm)
+            occ = np.zeros(dims, bool)
+            ij = np.floor((P - lo) / vox).astype(int); inb = ((ij >= 0) & (ij < dims)).all(1)
+            occ[tuple(ij[inb].T)] = True
+            esdf = distance_transform_edt(~occ) * vox if occ.any() else np.full(dims, np.inf)
+            cache[aid] = (occ, esdf, free0 & ~occ, [cKDTree(p) if len(p) else None for p in pd], float(sm.any(axis=(1, 2)).mean()) if sm is not None else float("nan"))
+        return cache[aid]
+    out = []
+    for arm, name, poses in trajs:
+        try:
+            aid = _anchor_of(video, name) if ARGS.exclude_subject else None
+            occ, esdf, free, trees, sub_cov = grid(aid)
+        except Exception as e:  # noqa: BLE001 — 앵커 mask 를 못 찾으면 그 entry 만 빠진다
+            out.append({"arm": arm, "entry": name, "error": f"r803 {type(e).__name__}: {str(e)[:60]}"}); continue
+        Tp = len(poses); cs = cd = unk = fr = 0; cs_m = []
+        for f in range(Tp):
+            c = poses[f][:3, 3]; k = np.floor((c - lo) / vox).astype(int); ing = bool(((k >= 0) & (k < dims)).all())
+            s_hit = ing and esdf[tuple(k)] < r
+            tr = trees[int(round(f * (T - 1) / max(Tp - 1, 1)))]
+            d_hit = tr is not None and tr.query(c, distance_upper_bound=r)[0] < r
+            cs += s_hit; cd += d_hit
+            if not (s_hit or d_hit):
+                if ing and free[tuple(k)]:
+                    fr += 1
+                else:
+                    unk += 1
+            cs_m.append(s_hit or d_hit)
+        nc = sum(cs_m)
+        out.append({"arm": arm, "entry": name, "coll_any": float(nc > 0), "coll_frac": nc / Tp, "coll_static_frac": cs / Tp,
+                    "coll_dyn_frac": cd / Tp, "unk_frac": unk / Tp, "unk_any": float(unk > 0), "free_frac": fr / Tp,
+                    "coll_or_unk_any": float(nc + unk > 0), "vox": vox / S, "n_vox": int(np.prod(dims)),
+                    "occ_frac": float(occ.mean()), "free_vox_frac": float(free.mean()), "anchor": aid or "", "subj_frame_cov": sub_cov})
+    return out
+
+
 def main():
     global ARGS
     ap = argparse.ArgumentParser()
@@ -233,6 +361,10 @@ def main():
     ap.add_argument("--src_free", type=int, default=1)                # esdf: 소스 카메라 경로 (반경 r) 를 free 로
     ap.add_argument("--knn_down", type=int, default=1)               # knn: 점을 vox_frac·S 격자로 줄인 뒤 KD-tree
     ap.add_argument("--pix_stride", type=int, default=2)               # esdf: occupied 점 픽셀 간격
+    ap.add_argument("--all_static", action="store_true")               # [R803] esdf: 동적 점도 49 프레임 합집합으로 정적 occupied, 동적 KD-tree 끔 (기본 끔 = 예전 그대로)
+    ap.add_argument("--exclude_subject", action="store_true")          # [R803] esdf: entry 앵커 노드 mask 픽셀을 occupied 에서 뺀다 (기본 끔)
+    ap.add_argument("--prompts_name", default="prompts_v2.json")       # [R803] --exclude_subject 의 앵커 출처 (variant_id 앞머리)
+    ap.add_argument("--subject_dilate", type=int, default=0)           # [R803] 앵커 mask 팽창 픽셀 (기본 0)
     ARGS = ap.parse_args()
     arms = [s.split("=", 1) for s in ARGS.arm]
     gt_arm = ARGS.gt_from or (arms[0][0] if arms else "GT")
@@ -263,13 +395,15 @@ def main():
     keys = ["coll_any", "coll_frac", "coll_static_frac", "coll_dyn_frac"]
     if ARGS.method in ("esdf", "knn"):
         keys += ["unk_frac", "unk_any", "free_frac", "coll_or_unk_any", "vox", "n_vox", "occ_frac", "free_vox_frac"]
+    if ARGS.method == "esdf" and (ARGS.all_static or ARGS.exclude_subject):
+        keys += ["anchor", "subj_frame_cov"]
     with open(osp.join(ARGS.out, "per_entry.csv"), "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=["arm", "entry", *keys, "error"]); w.writeheader(); w.writerows(rows)
     summ = {}
     for label in ["GT"] + [a for a, _ in arms]:
         R = [r for r in rows if r["arm"] == label and "error" not in r]
         summ[label] = {"n": len(R), "n_error": sum(1 for r in rows if r["arm"] == label and "error" in r),
-                       **{k: float(np.mean([r[k] for r in R])) if R else float("nan") for k in keys}}
+                       **{k: float(np.mean([r[k] for r in R])) if R else float("nan") for k in keys if k != "anchor"}}
         print(label, json.dumps(summ[label]), flush=True)
     json.dump(summ, open(osp.join(ARGS.out, "summary.json"), "w"), indent=1)
 

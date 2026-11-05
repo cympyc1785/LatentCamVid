@@ -23,7 +23,7 @@ _MAIN = osp.dirname(osp.abspath(__file__))
 _CONF = osp.join(_MAIN, 'conf')
 _LATENTCAM = osp.abspath(osp.join(_MAIN, '..'))
 _DL3DV_DATA_PATH = '/data1/cympyc1785/SceneData/DL3DV/scenes'   # (mirrors config.build_dataset_dir_list)
-_OVERRIDE_RE = re.compile(r'^[A-Za-z_][\w.]*=')                 # hydra override token (not argparse --flag)
+_OVERRIDE_RE = re.compile(r'^\+{0,2}[A-Za-z_][\w.]*=')                 # hydra override token (not argparse --flag)
 
 
 def set_seed(seed=42):

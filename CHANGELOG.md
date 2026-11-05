@@ -24,6 +24,7 @@
 - **`dataset/configs/bank/`** v5f 2차 재구축·pool·TRUMANS 설정: `v5f_r8{a,b}_{test,all}.json` · `v5f_r8a2_test.json` (R730 subject 재선정·7번형 track_ 재fit), `v5f_pool.json` (R735 pool 확장, v5f route + 앵커 후보 고정), `r727_trumans_g20_hdrift.json` (TRUMANS track 수평 이동 판정 재fit).
 
 ### Fixed
+- **`dataset/viz/viser_cloud.py`** (R797) `--eval_anchor`: `--eval_dir` 궤적의 subject 노드가 `dyn_0` 으로 고정돼 있어, subject 가 다른 노드면 (cyclist 오른쪽 = dyn_1) subject track 초록선을 엉뚱한 물체에 그렸다. 기본 dyn_0 = 예전 그대로.
 - **`latentcam/main/hydra_cfg.py` · `conf/config.yaml`** (R778) `+key=value` 인자가 override 정규식에 안 맞아 **경고 없이 버려지던** 문제 — `+`/`++` 접두사를 받는다. `mmdit_qk_norm: false` 를 기본 설정에 넣어 `mmdit_qk_norm=true` 로 켤 수 있게 함 (R746 옵션이 config 에 없어 `+` 로 넘겼다가 무시됨). 기본 끔 = 예전 run 그대로.
 - **`dataset/fit/graph/describe_instances_vlm.py`** (R737) 영상판 mp4 를 30 fps 로 써서 4.9 s 샷이 1.6 s 가 되어 2 fps 샘플이 3~4 장뿐이던 것 → 원본 fps (DynPose 10 fps → 10 장).
 

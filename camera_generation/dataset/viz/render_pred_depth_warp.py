@@ -202,6 +202,7 @@ def main(args):
         f1_tag = "" if fscore is None else f"  f1 {fscore:.3f}"
 
         length = min(len(f) for _, _, f in rendered)
+        collided = set(args.collided or [])
         sheet_frames = []
         for f in range(length):
             tiles = []
@@ -215,8 +216,12 @@ def main(args):
                                         f"#{name.rsplit('_', 1)[1]}  {entry['variant_id']}"
                                         f"  tau {entry['tau_max']}  frame {f * max(args.stride, 1)}"))
             for label, caption, frames in rendered:
-                tiles.append(label_tile(frames[f].copy(), label, "" if args.footer else caption) if args.labels
-                             else frames[f])
+                t = (label_tile(frames[f].copy(), label, "" if args.footer else caption) if args.labels
+                     else frames[f])
+                if collided and label.split("  ")[0] in collided:   # [R818] 충돌한 열 = 빨간 테두리
+                    t = t.copy(); bw = max(4, t.shape[1] // 80)
+                    cv2.rectangle(t, (bw // 2, bw // 2), (t.shape[1] - 1 - bw // 2, t.shape[0] - 1 - bw // 2), (255, 0, 0), bw)
+                tiles.append(t)
             sheet = contact_sheet(tiles, columns=len(tiles))
             sheet_frames.append(footer_band(sheet, args.footer) if args.footer else sheet)
 
@@ -284,6 +289,7 @@ def build_parser():
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--stride", type=int, default=1)
     parser.add_argument("--fps", type=float, default=12.0)
+    parser.add_argument("--collided", action="append", default=None)   # [R818] 이 라벨 (--eval_dir 의 name) 열에 빨간 테두리 (충돌 표시). 안 주면 예전과 같음
     parser.add_argument("--footer", default="")   # [R792] 비우면 기존 타일별 캡션, 주면 타일 캡션 대신 시트 아래 큰 글씨 한 줄
     parser.add_argument("--with_source", action="store_true", default=True)
     parser.add_argument("--no_with_source", dest="with_source", action="store_false")

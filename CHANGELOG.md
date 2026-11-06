@@ -10,7 +10,7 @@
 ## [Unreleased]
 
 ### Added
-- **`dataset/eval/pred_collision_rate.py`** (R818) `--frames_col`: esdf 판 per_entry.csv 에 충돌 프레임 번호 열 `coll_frames` (공백 구분). 안 주면 예전과 같은 열.
+- **`dataset/eval/pred_collision_rate.py`** (R818) `--frames_col`: esdf · knn 판 per_entry.csv 에 충돌 프레임 번호 열 `coll_frames` (공백 구분). 안 주면 예전과 같은 열.
 - **`dataset/viz/render_pred_depth_warp.py`** (R818) `--collided_frames <라벨>=0,3,4` (반복 가능): 그 열의 해당 궤적 프레임에서만 빨간 테두리 (충돌 프레임 표시). 안 주면 예전과 같음.
 - **`dataset/viz/render_pred_depth_warp.py`** (R818) `--collided <라벨>` (반복 가능): 그 `--eval_dir` 이름의 열 타일에 빨간 테두리 (충돌 표시). 안 주면 예전과 같음.
 - **`latentcam/scripts/prepare_clatr_vista.py`** (R811) `--alt_prompts_file <prompts_*.json> --alt_name <이름>`: 두 번째 문장 판 (예 VLM `prompts_vlmfin.json`) 을 `<scene>__<idx>__<alt_name>_caption.json` 변형으로 쓰고 CLIP 캐시도 만든다 → CLaTr 학습 `+dataset.caption.text_variants=[caption,<alt_name>]` 로 샘플마다 rule·VLM 중 무작위. 비우면 예전과 같음.

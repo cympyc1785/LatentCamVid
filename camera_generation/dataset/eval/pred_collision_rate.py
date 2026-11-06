@@ -132,7 +132,8 @@ def knn_scene(recon, K, S, trajs, keep=None):
         nc = cs | cd; unk = ~nc & ~free; fr = ~nc & free
         if keep is not None:                # [R439] 프레임별 판정 (esdf_scene keep 과 같은 규약)
             keep.setdefault("cls", {})[(arm, name)] = ["coll" if c else ("free" if f_ else "unk") for c, f_ in zip(nc, free)]
-        out.append({"arm": arm, "entry": name, "coll_any": float(nc.any()), "coll_frac": nc.mean(), "coll_static_frac": cs.mean(),
+        _cf = {"coll_frames": " ".join(str(i) for i in np.nonzero(nc)[0])} if getattr(ARGS, "frames_col", False) else {}   # [R818] knn 도 충돌 프레임 번호
+        out.append({"arm": arm, "entry": name, **_cf, "coll_any": float(nc.any()), "coll_frac": nc.mean(), "coll_static_frac": cs.mean(),
                     "coll_dyn_frac": cd.mean(), "unk_frac": unk.mean(), "unk_any": float(unk.any()), "free_frac": fr.mean(),
                     "coll_or_unk_any": float((nc | unk).any()), "vox": vox / S, "n_vox": 0, "occ_frac": 0.0, "free_vox_frac": 0.0})
     return out
@@ -706,7 +707,7 @@ def main():
         keys += ["unk_frac", "unk_any", "free_frac", "coll_or_unk_any", "vox", "n_vox", "occ_frac", "free_vox_frac"]
     if ARGS.method == "esdf" and (ARGS.all_static or ARGS.exclude_subject):
         keys += ["anchor", "subj_frame_cov"]
-    if ARGS.frames_col and ARGS.method == "esdf":   # [R818] 충돌 프레임 번호 (공백 구분)
+    if ARGS.frames_col and ARGS.method in ("esdf", "knn"):   # [R818] 충돌 프레임 번호 (공백 구분)
         keys += ["coll_frames"]
     with open(osp.join(ARGS.out, "per_entry.csv"), "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=["arm", "entry", *keys, "error"]); w.writeheader(); w.writerows(rows)

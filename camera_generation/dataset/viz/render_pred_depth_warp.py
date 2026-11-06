@@ -203,6 +203,9 @@ def main(args):
 
         length = min(len(f) for _, _, f in rendered)
         collided = set(args.collided or [])
+        coll_frames = {}   # [R818] 라벨 → 충돌 프레임 번호 (궤적 프레임 기준) — 그 프레임에만 빨간 테두리
+        for x in args.collided_frames or []:
+            lab, fs = x.rsplit("=", 1); coll_frames[lab] = {int(i) for i in fs.replace(",", " ").split() if i}
         sheet_frames = []
         for f in range(length):
             tiles = []
@@ -218,7 +221,8 @@ def main(args):
             for label, caption, frames in rendered:
                 t = (label_tile(frames[f].copy(), label, "" if args.footer else caption) if args.labels
                      else frames[f])
-                if collided and label.split("  ")[0] in collided:   # [R818] 충돌한 열 = 빨간 테두리
+                base = label.split("  ")[0]
+                if (collided and base in collided) or (f * max(args.stride, 1)) in coll_frames.get(base, ()):   # [R818] 충돌 열 / 충돌 프레임 = 빨간 테두리
                     t = t.copy(); bw = max(4, t.shape[1] // 80)
                     cv2.rectangle(t, (bw // 2, bw // 2), (t.shape[1] - 1 - bw // 2, t.shape[0] - 1 - bw // 2), (255, 0, 0), bw)
                 tiles.append(t)
@@ -289,6 +293,7 @@ def build_parser():
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--stride", type=int, default=1)
     parser.add_argument("--fps", type=float, default=12.0)
+    parser.add_argument("--collided_frames", action="append", default=None)   # [R818] '<라벨>=0,3,4' — 그 열의 그 프레임에만 빨간 테두리 (충돌 프레임)
     parser.add_argument("--collided", action="append", default=None)   # [R818] 이 라벨 (--eval_dir 의 name) 열에 빨간 테두리 (충돌 표시). 안 주면 예전과 같음
     parser.add_argument("--footer", default="")   # [R792] 비우면 기존 타일별 캡션, 주면 타일 캡션 대신 시트 아래 큰 글씨 한 줄
     parser.add_argument("--with_source", action="store_true", default=True)

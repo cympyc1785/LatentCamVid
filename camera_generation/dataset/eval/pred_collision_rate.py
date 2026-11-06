@@ -206,10 +206,10 @@ def esdf_scene(recon, K, S, trajs, keep=None):
                 else:
                     unk += 1
             cs_m.append(s_hit or d_hit)
-        nc = sum(cs_m)
+        nc = sum(cs_m); _cf = {"coll_frames": " ".join(str(i) for i, h in enumerate(cs_m) if h)} if getattr(ARGS, "frames_col", False) else {}   # [R818]
         if keep is not None:
             keep["cls"][(arm, name)] = cls
-        out.append({"arm": arm, "entry": name, "coll_any": float(nc > 0), "coll_frac": nc / Tp, "coll_static_frac": cs / Tp,
+        out.append({"arm": arm, "entry": name, **_cf, "coll_any": float(nc > 0), "coll_frac": nc / Tp, "coll_static_frac": cs / Tp,
                     "coll_dyn_frac": cd / Tp, "unk_frac": unk / Tp, "unk_any": float(unk > 0), "free_frac": fr / Tp,
                     "coll_or_unk_any": float(nc + unk > 0), "vox": vox / S, "n_vox": int(np.prod(dims)),
                     "occ_frac": float(occ.mean()), "free_vox_frac": float(free.mean())})
@@ -333,8 +333,8 @@ def esdf_scene_r803(recon, K, S, trajs, video):
                 else:
                     unk += 1
             cs_m.append(s_hit or d_hit)
-        nc = sum(cs_m)
-        out.append({"arm": arm, "entry": name, "coll_any": float(nc > 0), "coll_frac": nc / Tp, "coll_static_frac": cs / Tp,
+        nc = sum(cs_m); _cf = {"coll_frames": " ".join(str(i) for i, h in enumerate(cs_m) if h)} if getattr(ARGS, "frames_col", False) else {}   # [R818]
+        out.append({"arm": arm, "entry": name, **_cf, "coll_any": float(nc > 0), "coll_frac": nc / Tp, "coll_static_frac": cs / Tp,
                     "coll_dyn_frac": cd / Tp, "unk_frac": unk / Tp, "unk_any": float(unk > 0), "free_frac": fr / Tp,
                     "coll_or_unk_any": float(nc + unk > 0), "vox": vox / S, "n_vox": int(np.prod(dims)),
                     "occ_frac": float(occ.mean()), "free_vox_frac": float(free.mean()), "anchor": aid or "", "subj_frame_cov": sub_cov})
@@ -591,8 +591,8 @@ def esdf_scene_cached(video, items):
                 else:
                     unk += 1
             cs_m.append(s_hit or d_hit)
-        nc = sum(cs_m)
-        row = {"arm": arm, "entry": name, "coll_any": float(nc > 0), "coll_frac": nc / Tp, "coll_static_frac": cs / Tp,
+        nc = sum(cs_m); _cf = {"coll_frames": " ".join(str(i) for i, h in enumerate(cs_m) if h)} if getattr(ARGS, "frames_col", False) else {}   # [R818]
+        row = {"arm": arm, "entry": name, **_cf, "coll_any": float(nc > 0), "coll_frac": nc / Tp, "coll_static_frac": cs / Tp,
                "coll_dyn_frac": cd / Tp, "unk_frac": unk / Tp, "unk_any": float(unk > 0), "free_frac": fr / Tp,
                "coll_or_unk_any": float(nc + unk > 0), "vox": vox / S, "n_vox": int(np.prod(dims)),
                "occ_frac": float(occ.mean()), "free_vox_frac": float(free.mean())}
@@ -669,6 +669,7 @@ def main():
     ap.add_argument("--cache_dyn_div", type=int, default=8)           # 동적 점을 프레임마다 (r / 이 값) 칸으로 묶어 저장 (위치 오차 ≤ 0.87·r/값). 0 = 점 그대로 float32 (scene 당 수십 MB)
     ap.add_argument("--cache_build_missing", type=int, default=1)     # eval 때 캐시가 없으면 굽고 쓴다 (0 = 그 씬 오류)
     ap.add_argument("--cache_overwrite", action="store_true")          # build_cache: 있어도 다시 굽는다
+    ap.add_argument("--frames_col", action="store_true")              # [R818] esdf: per_entry.csv 에 충돌 프레임 번호 열 coll_frames (기본 끔 = 예전과 같은 열)
     ap.add_argument("--scenes", default=None)                          # build_cache: video 목록 파일 (한 줄 하나)
     ARGS = ap.parse_args()
     if ARGS.stage == "build_cache":
@@ -705,6 +706,8 @@ def main():
         keys += ["unk_frac", "unk_any", "free_frac", "coll_or_unk_any", "vox", "n_vox", "occ_frac", "free_vox_frac"]
     if ARGS.method == "esdf" and (ARGS.all_static or ARGS.exclude_subject):
         keys += ["anchor", "subj_frame_cov"]
+    if ARGS.frames_col and ARGS.method == "esdf":   # [R818] 충돌 프레임 번호 (공백 구분)
+        keys += ["coll_frames"]
     with open(osp.join(ARGS.out, "per_entry.csv"), "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=["arm", "entry", *keys, "error"]); w.writeheader(); w.writerows(rows)
     summ = {}

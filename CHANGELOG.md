@@ -32,6 +32,7 @@
 - **`dataset/configs/bank/`** v5f 2차 재구축·pool·TRUMANS 설정: `v5f_r8{a,b}_{test,all}.json` · `v5f_r8a2_test.json` (R730 subject 재선정·7번형 track_ 재fit), `v5f_pool.json` (R735 pool 확장, v5f route + 앵커 후보 고정), `r727_trumans_g20_hdrift.json` (TRUMANS track 수평 이동 판정 재fit).
 
 ### Fixed
+- **`dataset/eval/pred_collision_rate.py`** (R818) `--frames_col` 를 주면 summary.json 집계에서 문자열 열 `coll_frames` 를 평균하려다 죽던 것 (per_entry.csv 는 정상) — 집계에서 제외.
 - **`dataset/viz/viser_cloud.py`** (R797) `--eval_anchor`: `--eval_dir` 궤적의 subject 노드가 `dyn_0` 으로 고정돼 있어, subject 가 다른 노드면 (cyclist 오른쪽 = dyn_1) subject track 초록선을 엉뚱한 물체에 그렸다. 기본 dyn_0 = 예전 그대로.
 - **`latentcam/main/hydra_cfg.py` · `conf/config.yaml`** (R778) `+key=value` 인자가 override 정규식에 안 맞아 **경고 없이 버려지던** 문제 — `+`/`++` 접두사를 받는다. `mmdit_qk_norm: false` 를 기본 설정에 넣어 `mmdit_qk_norm=true` 로 켤 수 있게 함 (R746 옵션이 config 에 없어 `+` 로 넘겼다가 무시됨). 기본 끔 = 예전 run 그대로.
 - **`dataset/fit/graph/describe_instances_vlm.py`** (R737) 영상판 mp4 를 30 fps 로 써서 4.9 s 샷이 1.6 s 가 되어 2 fps 샘플이 3~4 장뿐이던 것 → 원본 fps (DynPose 10 fps → 10 장).
@@ -40,6 +41,7 @@
 - **`dataset/fit/bank/box_height_var.py`** (R725) 프레임별 높이만 → 세 축 (OBB 로컬 l·w + 중력 z) 모두, 정지 노드 (static · VLM 정지 dyn) 는 graph 크기 고정, 잘림 판정 = 영상 다수 상태와 다른 프레임만 못 믿음, 출력에 `ext` (T,3). `export_target_track.py --box_height_var` 가 `ext` (없으면 `h`) 를 읽는다.
 
 ### Fixed
+- **`dataset/eval/pred_collision_rate.py`** (R818) `--frames_col` 를 주면 summary.json 집계에서 문자열 열 `coll_frames` 를 평균하려다 죽던 것 (per_entry.csv 는 정상) — 집계에서 제외.
 - `viz/subject_find_overlay.py` gt_masks — 앵커 노드의 `merged_from` 중 `"dyn#17"` 같은 문자열 track 도 mask 에 포함 (예전엔 int 만 봐서 병합된 형제 트랙이 빠졌다, R713).
 
 - **`dataset/fit/caption/caption_cameras_datadop.py`** (R665). latentcam set 에서 split 의 entry 이름을 `target_poses.npz` 행 번호로 쓰던 것을 `keys` 이름으로 찾도록 — ReCamMaster 코퍼스 (keys 1·2·3) 에서 한 칸 밀리고 마지막 entry 가 IndexError. v5f 는 keys = 0..N-1 이라 결과 동일 (300 장면 표본 실측).
@@ -144,6 +146,7 @@
 - **`latentcam/scripts/data/cache_patch_points.py`** (R582). `--mode scene4d` — 조건용 4D 점 구름 `da3/scene_points4d.npz`. 정적 = dynamic·sky 뺀 픽셀 8x8 블록 최소 depth 를 49 프레임 합쳐 voxel 2 프레임 이상만 → FPS 4096, 동적 = dynamic_mask 블록 중앙값 프레임당 FPS 256 (시간축 유지). 기본 `patch8` 동작은 동일. `--dyn_erode k` (기본 0): 동적은 mask k px erosion, 정적은 k px dilation 바깥만 — mask 경계의 앞뒤 섞인 depth 꼬리 제거.
 
 ### Fixed
+- **`dataset/eval/pred_collision_rate.py`** (R818) `--frames_col` 를 주면 summary.json 집계에서 문자열 열 `coll_frames` 를 평균하려다 죽던 것 (per_entry.csv 는 정상) — 집계에서 제외.
 
 - **`dataset/eval/gendop_preds_to_eval_dir.py`** (R581). `--keep_static` 추가 — `--no_rescale` 일 때 이동 0 (pan·tilt·정지 문장에 회전만 낸) GenDoP 궤적을 스킵하지 않는다. 0 나눗셈은 rescale 에서만 생기므로, 빼면 GenDoP CineSync 만 test 가 6111→5336 으로 줄었다. 기본 (플래그 없음) 동작은 동일.
 
@@ -363,6 +366,7 @@
     `.claude/context.md` §2 에 적어 뒀다.
 
 ### Fixed
+- **`dataset/eval/pred_collision_rate.py`** (R818) `--frames_col` 를 주면 summary.json 집계에서 문자열 열 `coll_frames` 를 평균하려다 죽던 것 (per_entry.csv 는 정상) — 집계에서 제외.
 
 - **CameraVAE linear 업샘플 학습 9배 느림** (R140). nn.Upsample(linear) CUDA backward 대신 같은 값을 내는 `LinearUp2x` (step 86 → 10.6 ms, 기존 ckpt 그대로 로드).
 

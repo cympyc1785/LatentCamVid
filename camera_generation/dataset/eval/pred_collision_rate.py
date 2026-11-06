@@ -715,7 +715,7 @@ def main():
     for label in ["GT"] + [a for a, _ in arms]:
         R = [r for r in rows if r["arm"] == label and "error" not in r]
         summ[label] = {"n": len(R), "n_error": sum(1 for r in rows if r["arm"] == label and "error" in r),
-                       **{k: float(np.mean([r[k] for r in R])) if R else float("nan") for k in keys if k != "anchor"}}
+                       **{k: float(np.mean([r[k] for r in R])) if R else float("nan") for k in keys if k not in ("anchor", "coll_frames")}}   # [R818] coll_frames 는 문자열
         print(label, json.dumps(summ[label]), flush=True)
     json.dump(summ, open(osp.join(ARGS.out, "summary.json"), "w"), indent=1)
 

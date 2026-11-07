@@ -2979,3 +2979,8 @@ scene 당 정확히 1개로 하려면 `pick_external` 을 scene 단위로 한 �
 - 방법 = SAM3 noun 후보 + Molmo2 8 프레임 점 vote (D59), 채점 `eval/subject_find_compare.py --merged_fix` (GT = graph 앵커 SAM3 instance mask, 프레임 IoU≥0.5, 쌍 성공 = hit ≥0.5).
 - v6 test object-centric 쌍: **R781 gt** (noun = anchor_label, phrase = VLM 지칭구) n=1443 쌍 성공 **0.945** (dyn 0.962 / stat 0.899), IoU 0.942 · **R801 final** (최종 VLM 카메라 문장 → 규칙 파서) n=1442 **0.929** (dyn 0.956 / stat 0.851), IoU 0.925.
 - 표·원 로그: `results/20261107_subject_find_main/` (README.md, eval_gt.log, eval_final.log). 주의 = GT mask 도 같은 noun 으로 만든 것이라 noun 기반에 유리 (D59). TRUMANS 미측정.
+
+### D63 main geometry = dyn 채널 켬 유지 (사용자 2026-11-07)
+- 사용자: "그럼 그냥 넣는걸 main 으로 하자". dyn 채널 = recon `dynamic_mask` (4D 점군과 같은 mask, subject 만이 아니라 동적 물체 전체) 를 geometry 토큰 [log1p(depth)·valid, valid, dyn·valid] 에 넣는 것. 별도 토큰이 아니라 geometry (4D scene 정보) 의 일부로 서술.
+- 근거: val 같은 epoch 비교 (R812 vs R815) 에서 차이 작음 — coverage 만 dyn 켬이 일관되게 높음 (0.976/0.964), 나머지는 epoch 변동 안 (tmp/agent/reader-main-vs-nodyn.md). 4D 재구성에 이미 쓰는 정보라 빼는 이유가 약하고, 이미 도는 ablation 들이 전부 dyn 켬이라 재학습 없음. R815 (dyn 끔) 는 ablation 한 줄로 남김. R839·R842 (dyn 끔 대비용) 은 재개 안 함.
+- 이득을 보일 방법 (계획): ① 같은 main 가중치로 추론 때만 dyn 채널 0 / 다른 영상과 섞기 (R382 식 probe) → 지표 변화 ② test 를 동적 정도 (dyn 픽셀 비율·동적 물체 수·subject 속도) 로 층화해 main vs R815 차이가 동적일수록 커지는지 ③ subject 가 다른 동적 물체에 가려지는 프레임 (SiF occlusion) 구간 비교. 충돌 개선으로 보이기는 어려울 수 있음 (사용자).

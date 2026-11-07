@@ -100,7 +100,8 @@ def stage_recon(args):
 def stage_cam(args):
     sh([PY_V4, path.join(CT, "fit/convert/bank_to_vista4d_cams.py"),
         "--video", args.name, "--tag_prefix", "", "--overwrite",
-        "--cams", f"{args.camera}={args.tag}"])
+        "--cams", f"{args.camera}={args.tag}",
+        *(["--frame0_tol", str(args.frame0_tol)] if getattr(args, "frame0_tol", None) else [])])   # [R866] 예측 frame0 회귀 오차가 큰 job (text only 등) 만 job 별로 완화
 
 
 def meta_row(args):
@@ -121,6 +122,20 @@ def stage_gen(args):
        env={**environ, "GPU": str(args.gpu), "CSV": csv_path, "STAGE": "all",
             "RES": args.res},
        log=path.join(tmp_dir(args.name), f"gen_{args.tag}.log"))
+
+
+def stage_gen_batch(jobs, args):
+    """[R866] 여러 job 을 CSV 한 장으로 — Wan 14B · umT5 를 한 번만 올리고 행마다 연속 생성 (inference_eval 이 원래 여러 행을 받는다)."""
+    csv_path = path.join(tmp_dir("_batch"), f"meta_{args.batch_name}.csv")
+    makedirs(path.dirname(csv_path), exist_ok=True)
+    rows = [meta_row(j) for j in jobs]
+    with open(csv_path, "w", newline="", encoding="utf-8") as file:
+        writer = csv.DictWriter(file, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+    sh(["bash", EVAL_GEN_SH], cwd=V4,
+       env={**environ, "GPU": str(args.gpu), "CSV": csv_path, "STAGE": "all", "RES": args.res},
+       log=path.join(tmp_dir("_batch"), f"gen_{args.batch_name}.log"))
 
 
 def gen_mp4(args):
@@ -166,9 +181,13 @@ def stage_out(args):
 
 def main():
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument("--video", required=True,
-                        help="소스 mp4 경로, 또는 이미 recon 된 씬 이름")
-    parser.add_argument("--camera", required=True, help="카메라 npz 또는 transforms.json")
+    parser.add_argument("--video", default=None,
+                        help="소스 mp4 경로, 또는 이미 recon 된 씬 이름 (--batch 가 없으면 필수)")
+    parser.add_argument("--camera", default=None, help="카메라 npz 또는 transforms.json (--batch 가 없으면 필수)")
+    parser.add_argument("--batch", default=None,
+                        help="[R866] job 목록 json (리스트, 각 원소 = video·camera·tag·prompt 와 선택 name·seed·nouns·out_dir). "
+                             "recon·cam·out 은 job 마다, gen 은 CSV 한 장으로 한 번 — 모델을 한 번만 올린다. 안 주면 예전 단일 실행")
+    parser.add_argument("--batch_name", default="batch", help="--batch 의 CSV·로그 이름")
     parser.add_argument("--prompt", default="", help="Wan 텍스트 프롬프트 (비우면 빈 문자열)")
     parser.add_argument("--name", default=None, help="씬 이름 (기본: --video 의 파일 stem)")
     parser.add_argument("--tag", default=None, help="카메라 이름 (기본: --camera 의 stem)")
@@ -187,6 +206,9 @@ def main():
     parser.add_argument("--force", action="store_true", default=False,
                         help="recon 이 있어도 다시 돈다")
     args = parser.parse_args()
+    if args.batch:
+        return main_batch(args)
+    assert args.video and args.camera, "--video · --camera 가 필요하다 (또는 --batch)"
     args.name = args.name or path.splitext(path.basename(args.video))[0]
     args.tag = args.tag or path.splitext(path.basename(args.camera))[0]
 
@@ -195,6 +217,33 @@ def main():
         print(f"\n===== {stage}  [{args.name}/{args.tag}] =====", flush=True)
         {"recon": stage_recon, "cam": stage_cam,
          "gen": stage_gen, "out": stage_out}[stage](args)
+    return 0
+
+
+def main_batch(args):
+    """[R866] --batch: job 마다 Namespace 를 만들어 recon·cam → gen 한 번 → job 마다 out. 생성이 이미 있는 job 은 gen 에서 뺀다."""
+    from argparse import Namespace
+    jobs = []
+    for j in json.load(open(args.batch, encoding="utf-8")):
+        a = Namespace(**{**vars(args), **j})
+        a.name = j.get("name") or path.splitext(path.basename(a.video))[0]
+        a.tag = j.get("tag") or path.splitext(path.basename(a.camera))[0]
+        a.seed = str(j.get("seed", args.seed))
+        jobs.append(a)
+    stages = ["recon", "cam", "gen", "out"] if "all" in args.stage else args.stage
+    for a in jobs:
+        for stage in [x for x in stages if x in ("recon", "cam")]:
+            print(f"\n===== {stage}  [{a.name}/{a.tag}] =====", flush=True)
+            {"recon": stage_recon, "cam": stage_cam}[stage](a)
+    if "gen" in stages:
+        todo = [a for a in jobs if args.force or not path.isfile(gen_mp4(a))]
+        print(f"\n===== gen (batch {len(todo)}/{len(jobs)}) =====", flush=True)
+        if todo:
+            stage_gen_batch(todo, args)
+    if "out" in stages:
+        for a in jobs:
+            print(f"\n===== out  [{a.name}/{a.tag}] =====", flush=True)
+            stage_out(a)
     return 0
 
 

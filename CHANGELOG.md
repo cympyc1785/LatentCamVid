@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- **`latentcam/main/train_latent_cam_dm.py`** (R853) `val_every_epochs` (config 기본 1 = 예전 그대로): N epoch 마다와 마지막 epoch 에만 검증·last/resume 저장. 작은 데이터 (TRUMANS 만) 를 main 과 같은 step 수까지 늘릴 때 검증 비용을 줄인다.
 - **`latentcam/scripts/eval_testset.py`** (R852) 환경변수 `EVAL_T5_DEVICE=cpu`: umT5 텍스트 인코더 (약 22 GB) 를 CPU 에 두고 임베딩만 GPU 로 옮긴다 — 학습 2 개가 올라간 GPU 에서 정성 추론이 OOM 나던 것. 미설정이면 예전과 같음.
 - **`dataset/eval/pred_collision_rate.py`** (R818) `--frames_col`: esdf · knn 판 per_entry.csv 에 충돌 프레임 번호 열 `coll_frames` (공백 구분). 안 주면 예전과 같은 열.
 - **`dataset/viz/render_pred_depth_warp.py`** (R818) `--collided_frames <라벨>=0,3,4` (반복 가능): 그 열의 해당 궤적 프레임에서만 빨간 테두리 (충돌 프레임 표시). 안 주면 예전과 같음.

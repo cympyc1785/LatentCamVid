@@ -46,6 +46,7 @@ epochs: 100
 # 그래서 experiment yaml 의 `ckpt_at_epochs: [50, 100]` 은 이제 한 번도 안 걸린다 —
 # 최종 모델은 `last.pth` / `resume.pth`(= epoch 49) 다.
 epoch_cap: 50
+val_every_epochs: 1   # [R853] N epoch 마다 + 마지막 epoch 에만 검증·last/resume 저장 (1 = 매 epoch, 예전 그대로)
 # [new 2026-09-18] 진단용 단계별 스텝 시간. 0 = 끔(측정 코드가 아예 안 돈다 = 예전 동작 그대로).
 # N>0 이면 N 스텝마다 data/h2d/text_vae/geo/fwd/bwd_opt/log 평균 ms 를 찍는다. 구간 경계마다
 # cuda.synchronize() 가 걸려 파이프라인이 직렬화되므로 켠 run 은 평소보다 느리다 -> 상시 금지.

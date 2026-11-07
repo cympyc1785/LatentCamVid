@@ -2117,7 +2117,11 @@ def train():
 
         # Validation once per epoch (wandb curve). run_validation restores train mode
         # and keeps only last.pth + best.pth (by val/loss_traj).
-        run_validation(epoch, global_step)
+        # [R853 11-07] val_every_epochs N (기본 1 = 예전 그대로): N epoch 마다 + 마지막 epoch 에만 검증·저장.
+        # 작은 데이터 (TRUMANS 만, epoch 당 1.26k step) 를 main 과 같은 step 수까지 늘릴 때 검증 비용을 줄인다.
+        _vev = int(getattr(cfg, 'val_every_epochs', 1) or 1)
+        if _vev <= 1 or (epoch + 1) % _vev == 0 or epoch + 1 == _epochs:
+            run_validation(epoch, global_step)
 
 if __name__ == "__main__":
     train()

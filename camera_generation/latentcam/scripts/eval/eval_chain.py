@@ -52,6 +52,11 @@ def main():
     ap.add_argument("--eval_data", default=None)                      # [R717] pred_collision_rate --eval_data (새 mask 루트 DynPose-100K-nd). 기본 = 넘기지 않음 (예전 그대로)
     ap.add_argument("--stages", default="eval,clatr,traj,coll_shell,coll_esdf")   # [R599] coll_knn 은 --stages 로 켤 때만 (사용자 10-30 "knn 일단 비워놔")
     ap.add_argument("--force", action="store_true")
+    # [R878] 아래 넷은 기본값이면 예전과 같다 (넘기지 않음 / workers 16)
+    ap.add_argument("--esdf_cache", default=None)                     # pred_collision_rate --esdf_cache (권장 = graph_root 절대경로)
+    ap.add_argument("--coll_workers", default="16")
+    ap.add_argument("--max_batches", default=None)                    # eval_testset --max-batches (smoke 전용)
+    ap.add_argument("--skip_eval_clatr", action="store_true")         # eval_testset --skip-clatr (CLaTr 는 clatr 단계에서) — 완료 표시는 test_valid.txt
     a = ap.parse_args()
 
     out = os.path.abspath(a.out); os.makedirs(out, exist_ok=True)
@@ -61,10 +66,12 @@ def main():
     st = a.stages.split(",")
     log(f"{a.arm}: {ev}")
 
-    if "eval" in st and (a.force or not os.path.isfile(f"{ev}/metrics.json")):
+    done = f"{ev}/test_valid.txt" if a.skip_eval_clatr else f"{ev}/metrics.json"
+    if "eval" in st and (a.force or not os.path.isfile(done)):
         sets = sum([["--set", s] for s in a.set], [])
         sh("eval", [PL, "scripts/eval_testset.py", "--run", f"results/{a.run}", "--ckpt", a.ckpt, "--sample-seed", a.seed, "--gpu", a.gpu,
-                    "--out", ev, *sets, *(["--drop-track"] if a.drop_track else [])], LC, out, {**os.environ, "OMP_NUM_THREADS": "4"})
+                    "--out", ev, *sets, *(["--drop-track"] if a.drop_track else []),
+                    *(["--max-batches", a.max_batches] if a.max_batches else []), *(["--skip-clatr"] if a.skip_eval_clatr else [])], LC, out, {**os.environ, "OMP_NUM_THREADS": "4"})
     if "clatr" in st:
         for n, ck in clatr.items():
             if a.force or not os.path.isfile(f"{out}/clatr_{n}.json"):
@@ -73,11 +80,12 @@ def main():
     if "traj" in st and (a.force or not os.path.isfile(f"{out}/traj/summary.json")):
         sh("traj", [PL, "scripts/eval/traj_time_metrics.py", "--arm", f"{a.arm}={ev}", "--corpus_root", a.corpus_root,
                     "--graph_root", f"{DS}/{a.graph_root}", "--out", f"{out}/traj"], LC, out, env)
-    for m in ("shell", "esdf", "knn"):
+    for m in ("shell", "esdf", "knn", "mesh"):   # [R878] mesh = TRUMANS GT mesh (--stages coll_mesh 로 켤 때만)
         if f"coll_{m}" in st and (a.force or not os.path.isfile(f"{out}/coll_{m}/summary.json")):
             sh(f"coll_{m}", [PV, "eval/pred_collision_rate.py", "--arm", f"{a.arm}={ev}", "--out", f"{out}/coll_{m}", "--method", m,
-                             "--workers", "16", "--graph_root", a.graph_root,
-                             *(["--eval_data", a.eval_data] if a.eval_data else [])], DS, out, env)
+                             "--workers", a.coll_workers, "--graph_root", a.graph_root,
+                             *(["--eval_data", a.eval_data] if a.eval_data else []),
+                             *(["--esdf_cache", a.esdf_cache] if (a.esdf_cache and m == "esdf") else [])], DS, out, env)
     log(f"=== eval_chain {a.arm} DONE ===")
 
 

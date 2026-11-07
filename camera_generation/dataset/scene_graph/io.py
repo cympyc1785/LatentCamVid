@@ -83,7 +83,7 @@ class SegInstances:
 
 def load_scene(eval_data: str, video: str, vista4d_root: str,
                seg_root: str | None = None, seg_static_root: str | None = None,
-               allow_no_seg: bool = False):
+               allow_no_seg: bool = False, recon: dict | None = None):
     """recon + 동적/정적 seg 를 합쳐 dict 로. 프레임 수·해상도 불일치는 여기서 죽인다.
 
     `allow_no_seg` 는 **SAM3 를 아예 안 돌린 recon** 을 위한 것이다 (`run_custom_caption.py`
@@ -92,7 +92,10 @@ def load_scene(eval_data: str, video: str, vista4d_root: str,
     못 한다. 기본값 False 라 기존 호출부는 전부 예전처럼 죽는다.
     """
     vista4d = import_vista4d(vista4d_root)
-    recon = vista4d["load_recon_and_seg"](path.join(eval_data, "eval_data", "recon_and_seg", video))
+    # [R879] recon = 호출자가 이미 읽은 `load_recon_and_seg` 결과 (eval/scene_score.py 가 충돌 채점과 공유). 아래에서
+    # 키를 덧붙이고 cam_c2w 를 float64 로 바꿔 끼우므로 **얕은 사본**을 넘길 것. None (기본) = 예전처럼 여기서 읽는다.
+    if recon is None:
+        recon = vista4d["load_recon_and_seg"](path.join(eval_data, "eval_data", "recon_and_seg", video))
     num_frames, height, width, _ = recon["video"].shape
 
     for name in ("depths", "dynamic_mask", "static_mask", "sky_mask", "cam_c2w", "intrinsics"):

@@ -286,7 +286,7 @@ def clear_cloud_cache():
 
 
 def open_renderer(args, out_root: str, graph: dict = None, want_recon: bool = True,
-                  fixed_focal: bool = None, video: str = None):
+                  fixed_focal: bool = None, video: str = None, recon: dict = None):
     """`--cloud_source` 에 따라 cloud 를 조달한다. -> (renderer, recon | None)
 
     왜 recon 까지 같이 돌려주나: tau(`sample_camera_bank.py`)/fit(`fit_hole_ladder.py`) 은
@@ -323,7 +323,9 @@ def open_renderer(args, out_root: str, graph: dict = None, want_recon: bool = Tr
     def _load_recon():
         assert getattr(args, "eval_data", None), (
             "--eval_data 가 필요하다 (--cloud_source memory 또는 recon 을 쓰는 호출부)")
+        # [R879] `recon` = 호출자가 이미 읽은 raw recon (얕은 사본으로 넘긴다) — 디스크를 다시 안 읽는다. None (기본) = 예전 그대로.
         return load_scene(args.eval_data, video, vista4d_root,
+                          recon=dict(recon) if recon is not None else None,
                           seg_root=getattr(args, "seg_root", None),
                           seg_static_root=getattr(args, "seg_static_root", None),
                           # SAM3 를 안 돌린 recon (카메라 생성 전용 경로). 인자가 없으면 False

@@ -215,10 +215,9 @@ def score(renderer, poses, args, scene, entry, name, label, subject_id,
     return row
 
 
-def main(args):
-    arms = dict(a.split("=", 1) for a in args.eval_dir)
-    assert arms, "--eval_dir LABEL=DIR 를 하나 이상 줄 것"
-
+def ref_entries(args):
+    """`--ref_eval_dir` 의 entry 를 씬별로 모으고 `--scenes` / `--entries` 로 거른다 -> (refs, {scene: [(name, entry)]}).
+    [R879] main 에서 떼어냄 (eval/scene_score.py 가 같은 선택 규칙을 쓴다)."""
     refs = sorted(glob(path.join(args.ref_eval_dir, "test",
                                  f"{args.name_prefix}_*_transforms_ref.json")))
     assert refs, f"{args.ref_eval_dir}/test 에 {args.name_prefix}_* ref 가 없다"
@@ -251,6 +250,110 @@ def main(args):
         by_scene = {s: [x for x in v if x[0] in keep] for s, v in by_scene.items()}
         by_scene = {s: v for s, v in by_scene.items() if v}
         print(f"[entries] {sum(len(v) for v in by_scene.values())}/{n0} entry · 씬 {len(by_scene)}", flush=True)
+    return refs, by_scene
+
+
+def open_scene(args, scene, recon=None):
+    """씬 하나의 graph · 렌더러 · recon -> (graph, renderer, recon, None) 또는 건너뛸 때 (None, None, None, 사유).
+    [R879] main 에서 떼어냄. `recon` = 호출자가 이미 읽은 raw recon (`open_renderer(recon=)`, 디스크 재읽기 없음). None = 예전 그대로."""
+    graph_path = path.join(args.cloud_root, scene, "scene_graph.json")
+    # npz 모드는 cloud.npz 가 있어야 하고, memory 모드는 recon 만 있으면 된다.
+    needed = [graph_path] + ([path.join(args.cloud_root, scene, "cloud.npz")]
+                             if args.cloud_source == "npz" else [])
+    if not all(path.isfile(p) for p in needed):
+        return None, None, None, "cloud/graph 없음"
+    with open(graph_path, encoding="utf-8") as file:
+        graph = json.load(file)
+    try:
+        if recon is None:
+            renderer, recon = open_renderer(args, args.cloud_root, graph, video=scene)
+        else:
+            renderer, recon = open_renderer(args, args.cloud_root, graph, video=scene, recon=recon)
+    except AssertionError as ex:        # [R794] --skip_scene_errors: 씬 하나가 막혀도 나머지는 잰다 (사유는 skipped 에)
+        if not args.skip_scene_errors:
+            raise
+        return None, None, None, str(ex).splitlines()[0][:120]
+    return graph, renderer, recon, None
+
+
+def score_scene(args, arms, scene, graph, renderer, recon, entries, ray=None, split_mesh=False):
+    """열린 씬 하나의 entry × arm (+ gt) 를 잰다 -> (rows, skipped). [R879] main 의 씬 루프 본문을 떼어냄.
+
+    `split_mesh` (기본 False = 예전 그대로): `ray` 가 있을 때 점군 렌더 행과 mesh 행을 **한 번 렌더로** 따로 낸다
+    -> (rows_render, skipped, rows_mesh). mesh 행 = 같은 렌더 행에 `mesh_columns` 를 건 것 (= `score(ray=ray)` 와 같은 식).
+    """
+    rows, skipped, mesh_rows = [], [], []
+    # 가림 판정의 depth 여유(0.02·S)는 씬 게이지를 따라야 한다 — `gates.evaluate` 와 같은 값.
+    scene_scale = float(graph["scale"]["S"])
+
+    prompts = load_prompts(args.corpus_root, args.name_prefix, scene, args.prompts_name)
+    picks = sorted(entries, key=lambda t: int(t[1]))
+    if args.limit:                      # 프로브용 — 씬마다 앞에서 N entry 만
+        picks = picks[:args.limit]
+    # 처음·중간·끝 세 군데를 본다. 재굽기는 앞머리가 우연히 맞는 경우가 있어(entry 0 은
+    # 언제나 첫 anchor 의 첫 preset) 한 개만 보면 통과해 버린다.
+    for probe in {0, len(picks) // 2, len(picks) - 1}:
+        assert_corpus_matches(prompts, args.ref_eval_dir, *picks[probe])
+    for name, entry in picks:
+        subject_id = entry_subject(prompts, entry)
+        node = next((n for n in graph["nodes"] if n["id"] == subject_id), None)
+        if node is None:
+            skipped.append(f"{name}: 노드 {subject_id} 없음")
+            continue
+        subject_points = subject_point_mask(
+            renderer.indices, subject_track_volume(recon, node)).cpu().numpy()
+        renderer.set_subject(subject_points)
+        # 가림 열을 끄면 `occl` 이 None 이라 2-pass 가 아예 안 돈다 (= 기존 동작).
+        occl = subject_points if args.subject_occlusion else None
+
+        def _score(poses, label):
+            if split_mesh and ray is not None:
+                row = score(renderer, poses, args, scene, entry, name, label, subject_id,
+                            subject_points=occl, scale=scene_scale, ray=None)
+                rows.append(row)
+                mesh_rows.append(mesh_columns(dict(row), renderer, poses, args, ray))
+            else:
+                rows.append(score(renderer, poses, args, scene, entry, name,
+                                  label, subject_id, subject_points=occl, scale=scene_scale,
+                                  ray=ray))
+
+        for label, folder in arms.items():
+            pred_path = path.join(folder, "test", f"{name}_transforms_pred.json")
+            if not path.isfile(pred_path):
+                skipped.append(f"{name}/{label}: pred 없음")
+                continue
+            poses = load_c2w(pred_path)
+            assert len(poses) == renderer.num_frames, \
+                f"{pred_path}: {len(poses)} pose vs cloud {renderer.num_frames} 프레임"
+            _score(poses, label)
+        # GT(ref)는 천장. arm 과 같은 렌더 경로로 재서 비교 가능하게 둔다.
+        if args.include_gt:
+            poses = load_c2w(path.join(args.ref_eval_dir, "test",
+                                       f"{name}_transforms_ref.json"))
+            _score(poses, "gt")
+        print(f"  {name:<48} {subject_id:<8} "
+              + "  ".join(f"{r['arm']} {r['subject_in_frame']:.3f}"
+                          for r in rows if r["name"] == name), flush=True)
+    return (rows, skipped, mesh_rows) if split_mesh else (rows, skipped)
+
+
+def build_report(args, arms, n_entries, skipped, rows):
+    """JSON 산출의 머리 (rows 포함). [R879] main 에서 떼어냄 — scene_score 가 같은 형식으로 쓴다."""
+    report = {"format": "subject_in_frame_v1", "center_box": args.center_box,
+              "render_mode": "cloud" if args.temporal_persistence else "warp_1to1",
+              "ref_eval_dir": args.ref_eval_dir, "arms": arms,
+              "entries": n_entries, "subject_occlusion": bool(args.subject_occlusion),
+              "num_shards": args.num_shards, "shard_id": args.shard_id,
+              "skipped": skipped, "rows": rows}
+    if args.subject_screen != "render":     # [R795] 기본 render 면 키를 안 붙인다 (기존 JSON 과 같게)
+        report["subject_screen"] = args.subject_screen
+    return report
+
+
+def main(args):
+    arms = dict(a.split("=", 1) for a in args.eval_dir)
+    assert arms, "--eval_dir LABEL=DIR 를 하나 이상 줄 것"
+    refs, by_scene = ref_entries(args)
 
     # 샤딩은 **씬 단위**다. entry 로 자르면 같은 씬의 점군을 샤드마다 다시 올리게 되는데,
     # 씬 하나 여는 비용(unproject)이 entry 하나 렌더보다 훨씬 크다. 기본값 1/0 은 전량 =
@@ -288,21 +391,9 @@ def main(args):
         atexit.register(_close_mesh)
     for scene in scenes:
         t_scene = perf_counter()
-        graph_path = path.join(args.cloud_root, scene, "scene_graph.json")
-        # npz 모드는 cloud.npz 가 있어야 하고, memory 모드는 recon 만 있으면 된다.
-        needed = [graph_path] + ([path.join(args.cloud_root, scene, "cloud.npz")]
-                                 if args.cloud_source == "npz" else [])
-        if not all(path.isfile(p) for p in needed):
-            skipped += [f"{scene}_{e}: cloud/graph 없음" for _, e in by_scene[scene]]
-            continue
-        with open(graph_path, encoding="utf-8") as file:
-            graph = json.load(file)
-        try:
-            renderer, recon = open_renderer(args, args.cloud_root, graph, video=scene)
-        except AssertionError as ex:        # [R794] --skip_scene_errors: 씬 하나가 막혀도 나머지는 잰다 (사유는 skipped 에)
-            if not args.skip_scene_errors:
-                raise
-            skipped += [f"{scene}_{e}: {str(ex).splitlines()[0][:120]}" for _, e in by_scene[scene]]
+        graph, renderer, recon, why = open_scene(args, scene)
+        if why is not None:
+            skipped += [f"{scene}_{e}: {why}" for _, e in by_scene[scene]]
             continue
         ray = None
         if args.subject_screen == "mesh":
@@ -311,64 +402,16 @@ def main(args):
             ray = open_mesh_clip(args.cloud_root, scene, verts=True, client=mesh_clients.get(rec))
             mesh_clients[rec] = ray[0]
 
-        # 가림 판정의 depth 여유(0.02·S)는 씬 게이지를 따라야 한다 — `gates.evaluate` 와 같은 값.
-        scene_scale = float(graph["scale"]["S"])
-
-        prompts = load_prompts(args.corpus_root, args.name_prefix, scene, args.prompts_name)
-        picks = sorted(by_scene[scene], key=lambda t: int(t[1]))
-        if args.limit:                      # 프로브용 — 씬마다 앞에서 N entry 만
-            picks = picks[:args.limit]
-        # 처음·중간·끝 세 군데를 본다. 재굽기는 앞머리가 우연히 맞는 경우가 있어(entry 0 은
-        # 언제나 첫 anchor 의 첫 preset) 한 개만 보면 통과해 버린다.
-        for probe in {0, len(picks) // 2, len(picks) - 1}:
-            assert_corpus_matches(prompts, args.ref_eval_dir, *picks[probe])
-        for name, entry in picks:
-            subject_id = entry_subject(prompts, entry)
-            node = next((n for n in graph["nodes"] if n["id"] == subject_id), None)
-            if node is None:
-                skipped.append(f"{name}: 노드 {subject_id} 없음")
-                continue
-            subject_points = subject_point_mask(
-                renderer.indices, subject_track_volume(recon, node)).cpu().numpy()
-            renderer.set_subject(subject_points)
-            # 가림 열을 끄면 `occl` 이 None 이라 2-pass 가 아예 안 돈다 (= 기존 동작).
-            occl = subject_points if args.subject_occlusion else None
-
-            for label, folder in arms.items():
-                pred_path = path.join(folder, "test", f"{name}_transforms_pred.json")
-                if not path.isfile(pred_path):
-                    skipped.append(f"{name}/{label}: pred 없음")
-                    continue
-                poses = load_c2w(pred_path)
-                assert len(poses) == renderer.num_frames, \
-                    f"{pred_path}: {len(poses)} pose vs cloud {renderer.num_frames} 프레임"
-                rows.append(score(renderer, poses, args, scene, entry, name,
-                                  label, subject_id, subject_points=occl, scale=scene_scale,
-                                  ray=ray))
-            # GT(ref)는 천장. arm 과 같은 렌더 경로로 재서 비교 가능하게 둔다.
-            if args.include_gt:
-                poses = load_c2w(path.join(args.ref_eval_dir, "test",
-                                           f"{name}_transforms_ref.json"))
-                rows.append(score(renderer, poses, args, scene, entry, name,
-                                  "gt", subject_id, subject_points=occl, scale=scene_scale,
-                                  ray=ray))
-            print(f"  {name:<48} {subject_id:<8} "
-                  + "  ".join(f"{r['arm']} {r['subject_in_frame']:.3f}"
-                              for r in rows if r["name"] == name), flush=True)
+        r, s = score_scene(args, arms, scene, graph, renderer, recon, by_scene[scene], ray=ray)
+        rows += r
+        skipped += s
         del renderer
         if ray is not None:
             print(f"[mesh] {scene} {perf_counter() - t_scene:.1f} s", flush=True)
     _close_mesh()
 
     labels = (["gt"] if args.include_gt else []) + list(arms)
-    report = {"format": "subject_in_frame_v1", "center_box": args.center_box,
-              "render_mode": "cloud" if args.temporal_persistence else "warp_1to1",
-              "ref_eval_dir": args.ref_eval_dir, "arms": arms,
-              "entries": len(refs), "subject_occlusion": bool(args.subject_occlusion),
-              "num_shards": args.num_shards, "shard_id": args.shard_id,
-              "skipped": skipped, "rows": rows}
-    if args.subject_screen != "render":     # [R795] 기본 render 면 키를 안 붙인다 (기존 JSON 과 같게)
-        report["subject_screen"] = args.subject_screen
+    report = build_report(args, arms, len(refs), skipped, rows)
     if args.out:
         makedirs(path.dirname(path.abspath(args.out)), exist_ok=True)
         with open(args.out, "w", encoding="utf-8") as file:
@@ -507,7 +550,8 @@ def merge(args):
             print(f"  {s}")
 
 
-if __name__ == "__main__":
+def build_parser():
+    """CLI 인자 정의 ([R879] eval/scene_score.py 가 같은 기본값을 쓰려고 __main__ 에서 떼어냄)."""
     parser = ArgumentParser(description=__doc__)
     # entry 목록과 GT 를 빌려올 기준 eval 폴더 (`test/<prefix>_<scene>_<idx>_transforms_ref.json`)
     parser.add_argument("--ref_eval_dir", required=True)
@@ -587,7 +631,11 @@ if __name__ == "__main__":
     parser.add_argument("--merge", default=None)
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--out", default=None)
-    parsed = parser.parse_args()
+    return parser
+
+
+if __name__ == "__main__":
+    parsed = build_parser().parse_args()
     if parsed.merge:
         merge(parsed)
     else:

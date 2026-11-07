@@ -10,6 +10,10 @@
 ## [Unreleased]
 
 ### Added
+- **`dataset/eval/scene_score.py`** (R879) 충돌 (shell·esdf·knn·TRUMANS mesh) + SiF (점군 렌더·TRUMANS mesh) 를 scene 당 한 번만 읽어 여러 arm × entry 를 한꺼번에 채점. 산출 형식은 pred_collision_rate · eval_subject_in_frame 와 같고, SiF rate·fraction × 프레임 전체·안쪽 80% (frac_rate.json) 를 추가. 검증: 충돌 per-entry diff 0 (v6 384·TRUMANS 135 행 × method), SiF 렌더 열 차이는 기존 스크립트 재실행 간 비결정성 수준, TRUMANS 2,673 s → 553 s.
+- **`dataset/eval/pred_collision_rate.py`** · **`eval_subject_in_frame.py`** (R879/R878) 이미 읽은 scene 을 받는 진입점 (scene_rows 등) · `--method mesh` (TRUMANS GT mesh 충돌, mesh_behind_profile). 기존 CLI 기본 동작 불변.
+- **`dataset/lbm/render.py`** `open_renderer(recon=)` · **`dataset/scene_graph/io.py`** `load_scene(recon=)` (R879) 호출자가 읽은 recon 재사용. None 이면 예전 그대로.
+- **`latentcam/scripts/eval/eval_chain.py`** (R878) `--esdf_cache` · `--coll_workers` · `--max_batches` · `--skip_eval_clatr` + coll 단계 mesh. 기본값이면 예전 그대로.
 - **`dataset/viz/viser_cloud.py`** (R874) screenshot 3 종 (save PNG · layered · all) 이 점 크기를 반영 — 렌더 동안 점 크기를 GUI point size × `point size x (shot)` × (렌더 높이 / 캔버스 높이) 로 바꿨다가 되돌린다. 배율 1·브라우저 크기면 예전과 같음.
 - **`dataset/viz/viser_cloud.py`** (R873) layered screenshot 에 `motion` 레이어 (활성 target = eval_dir arm·뱅크 변이) 와 `motion+pin`·`motion+cam_source` 조합 추가 — 예전엔 활성 motion 이 `all` 에만 나왔다. 레이어마다 보임 상태를 바꾼 뒤 `server.flush()` + 0.4 s 대기 후 렌더 (이전 레이어가 찍히던 경쟁 상태).
 - **`latentcam/scripts/eval_testset.py`** (R867) `--sample-seeds 42,1,2` + `--out .../x_s{seed}`: 모델을 한 번 올리고 시드마다 같은 추론을 연속으로 (seed 파밍용). 이미 `test_valid.txt` 가 있는 시드는 건너뜀. 다중 실행의 s42 = 단일 `--sample-seed 42` 와 값 일치 (max diff 0). 안 주면 예전 단일 실행 그대로.

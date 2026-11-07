@@ -45,13 +45,25 @@ def load_c2w(p):
 def scene_job(job):
     """한 씬의 모든 (arm, entry) 를 잰다 — depth 를 한 번만 읽는다."""
     video, items = job
+    return scene_rows(video, items)
+
+
+def scene_needs_recon():
+    """[R879] 지금 ARGS 로 scene_rows 가 recon 을 읽는가 (esdf 캐시 경로만 안 읽는다)."""
+    return not (ARGS.method == "esdf" and ARGS.esdf_cache)
+
+
+def scene_rows(video, items, recon=None):
+    """scene_job 본체. [R879] `recon` = 호출자가 이미 읽은 `load_recon_and_seg` 결과 (eval/scene_score.py 가 SiF 와 공유).
+    None (기본) 이면 예전처럼 여기서 읽는다."""
     if ARGS.method == "esdf" and ARGS.esdf_cache:    # [esdf_cache 11-05] scene 단위 ESDF 캐시 (기본 끔 = 아래 경로 그대로)
         return esdf_scene_cached(video, items)
     from lbm.gates import behind_profile
     from scene_graph.io import import_vista4d
     v4 = import_vista4d(ARGS.vista4d_root)
     try:
-        recon = v4["load_recon_and_seg"](osp.join(ARGS.eval_data, "eval_data", "recon_and_seg", video))
+        if recon is None:
+            recon = v4["load_recon_and_seg"](osp.join(ARGS.eval_data, "eval_data", "recon_and_seg", video))
         S = float(json.load(open(osp.join(ARGS.graph_root, video, "scene_graph.json")))["scale"]["S"])
     except Exception as e:      # noqa: BLE001 — 씬 하나가 없으면 그 씬만 빠진다
         return [{"arm": a, "entry": n, "error": str(e)[:80]} for a, n, _ in items]
@@ -61,6 +73,8 @@ def scene_job(job):
     out = []
     if ARGS.method == "knn":
         return knn_scene(recon, K, S, [(a, n, load_c2w(p)) for a, n, p in items])
+    if ARGS.method == "mesh":                        # [R878] TRUMANS GT mesh 판 (기본 shell 경로와 무관)
+        return mesh_scene(video, recon, S, items)
     if ARGS.method == "esdf":
         trajs = [(a, n, load_c2w(p)) for a, n, p in items]
         if ARGS.all_static or ARGS.exclude_subject:    # [R803] 기본 둘 다 끔 = 아래 esdf_scene 그대로
@@ -74,6 +88,25 @@ def scene_job(job):
                                         dynamic_mask=recon["dynamic_mask"].astype(bool), time_match=True, detail=True,
                                         min_zcam_frac=ARGS.min_zcam_frac)
         T = len(poses)
+        out.append({"arm": arm, "entry": name, "coll_any": float(bad > 0), "coll_frac": bad / T,
+                    "coll_static_frac": ch["static"]["frames"] / T, "coll_dyn_frac": ch["dynamic"]["frames"] / T})
+    return out
+
+
+def mesh_scene(video, recon, S, items):
+    """[R878] TRUMANS GT mesh 충돌 — 뱅크 `--collision_source mesh` 와 같은 함수 (`lbm.mesh_collision.mesh_behind_profile`,
+    `sample_camera_bank._mesh_profile` 과 같은 호출: `mesh.to_blend(c2w)` · margin = margin_frac·S, 정적 = 벽 속·옆방·표면 margin 안,
+    동적 = 시간이 맞는 캐릭터 mesh 프레임 한 장). 격자 = `<graph_root>/<video>/mesh_grid.npz`. 앵커는 소스 카메라로 assert (안 맞으면 그 씬 오류)."""
+    from lbm.mesh_collision import MeshClearance, mesh_behind_profile
+    try:
+        mesh = MeshClearance(osp.join(ARGS.graph_root, video, "mesh_grid.npz"))
+        mesh.assert_anchor(np.asarray(recon["cam_c2w"], dtype=np.float64), tol=ARGS.mesh_anchor_tol)
+    except Exception as e:      # noqa: BLE001
+        return [{"arm": a, "entry": n, "error": ("mesh: " + str(e))[:80]} for a, n, _ in items]
+    out = []
+    for arm, name, path in items:
+        poses = load_c2w(path); T = len(poses)
+        bad, _, ch = mesh_behind_profile(mesh.to_blend(poses), mesh, ARGS.margin_frac * S, detail=True)
         out.append({"arm": arm, "entry": name, "coll_any": float(bad > 0), "coll_frac": bad / T,
                     "coll_static_frac": ch["static"]["frames"] / T, "coll_dyn_frac": ch["dynamic"]["frames"] / T})
     return out
@@ -635,8 +668,8 @@ def build_cache_main():
                                      "mb_mean": float(np.mean(mbs)) if mbs else None, "mb_sum": float(np.sum(mbs))}), flush=True)
 
 
-def main():
-    global ARGS
+def build_parser():
+    """CLI 인자 정의 ([R879] eval/scene_score.py 가 같은 기본값으로 ARGS 를 만들려고 main 에서 떼어냄)."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--arm", action="append", default=[])              # label=<eval_dir>
     ap.add_argument("--corpus_segs", default=None)                     # [R627] <corpus>/<seg list> (dynpose/<v>/<key>) 의 GT 만 잰다 (train 포함, eval 폴더 불필요)
@@ -652,7 +685,7 @@ def main():
     ap.add_argument("--margin_frac", type=float, default=0.02)         # 뱅크 --behind_margin_frac 기본
     ap.add_argument("--min_zcam_frac", type=float, default=0.02)       # 뱅크 --behind_min_zcam
     ap.add_argument("--workers", type=int, default=16)
-    ap.add_argument("--method", default="shell", choices=["shell", "esdf", "knn"])   # [R374] shell = 기존 depth shell (빠름, val 용)
+    ap.add_argument("--method", default="shell", choices=["shell", "esdf", "knn", "mesh"])   # [R374] shell = 기존 depth shell (빠름, val 용)
     ap.add_argument("--vox_frac", type=float, default=0.02)            # esdf: voxel 크기 / S
     ap.add_argument("--radius_frac", type=float, default=0.02)         # esdf: 카메라 반경 / S (= shell margin 과 같은 값)
     ap.add_argument("--max_dim", type=int, default=256)                # esdf: 격자 축 최대 칸 수
@@ -671,45 +704,46 @@ def main():
     ap.add_argument("--cache_build_missing", type=int, default=1)     # eval 때 캐시가 없으면 굽고 쓴다 (0 = 그 씬 오류)
     ap.add_argument("--cache_overwrite", action="store_true")          # build_cache: 있어도 다시 굽는다
     ap.add_argument("--frames_col", action="store_true")              # [R818] esdf: per_entry.csv 에 충돌 프레임 번호 열 coll_frames (기본 끔 = 예전과 같은 열)
+    ap.add_argument("--mesh_anchor_tol", type=float, default=1e-4)   # [R878] --method mesh: 소스 카메라 → blend 앵커 허용 오차 (m)
     ap.add_argument("--scenes", default=None)                          # build_cache: video 목록 파일 (한 줄 하나)
-    ARGS = ap.parse_args()
-    if ARGS.stage == "build_cache":
-        assert ARGS.esdf_cache and ARGS.scenes, "--stage build_cache 는 --esdf_cache 와 --scenes 가 필요"
-        return build_cache_main()
-    arms = [s.split("=", 1) for s in ARGS.arm]
-    gt_arm = ARGS.gt_from or (arms[0][0] if arms else "GT")
-    keep = set(open(ARGS.entries).read().split()) if ARGS.entries else None
+    return ap
+
+
+def collect_items(args):
+    """--arm / --entries / --corpus_segs → (arms, {video: [(arm, entry, pose 출처)]}) ([R879] main 에서 떼어냄)."""
+    arms = [s.split("=", 1) for s in args.arm]
+    gt_arm = args.gt_from or (arms[0][0] if arms else "GT")
+    keep = set(open(args.entries).read().split()) if args.entries else None
     by_scene = defaultdict(list)
     for label, d in arms:
         for p in glob(osp.join(d, "test", "*_transforms_pred.json")):
             name = osp.basename(p)[:-len("_transforms_pred.json")]
             if keep and name not in keep:
                 continue
-            video = name[len(ARGS.name_prefix) + 1:].rsplit("_", 1)[0]
+            video = name[len(args.name_prefix) + 1:].rsplit("_", 1)[0]
             by_scene[video].append((label, name, p))
             if label == gt_arm:
                 by_scene[video].append(("GT", name, p.replace("_pred.json", "_ref.json")))
-    if ARGS.corpus_segs:
-        for l in open(ARGS.corpus_segs):
+    if args.corpus_segs:
+        for l in open(args.corpus_segs):
             if not l.strip():
                 continue
             _, video, key = l.strip().split("/")
-            by_scene[video].append(("GT", f"{ARGS.name_prefix}_{video}_{key}", (osp.join(ARGS.corpus, "dynpose", video, "da3", ARGS.target_poses_name), key)))
-    os.makedirs(ARGS.out, exist_ok=True)
-    rows = []
-    with Pool(ARGS.workers) as pool:
-        for i, r in enumerate(pool.imap_unordered(scene_job, sorted(by_scene.items()), chunksize=2)):
-            rows += r
-            if i % 100 == 0:
-                print(f"[{i}/{len(by_scene)}] scenes", flush=True)
+            by_scene[video].append(("GT", f"{args.name_prefix}_{video}_{key}", (osp.join(args.corpus, "dynpose", video, "da3", args.target_poses_name), key)))
+    return arms, by_scene
+
+
+def write_outputs(args, rows, arms):
+    """per_entry.csv + summary.json ([R879] main 에서 떼어냄 — scene_score 가 같은 형식으로 쓴다)."""
+    os.makedirs(args.out, exist_ok=True)
     keys = ["coll_any", "coll_frac", "coll_static_frac", "coll_dyn_frac"]
-    if ARGS.method in ("esdf", "knn"):
+    if args.method in ("esdf", "knn"):
         keys += ["unk_frac", "unk_any", "free_frac", "coll_or_unk_any", "vox", "n_vox", "occ_frac", "free_vox_frac"]
-    if ARGS.method == "esdf" and (ARGS.all_static or ARGS.exclude_subject):
+    if args.method == "esdf" and (args.all_static or args.exclude_subject):
         keys += ["anchor", "subj_frame_cov"]
-    if ARGS.frames_col and ARGS.method in ("esdf", "knn"):   # [R818] 충돌 프레임 번호 (공백 구분)
+    if args.frames_col and args.method in ("esdf", "knn"):   # [R818] 충돌 프레임 번호 (공백 구분)
         keys += ["coll_frames"]
-    with open(osp.join(ARGS.out, "per_entry.csv"), "w", newline="") as f:
+    with open(osp.join(args.out, "per_entry.csv"), "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=["arm", "entry", *keys, "error"]); w.writeheader(); w.writerows(rows)
     summ = {}
     for label in ["GT"] + [a for a, _ in arms]:
@@ -717,7 +751,24 @@ def main():
         summ[label] = {"n": len(R), "n_error": sum(1 for r in rows if r["arm"] == label and "error" in r),
                        **{k: float(np.mean([r[k] for r in R])) if R else float("nan") for k in keys if k not in ("anchor", "coll_frames")}}   # [R818] coll_frames 는 문자열
         print(label, json.dumps(summ[label]), flush=True)
-    json.dump(summ, open(osp.join(ARGS.out, "summary.json"), "w"), indent=1)
+    json.dump(summ, open(osp.join(args.out, "summary.json"), "w"), indent=1)
+
+
+def main():
+    global ARGS
+    ARGS = build_parser().parse_args()
+    if ARGS.stage == "build_cache":
+        assert ARGS.esdf_cache and ARGS.scenes, "--stage build_cache 는 --esdf_cache 와 --scenes 가 필요"
+        return build_cache_main()
+    arms, by_scene = collect_items(ARGS)
+    os.makedirs(ARGS.out, exist_ok=True)
+    rows = []
+    with Pool(ARGS.workers) as pool:
+        for i, r in enumerate(pool.imap_unordered(scene_job, sorted(by_scene.items()), chunksize=2)):
+            rows += r
+            if i % 100 == 0:
+                print(f"[{i}/{len(by_scene)}] scenes", flush=True)
+    write_outputs(ARGS, rows, arms)
 
 
 if __name__ == "__main__":

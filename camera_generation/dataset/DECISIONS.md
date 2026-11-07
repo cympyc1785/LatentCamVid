@@ -2973,3 +2973,9 @@ scene 당 정확히 1개로 하려면 `pick_external` 을 scene 단위로 한 �
 - 데이터 = v5f_full (= latentcam_dynpose_v5f_all, noroll train 54,950 / test 6,111). TRUMANS 는 시간이 걸려 이번엔 뺀다.
 - 인자 = R489 (v5f_all MTb v2) + depth_vid (R482·R511). 학습 R524 (train71).
 - 비교 = CCD · Director3D · E.T. · GenDoP (rgbd) release ckpt, raw 크기, v5f_all test 6,111. 채점 CLaTr v5f_all v2 ckpt.
+
+### D62 subject 찾기 정확도 main 결과 = R781 (GT 문구) · R801 (최종 VLM 문장) (사용자 2026-11-07)
+- 사용자: "R801, R781 을 기록해놔줘. 저게 main 결과야".
+- 방법 = SAM3 noun 후보 + Molmo2 8 프레임 점 vote (D59), 채점 `eval/subject_find_compare.py --merged_fix` (GT = graph 앵커 SAM3 instance mask, 프레임 IoU≥0.5, 쌍 성공 = hit ≥0.5).
+- v6 test object-centric 쌍: **R781 gt** (noun = anchor_label, phrase = VLM 지칭구) n=1443 쌍 성공 **0.945** (dyn 0.962 / stat 0.899), IoU 0.942 · **R801 final** (최종 VLM 카메라 문장 → 규칙 파서) n=1442 **0.929** (dyn 0.956 / stat 0.851), IoU 0.925.
+- 표·원 로그: `results/20261107_subject_find_main/` (README.md, eval_gt.log, eval_final.log). 주의 = GT mask 도 같은 noun 으로 만든 것이라 noun 기반에 유리 (D59). TRUMANS 미측정.

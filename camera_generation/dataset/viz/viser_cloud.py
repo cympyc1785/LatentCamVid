@@ -1490,6 +1490,9 @@ def main():
         gui_shot = server.gui.add_button("save PNG (transparent bg)")
         gui_shot_layers = server.gui.add_button("layered screenshot")   # [R609] 레이어별 + 조합 PNG 를 한 번에
         gui_shot_all = server.gui.add_button("screenshot all")          # [R634] 궤적마다 1 장 — 그 궤적만 target 처럼 그라데이션, 다른 카메라는 끔
+        # [R874 11-07] 사용자 "screenshot 할 때 point size 도 반영되게" — 오프스크린 렌더 해상도가 브라우저 캔버스와 다르면 점이 화면과 다른 크기로
+        # 찍힌다. 렌더 동안 점 크기를 (GUI point size × 이 배율 × 렌더 높이/캔버스 높이) 로 바꿨다가 되돌린다. 1 = 화면 그대로.
+        gui_shot_pscale = server.gui.add_number("point size x (shot)", initial_value=1.0, min=0.1, max=10.0, step=0.1)
         gui_shot_info = server.gui.add_text("saved", initial_value="", disabled=True)
 
     def shown_frames():
@@ -1795,6 +1798,22 @@ def main():
     gui_probe_snap.on_click(probe_snap)
     gui_probe_aim.on_click(probe_aim)
 
+    def _shot_render(client, cam, H, W):
+        """[R874] 점 크기를 화면 기준으로 맞춘 오프스크린 렌더 (끝나면 원래 크기로)."""
+        hs = ([static_handle] if static_handle is not None else []) + list(dyn_handles)
+        base = float(gui_size.value); k = float(gui_shot_pscale.value) * H / max(int(cam.image_height), 1)
+        try:
+            if abs(k - 1.0) > 1e-6:
+                for h in hs:
+                    h.point_size = base * k
+                server.flush(); time.sleep(0.3)
+            return client.get_render(height=H, width=W, wxyz=cam.wxyz, position=cam.position, fov=cam.fov, transport_format="png")
+        finally:
+            if abs(k - 1.0) > 1e-6:
+                for h in hs:
+                    h.point_size = base
+                server.flush()
+
     @gui_shot.on_click
     def _(event):
         from PIL import Image
@@ -1806,8 +1825,7 @@ def main():
         print(f"screenshot cam client={event.client.client_id} pos={np.round(cam.position, 3)} wxyz={np.round(cam.wxyz, 3)} "
               f"fov={np.degrees(cam.fov):.1f} look_at={np.round(cam.look_at, 3)} canvas={cam.image_width}x{cam.image_height} "
               f"age={time.time() - cam.update_timestamp:.1f}s clients={len(server.get_clients())}", flush=True)
-        rgba = event.client.get_render(height=H, width=W, wxyz=cam.wxyz, position=cam.position, fov=cam.fov,
-                                       transport_format="png")
+        rgba = _shot_render(event.client, cam, H, W)
         import os
         os.makedirs(args.shot_dir, exist_ok=True)
         out = path.join(args.shot_dir, f"{args.video}_{time.strftime('%Y%m%d_%H%M%S')}.png")
@@ -1852,7 +1870,7 @@ def main():
                     h.visible = orig[k] and (k in on)
                 # [R873] 보임 상태 변경이 브라우저에 반영되기 전에 렌더를 요청하면 이전 레이어가 찍힌다 — 보내고 잠깐 기다린다
                 server.flush(); time.sleep(0.4)
-                rgba = event.client.get_render(height=H, width=W, wxyz=cam.wxyz, position=cam.position, fov=cam.fov, transport_format="png")
+                rgba = _shot_render(event.client, cam, H, W)
                 Image.fromarray(np.asarray(rgba, dtype=np.uint8), "RGBA" if rgba.shape[-1] == 4 else "RGB").save(path.join(d, f"{name}.png"))
         finally:
             for k, h in every.items():
@@ -1886,7 +1904,7 @@ def main():
                         h.visible = False
                 for h, _r, _f in src_cams:
                     h.visible = False
-                rgba = event.client.get_render(height=H, width=W, wxyz=cam.wxyz, position=cam.position, fov=cam.fov, transport_format="png")
+                rgba = _shot_render(event.client, cam, H, W)
                 safe = "".join(c if c.isalnum() or c in "_-." else "_" for c in label)
                 Image.fromarray(np.asarray(rgba, dtype=np.uint8), "RGBA" if rgba.shape[-1] == 4 else "RGB").save(path.join(d, f"{safe}.png"))
         finally:

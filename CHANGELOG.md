@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- **`dataset/viz/viser_cloud.py`** (R874) screenshot 3 종 (save PNG · layered · all) 이 점 크기를 반영 — 렌더 동안 점 크기를 GUI point size × `point size x (shot)` × (렌더 높이 / 캔버스 높이) 로 바꿨다가 되돌린다. 배율 1·브라우저 크기면 예전과 같음.
 - **`dataset/viz/viser_cloud.py`** (R873) layered screenshot 에 `motion` 레이어 (활성 target = eval_dir arm·뱅크 변이) 와 `motion+pin`·`motion+cam_source` 조합 추가 — 예전엔 활성 motion 이 `all` 에만 나왔다. 레이어마다 보임 상태를 바꾼 뒤 `server.flush()` + 0.4 s 대기 후 렌더 (이전 레이어가 찍히던 경쟁 상태).
 - **`latentcam/scripts/eval_testset.py`** (R867) `--sample-seeds 42,1,2` + `--out .../x_s{seed}`: 모델을 한 번 올리고 시드마다 같은 추론을 연속으로 (seed 파밍용). 이미 `test_valid.txt` 가 있는 시드는 건너뜀. 다중 실행의 s42 = 단일 `--sample-seed 42` 와 값 일치 (max diff 0). 안 주면 예전 단일 실행 그대로.
 - **`dataset/exec/run_vista4d_gen.py`** (R866) `--batch <jobs.json>` · `--batch_name`: job 여러 개를 recon·cam·out 은 job 마다, gen 은 CSV 한 장으로 한 번 (Wan 14B·umT5 를 한 번만 올림). job 별 `frame0_tol` 로 예측 frame0 위치 허용 오차를 완화 가능. `--batch` 를 안 주면 예전 단일 실행 그대로.

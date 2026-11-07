@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- **`latentcam/scripts/eval_testset.py`** (R867) `--sample-seeds 42,1,2` + `--out .../x_s{seed}`: 모델을 한 번 올리고 시드마다 같은 추론을 연속으로 (seed 파밍용). 이미 `test_valid.txt` 가 있는 시드는 건너뜀. 다중 실행의 s42 = 단일 `--sample-seed 42` 와 값 일치 (max diff 0). 안 주면 예전 단일 실행 그대로.
 - **`dataset/exec/run_vista4d_gen.py`** (R866) `--batch <jobs.json>` · `--batch_name`: job 여러 개를 recon·cam·out 은 job 마다, gen 은 CSV 한 장으로 한 번 (Wan 14B·umT5 를 한 번만 올림). job 별 `frame0_tol` 로 예측 frame0 위치 허용 오차를 완화 가능. `--batch` 를 안 주면 예전 단일 실행 그대로.
 - **`latentcam/main/train_latent_cam_dm.py`** (R853) `val_every_epochs` (config 기본 1 = 예전 그대로): N epoch 마다와 마지막 epoch 에만 검증·last/resume 저장. 작은 데이터 (TRUMANS 만) 를 main 과 같은 step 수까지 늘릴 때 검증 비용을 줄인다.
 - **`latentcam/scripts/eval_testset.py`** (R852) 환경변수 `EVAL_T5_DEVICE=cpu`: umT5 텍스트 인코더 (약 22 GB) 를 CPU 에 두고 임베딩만 GPU 로 옮긴다 — 학습 2 개가 올라간 GPU 에서 정성 추론이 OOM 나던 것. 미설정이면 예전과 같음.

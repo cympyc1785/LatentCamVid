@@ -151,6 +151,10 @@ def main():
     # test_seg_list 파일 순서(shuffle=False)로 만들므로 이 값과 무관하게 그대로다.
     ap.add_argument('--sample-seed', type=int, default=None,
                     help='per-batch seed for sample()의 x_T (default: cfg.random_seed, -1=legacy 전역 RNG)')
+    # [R867 11-07] 시드 여러 개를 모델 한 번 올려서 연속으로 (seed 파밍). --out 에 {seed} 를 넣으면 시드마다 그 폴더에 쓴다.
+    # 이미 test_valid.txt 가 있는 시드는 건너뛴다. 안 주면 예전 단일 --sample-seed 그대로.
+    ap.add_argument('--sample-seeds', default=None,
+                    help="쉼표 구분 시드 목록 (예 42,1,2). --out 에 '{seed}' 필수")
     # [new 2026-08-28] target_track arm 을 **track 없이** 돌린다 (cond = 전 채널 0 = 학습 때
     # target_track_dropout 이 남겨 둔 null 조건). 같은 ckpt 로 이 플래그만 켜고 끄면
     # "track 조건이 실제로 얼마나 기여하나"가 짝지은 비교로 나온다. target_track_dim=0 인
@@ -266,7 +270,13 @@ def main():
     if args.drop_box:                                                # [R392]
         assert getattr(cfg, 'subject_box_cond', False), "--drop-box 인데 subject_box_cond=false"
         tag += "__nobox"
-    out_dir = args.out or osp.join(REPO, EVAL_ROOT, tag)
+    _seeds = None
+    if args.sample_seeds:                                            # [R867]
+        assert args.out and '{seed}' in args.out, "--sample-seeds 는 --out 에 '{seed}' 가 있어야 한다"
+        assert args.sample_seed is None, "--sample-seed 와 --sample-seeds 는 같이 못 쓴다"
+        _seeds = [int(x) for x in str(args.sample_seeds).split(',') if x.strip()]
+        _seed = _seeds[0]
+    out_dir = (args.out.format(seed=_seed) if _seeds else args.out) or osp.join(REPO, EVAL_ROOT, tag)
     # 상대경로 --out 은 REPO 기준. os.chdir(MAIN) 이 이미 돌았기 때문에 그냥 abspath 하면
     # main/ 밑으로 떨어진다 (기본값은 REPO 를 붙여서 만드니 영향 없고, --out 을 준 경우만 문제).
     out_dir = out_dir if osp.isabs(out_dir) else osp.join(REPO, out_dir)
@@ -461,317 +471,330 @@ def main():
     if osp.isfile(_rp):
         _r = torch.load(_rp, map_location='cpu')
         meta['resume'] = {k: _r.get(k) for k in ('epoch', 'global_step', 'best_val', 'wandb_id', 'exp_name')}
-    with open(osp.join(out_dir, 'eval_meta.json'), 'w') as f:
-        json.dump(meta, f, indent=2)
+    for _seed in (_seeds or [_seed]):                                # [R867] --sample-seeds 면 시드마다, 아니면 한 번 (예전과 같음)
+        if _seeds:
+            out_dir = args.out.format(seed=_seed)
+            out_dir = out_dir if osp.isabs(out_dir) else osp.join(REPO, out_dir)
+            eval_data_dir = osp.join(out_dir, 'test')
+            if osp.isfile(osp.join(out_dir, 'test_valid.txt')):
+                print(f"[seeds] {_seed}: 이미 있음 -> 건너뜀 ({out_dir})")
+                continue
+            os.makedirs(eval_data_dir, exist_ok=True)
+            save_cfg_yaml(cfg_dict, osp.join(out_dir, 'config.yaml'))
+            torch.manual_seed(_seed)
+            meta['sample_seed'] = _seed
+            print(f"[seeds] seed={_seed} -> {out_dir}", flush=True)
+        with open(osp.join(out_dir, 'eval_meta.json'), 'w') as f:
+            json.dump(meta, f, indent=2)
 
-    tot_lat = tot_traj = 0.0
-    n_seen = 0
-    readout_dump = {}       # [R297] --dump-readout
-    names = []
-    # [new 2026-09-05] 추론 1건 = jsonl 1행. 플래그가 없으면 None 이라 아래 블록이 통째로 꺼진다.
-    probe_fh = open(osp.join(out_dir, 'video_ca_probe.jsonl'), 'w',
-                    encoding='utf-8') if args.probe_video_ca else None
-    # scene -> 그 scene 의 video 조건 1건. dpred_xscene 의 "다른 scene" 표본을 여기서 꺼낸다.
-    # 본 루프에서만 채우면 **첫 씬 전체가 결측**이 된다 (배치가 seg 순서라 씬이 연속). 그래서
-    # 두 번째 씬이 나올 때까지만 미리 한 번 훑어서 씨앗 1건을 심는다 (GPU forward 없음).
-    _xscene_bank = {}
-    if probe_fh is not None:
-        _sc0 = None
-        for _d in valid_dataloader:
-            _n0 = _d['data_name'][0]
-            _s = _n0[:_n0.rfind('_')]
-            if _sc0 is None:
-                _sc0 = _s
-            elif _s != _sc0:
-                _vk = T.build_video_cond(_d, device)
-                if _vk:
-                    _xscene_bank[_s] = {k: v[:1].detach().clone()
-                                        for k, v in _vk.items() if torch.is_tensor(v)}
-                print(f"[probe] xscene seed = {_s} (첫 씬 {_sc0} 의 대조 표본)")
-                break
-    ph = Phases(args.timing)
-    step_times = []                     # --timing: denoising 스텝 1회 벽시계 (워밍업 제외분만)
-    t0 = time.time()
-    _t_data = time.time()
-    with torch.no_grad():
-        for step, data in enumerate(tqdm(valid_dataloader, total=args.max_batches or len(valid_dataloader))):
-            if args.max_batches is not None and step >= args.max_batches:
-                break
-            # dataloader 대기. prefill/decode 어디에도 안 들어가지만 sampling_sec 에는 들어간다.
-            ph.add('data', time.time() - _t_data)
-            if args.timing and step == args.timing_warmup:
-                ph.reset()
-                step_times.clear()
-            data_name = data['data_name']
-            text_prompt = data['text_prompt']
-            traj = data['cam_param'].to(device)
-            E0 = data['first_extrinsic'].to(device)
-            if step == 0:
-                _start_err = []
-            scale = data['avg_scale'].to(device)
-            width = data['width'].to(device)
-            height = data['height'].to(device)
-            intrinsics = data['intrinsics'].to(device)
-            B = traj.shape[0]
-            # [new] geo_return_idxs side-channel (absent unless the flag is on). geo_swapped is
-            # only present under geo_swap_mode; default 0 = "not swapped" so the dump is uniform.
-            geo_ctx_c2w = data.get('geo_ctx_c2w')
-            geo_idxs_np = data['geo_idxs'].tolist() if 'geo_idxs' in data else [None] * B
-            geo_swapped_np = (data['geo_swapped'].tolist() if 'geo_swapped' in data
-                              else [0] * B)
+        tot_lat = tot_traj = 0.0
+        n_seen = 0
+        readout_dump = {}       # [R297] --dump-readout
+        names = []
+        # [new 2026-09-05] 추론 1건 = jsonl 1행. 플래그가 없으면 None 이라 아래 블록이 통째로 꺼진다.
+        probe_fh = open(osp.join(out_dir, 'video_ca_probe.jsonl'), 'w',
+                        encoding='utf-8') if args.probe_video_ca else None
+        # scene -> 그 scene 의 video 조건 1건. dpred_xscene 의 "다른 scene" 표본을 여기서 꺼낸다.
+        # 본 루프에서만 채우면 **첫 씬 전체가 결측**이 된다 (배치가 seg 순서라 씬이 연속). 그래서
+        # 두 번째 씬이 나올 때까지만 미리 한 번 훑어서 씨앗 1건을 심는다 (GPU forward 없음).
+        _xscene_bank = {}
+        if probe_fh is not None:
+            _sc0 = None
+            for _d in valid_dataloader:
+                _n0 = _d['data_name'][0]
+                _s = _n0[:_n0.rfind('_')]
+                if _sc0 is None:
+                    _sc0 = _s
+                elif _s != _sc0:
+                    _vk = T.build_video_cond(_d, device)
+                    if _vk:
+                        _xscene_bank[_s] = {k: v[:1].detach().clone()
+                                            for k, v in _vk.items() if torch.is_tensor(v)}
+                    print(f"[probe] xscene seed = {_s} (첫 씬 {_sc0} 의 대조 표본)")
+                    break
+        ph = Phases(args.timing)
+        step_times = []                     # --timing: denoising 스텝 1회 벽시계 (워밍업 제외분만)
+        t0 = time.time()
+        _t_data = time.time()
+        with torch.no_grad():
+            for step, data in enumerate(tqdm(valid_dataloader, total=args.max_batches or len(valid_dataloader))):
+                if args.max_batches is not None and step >= args.max_batches:
+                    break
+                # dataloader 대기. prefill/decode 어디에도 안 들어가지만 sampling_sec 에는 들어간다.
+                ph.add('data', time.time() - _t_data)
+                if args.timing and step == args.timing_warmup:
+                    ph.reset()
+                    step_times.clear()
+                data_name = data['data_name']
+                text_prompt = data['text_prompt']
+                traj = data['cam_param'].to(device)
+                E0 = data['first_extrinsic'].to(device)
+                if step == 0:
+                    _start_err = []
+                scale = data['avg_scale'].to(device)
+                width = data['width'].to(device)
+                height = data['height'].to(device)
+                intrinsics = data['intrinsics'].to(device)
+                B = traj.shape[0]
+                # [new] geo_return_idxs side-channel (absent unless the flag is on). geo_swapped is
+                # only present under geo_swap_mode; default 0 = "not swapped" so the dump is uniform.
+                geo_ctx_c2w = data.get('geo_ctx_c2w')
+                geo_idxs_np = data['geo_idxs'].tolist() if 'geo_idxs' in data else [None] * B
+                geo_swapped_np = (data['geo_swapped'].tolist() if 'geo_swapped' in data
+                                  else [0] * B)
 
-            pc_embeds, pc_masks = None, None
-            with ph('prefill/geo'):
-                if 'geo_raw' in data:   # [new 2026-08-29] pre-ln DA3 캐시 (ln/proj 는 ckpt 에서 온다)
-                    pc_embeds, pc_masks = T.geo_emb_from_raw_cache(geo_encoder, data, device)
-                elif 'geo_emb' in data:
-                    pc_embeds, pc_masks = T.geo_emb_from_cache(data, device)
-                elif geo_encoder is not None and 'images' in data:
-                    pc_embeds, pc_masks = T.geo_encode(geo_encoder, data, device)
-                if pc_embeds is not None:
-                    pc_embeds = T.attach_geo_cam(pc_embeds, data, device)
+                pc_embeds, pc_masks = None, None
+                with ph('prefill/geo'):
+                    if 'geo_raw' in data:   # [new 2026-08-29] pre-ln DA3 캐시 (ln/proj 는 ckpt 에서 온다)
+                        pc_embeds, pc_masks = T.geo_emb_from_raw_cache(geo_encoder, data, device)
+                    elif 'geo_emb' in data:
+                        pc_embeds, pc_masks = T.geo_emb_from_cache(data, device)
+                    elif geo_encoder is not None and 'images' in data:
+                        pc_embeds, pc_masks = T.geo_encode(geo_encoder, data, device)
+                    if pc_embeds is not None:
+                        pc_embeds = T.attach_geo_cam(pc_embeds, data, device)
 
-            with ph('prefill/text'):
-                text_embeds, text_masks = text_encoder(text_prompt, t5_device)
-                text_embeds = text_embeds.float().to(device)
-                text_masks = text_masks.bool().to(device)
-            traj_latents = camera_vae.encode(traj) / cfg.vae_latent_scale if cfg.use_vae else traj
+                with ph('prefill/text'):
+                    text_embeds, text_masks = text_encoder(text_prompt, t5_device)
+                    text_embeds = text_embeds.float().to(device)
+                    text_masks = text_masks.bool().to(device)
+                traj_latents = camera_vae.encode(traj) / cfg.vae_latent_scale if cfg.use_vae else traj
 
-            if getattr(cfg, 'is_ar', False):
-                out = T.ar_sample(model, noise_scheduler, traj_len, text_embeds, text_masks,
-                                  pc_embeds, pc_masks, cfg.ar_chunk_size, cfg.cam_dim)
-            else:
-                # 배치마다 (sample_seed + step) 으로 시드한 CPU generator -> x_T 가 완전히
-                # 결정적이고, 서로 다른 ckpt/arm 을 돌려도 segment 별 노이즈가 동일하다
-                # (common random numbers). 전역 시드만 맞추는 것과 달리 앞 배치의 RNG 소비량이나
-                # arm 별 RNG 사용 패턴에 흔들리지 않는다.
-                _g = (torch.Generator().manual_seed(_seed + step) if _seed is not None else None)
-                # [new 2026-08-27] target_track arm: run_validation 과 동일하게 dropout 없이 조건
-                # 그대로. target_track_dim=0 이면 None = 기존 호출과 동일.
-                # [new 2026-08-28] --drop-track 이면 cond=None -> 모델이 전 채널 0 (null) 을
-                # 채운다 (camera_diffusion_model_latent.forward:171). 학습 때
-                # target_track_dropout 이 남겨 둔 그 조건이라 미학습 입력이 아니다.
-                with ph('prefill/track'):
-                    _cond = None if args.drop_track else T.build_track_cond(data, traj_len, device)
-                    if args.drop_box and _cond is not None:                    # [R392] box 9 채널은 맨 뒤
-                        _cond = _cond.clone(); _cond[..., -9:] = 0.0
-                # [FIX 2026-09-05] video CA 조건이 여기서 빠져 있었다. run_validation
-                # (train_latent_cam_dm.py:770) 은 build_video_cond 를 부르는데 이 스크립트는
-                # 안 불러서, D124(molmo2) 처럼 video_latent_dim>0 인 arm 을 이걸로 평가하면
-                # forward 가 has_video=False 로 떨어져 **video CA 스트림을 통째로 건너뛴
-                # 다른 모델**이 평가됐다. video_latent_dim=0 인 arm 은 빈 dict 라 무영향.
-                with ph('prefill/video'):
-                    _vkw = {} if args.drop_video else T.build_video_cond(data, device)
-                    if args.subject_pts_probe == 'drop':                     # [R382]
-                        _vkw.pop('subject_pts', None)
-                    elif args.subject_pts_probe == 'shuffle' and 'subject_pts' in _vkw:
-                        _vkw['subject_pts'] = torch.roll(_vkw['subject_pts'], 1, dims=0)
-                # step_cb 는 --timing 일 때만 넘긴다 (None 이면 sample() 이 부르지도 않는다).
-                _sc = None
-                if args.timing:
-                    _st = [time.time()]
-
-                    def _sc(_i, _st=_st):
-                        torch.cuda.synchronize()
-                        now = time.time()
-                        step_times.append(now - _st[0])
-                        _st[0] = now
-                with ph('decode/denoise'):
+                if getattr(cfg, 'is_ar', False):
+                    out = T.ar_sample(model, noise_scheduler, traj_len, text_embeds, text_masks,
+                                      pc_embeds, pc_masks, cfg.ar_chunk_size, cfg.cam_dim)
+                else:
+                    # 배치마다 (sample_seed + step) 으로 시드한 CPU generator -> x_T 가 완전히
+                    # 결정적이고, 서로 다른 ckpt/arm 을 돌려도 segment 별 노이즈가 동일하다
+                    # (common random numbers). 전역 시드만 맞추는 것과 달리 앞 배치의 RNG 소비량이나
+                    # arm 별 RNG 사용 패턴에 흔들리지 않는다.
+                    _g = (torch.Generator().manual_seed(_seed + step) if _seed is not None else None)
+                    # [new 2026-08-27] target_track arm: run_validation 과 동일하게 dropout 없이 조건
+                    # 그대로. target_track_dim=0 이면 None = 기존 호출과 동일.
+                    # [new 2026-08-28] --drop-track 이면 cond=None -> 모델이 전 채널 0 (null) 을
+                    # 채운다 (camera_diffusion_model_latent.forward:171). 학습 때
+                    # target_track_dropout 이 남겨 둔 그 조건이라 미학습 입력이 아니다.
+                    with ph('prefill/track'):
+                        _cond = None if args.drop_track else T.build_track_cond(data, traj_len, device)
+                        if args.drop_box and _cond is not None:                    # [R392] box 9 채널은 맨 뒤
+                            _cond = _cond.clone(); _cond[..., -9:] = 0.0
+                    # [FIX 2026-09-05] video CA 조건이 여기서 빠져 있었다. run_validation
+                    # (train_latent_cam_dm.py:770) 은 build_video_cond 를 부르는데 이 스크립트는
+                    # 안 불러서, D124(molmo2) 처럼 video_latent_dim>0 인 arm 을 이걸로 평가하면
+                    # forward 가 has_video=False 로 떨어져 **video CA 스트림을 통째로 건너뛴
+                    # 다른 모델**이 평가됐다. video_latent_dim=0 인 arm 은 빈 dict 라 무영향.
+                    with ph('prefill/video'):
+                        _vkw = {} if args.drop_video else T.build_video_cond(data, device)
+                        if args.subject_pts_probe == 'drop':                     # [R382]
+                            _vkw.pop('subject_pts', None)
+                        elif args.subject_pts_probe == 'shuffle' and 'subject_pts' in _vkw:
+                            _vkw['subject_pts'] = torch.roll(_vkw['subject_pts'], 1, dims=0)
+                    # step_cb 는 --timing 일 때만 넘긴다 (None 이면 sample() 이 부르지도 않는다).
+                    _sc = None
                     if args.timing:
-                        torch.cuda.synchronize()
-                        _st[0] = time.time()
-                    out = T.sample(model, noise_scheduler, traj_len, text_embeds, text_masks,
-                                   pc_embeds, pc_masks, generator=_g, cond=_cond, video_kw=_vkw,
-                                   step_cb=_sc,
-                                   x_init=(traj_latents if args.init_gt_t is not None else None),
-                                   t_start=args.init_gt_t)
-                if args.dump_readout:
-                    # [R297] readout 이 Molmo2 video 토큰 어디를 보나 — soft-argmax 가중치 (B,49,64) 와 3D 예측, GT track 을 남긴다.
-                    # readout 은 x_t·t 와 무관 (학습된 query × 캐시 토큰) 이라 마지막 denoise 스텝의 값이 곧 그 표본의 값이다.
-                    _ro = getattr(model, 'readout', None)
-                    _w = getattr(_ro, 'sa_weight', None)
-                    _pp = getattr(model, 'readout_aux_pred', None)
-                    _tt = data.get('target_track')
-                    for _i, _n in enumerate(data_name):
-                        readout_dump[_n] = {
-                            'w': None if _w is None else _w[_i].half().cpu().numpy(),
-                            'pred': None if _pp is None else _pp[_i].float().cpu().numpy(),
-                            'gt': None if _tt is None else _tt[_i].float().cpu().numpy()}
-                if args.probe_video_ca and probe_fh is not None:
-                    _pvkw = T.build_video_cond(data, device)
-                    # [new] 배치는 seg 순서라 probe 안의 roll(1) 짝이 거의 항상 같은 scene 이다.
-                    # 내용 의존성을 재려면 **다른 scene** 조건이 필요하므로 씬별로 1건씩 모아 두고
-                    # 현재 배치의 씬과 다른 것을 하나 골라 넘긴다.
-                    _sc = data_name[0][:data_name[0].rfind('_')]
-                    if _pvkw and _sc not in _xscene_bank:
-                        _xscene_bank[_sc] = {k: v[:1].detach().clone()
-                                             for k, v in _pvkw.items() if torch.is_tensor(v)}
-                    _alt = next((v for k, v in _xscene_bank.items() if k != _sc), None)
-                    _rows = video_ca_probe(
-                        model, noise_scheduler, traj_latents, text_embeds, text_masks,
-                        pc_embeds, pc_masks, _pvkw, cond=_cond,
-                        timestep=int(args.probe_timestep), n_frames=int(cfg.num_frames),
-                        video_kw_alt=_alt)
-                    for _n, _r in zip(data_name, _rows):
-                        probe_fh.write(json.dumps({'data_name': _n, **_r},
-                                                  ensure_ascii=False) + '\n')
-                    probe_fh.flush()
+                        _st = [time.time()]
 
-            tot_lat += F.mse_loss(out, traj_latents, reduction='mean').item() * B
-            with ph('decode/vae'):
-                traj_pred = camera_vae.decode(out * cfg.vae_latent_scale) if cfg.use_vae else out
-            tot_traj += F.mse_loss(traj_pred, traj, reduction='mean').item() * B
-            n_seen += B
+                        def _sc(_i, _st=_st):
+                            torch.cuda.synchronize()
+                            now = time.time()
+                            step_times.append(now - _st[0])
+                            _st[0] = now
+                    with ph('decode/denoise'):
+                        if args.timing:
+                            torch.cuda.synchronize()
+                            _st[0] = time.time()
+                        out = T.sample(model, noise_scheduler, traj_len, text_embeds, text_masks,
+                                       pc_embeds, pc_masks, generator=_g, cond=_cond, video_kw=_vkw,
+                                       step_cb=_sc,
+                                       x_init=(traj_latents if args.init_gt_t is not None else None),
+                                       t_start=args.init_gt_t)
+                    if args.dump_readout:
+                        # [R297] readout 이 Molmo2 video 토큰 어디를 보나 — soft-argmax 가중치 (B,49,64) 와 3D 예측, GT track 을 남긴다.
+                        # readout 은 x_t·t 와 무관 (학습된 query × 캐시 토큰) 이라 마지막 denoise 스텝의 값이 곧 그 표본의 값이다.
+                        _ro = getattr(model, 'readout', None)
+                        _w = getattr(_ro, 'sa_weight', None)
+                        _pp = getattr(model, 'readout_aux_pred', None)
+                        _tt = data.get('target_track')
+                        for _i, _n in enumerate(data_name):
+                            readout_dump[_n] = {
+                                'w': None if _w is None else _w[_i].half().cpu().numpy(),
+                                'pred': None if _pp is None else _pp[_i].float().cpu().numpy(),
+                                'gt': None if _tt is None else _tt[_i].float().cpu().numpy()}
+                    if args.probe_video_ca and probe_fh is not None:
+                        _pvkw = T.build_video_cond(data, device)
+                        # [new] 배치는 seg 순서라 probe 안의 roll(1) 짝이 거의 항상 같은 scene 이다.
+                        # 내용 의존성을 재려면 **다른 scene** 조건이 필요하므로 씬별로 1건씩 모아 두고
+                        # 현재 배치의 씬과 다른 것을 하나 골라 넘긴다.
+                        _sc = data_name[0][:data_name[0].rfind('_')]
+                        if _pvkw and _sc not in _xscene_bank:
+                            _xscene_bank[_sc] = {k: v[:1].detach().clone()
+                                                 for k, v in _pvkw.items() if torch.is_tensor(v)}
+                        _alt = next((v for k, v in _xscene_bank.items() if k != _sc), None)
+                        _rows = video_ca_probe(
+                            model, noise_scheduler, traj_latents, text_embeds, text_masks,
+                            pc_embeds, pc_masks, _pvkw, cond=_cond,
+                            timestep=int(args.probe_timestep), n_frames=int(cfg.num_frames),
+                            video_kw_alt=_alt)
+                        for _n, _r in zip(data_name, _rows):
+                            probe_fh.write(json.dumps({'data_name': _n, **_r},
+                                                      ensure_ascii=False) + '\n')
+                        probe_fh.flush()
 
-            with ph('post/to_world'):
-                ref_intrinsics = make_intrinsics(traj[:, :, -2:], width, height, intrinsics).cpu().tolist()
-                pred_intrinsics = make_intrinsics(traj_pred[:, :, -2:], width, height, intrinsics).cpu().tolist()
-                width = width.cpu().tolist()
-                height = height.tolist()
+                tot_lat += F.mse_loss(out, traj_latents, reduction='mean').item() * B
+                with ph('decode/vae'):
+                    traj_pred = camera_vae.decode(out * cfg.vae_latent_scale) if cfg.use_vae else out
+                tot_traj += F.mse_loss(traj_pred, traj, reduction='mean').item() * B
+                n_seen += B
 
-                traj = out_to_trajectory(traj, scale, E0, device)
-                # [R91] --pred_start: 예측 궤적을 GT 첫 카메라가 아니라 **start head 가 예측한 첫 카메라** 위에 놓는다.
-                #   GT: rel0 = E0 @ inv(E_src_s) (dataset._start_pose) → E_src_s = inv(rel0_gt) @ E0,
-                #   pred: E0_pred = rel0_pred @ E_src_s. 6D 는 rel0 의 앞 두 **열**, t 는 /avg_scale.
-                E0_pred = E0
-                if args.pred_start and getattr(model, 'start_pred', None) is not None and 'start_pose' in data:
-                    def _rel(v, sc):
-                        a, b = v[:, 0:3], v[:, 3:6]
-                        c1 = F.normalize(a, dim=-1)
-                        c2 = F.normalize(b - (c1 * b).sum(-1, keepdim=True) * c1, dim=-1)
-                        R = torch.stack([c1, c2, torch.cross(c1, c2, dim=-1)], dim=-1)
-                        M = torch.eye(4, device=v.device).repeat(v.shape[0], 1, 1)
-                        M[:, :3, :3] = R
-                        M[:, :3, 3] = v[:, 6:9] * sc.view(-1, 1)
-                        return M
-                    _sp_gt = data['start_pose'].to(device).float()
-                    _sp_pr = model.start_pred.float()
-                    E_src = torch.linalg.inv(_rel(_sp_gt, scale.float())) @ E0.float()
-                    E0_pred = (_rel(_sp_pr, scale.float()) @ E_src).to(E0.dtype)
-                    _start_err.append(torch.linalg.norm(E0_pred[:, :3, 3] - E0[:, :3, 3], dim=-1).cpu())
-                traj_pred = out_to_trajectory(traj_pred, scale, E0_pred, device)
-                m_ref = inverse_camera_matrix(traj)
-                m_pred = inverse_camera_matrix(traj_pred)
-                m_ref[:, :, :3, 1:3] *= -1
-                m_pred[:, :, :3, 1:3] *= -1
-                m_ref = m_ref.cpu().tolist()
-                m_pred = m_pred.cpu().tolist()
+                with ph('post/to_world'):
+                    ref_intrinsics = make_intrinsics(traj[:, :, -2:], width, height, intrinsics).cpu().tolist()
+                    pred_intrinsics = make_intrinsics(traj_pred[:, :, -2:], width, height, intrinsics).cpu().tolist()
+                    width = width.cpu().tolist()
+                    height = height.tolist()
 
-            if clip_model is not None:
-                with ph('post/clatr_feats'):
-                    seq_embeds, tok_embeds = T.encode_text(text_prompt, clip_model, max_token_length=None,
-                                                           device=device)
-                    T.save_feats_custom(seq_embeds, data_name, Path(osp.join(out_dir, 'seq')))
-                    T.save_feats_custom(tok_embeds, data_name, Path(osp.join(out_dir, 'token')))
-            _t_io = time.time()
-            for i in range(len(data_name)):
-                def _tj(mats, intr):
-                    return {"w": width[i][0], "h": height[i][0],
-                            "fl_x": intr[i][0][0][0], "fl_y": intr[i][0][1][1],
-                            "cx": intr[i][0][0][2], "cy": intr[i][0][1][2],
-                            "frames": [{"transform_matrix": mats[i][k], "monst3r_im_id": k + 1}
-                                       for k in range(len(mats[i]))]}
-                with open(osp.join(eval_data_dir, f"{data_name[i]}_caption.json"), 'w') as f:
-                    json.dump({"Concise Interaction": text_prompt[i]}, f, indent=4)
-                with open(osp.join(eval_data_dir, f"{data_name[i]}_transforms_ref.json"), 'w') as f:
-                    json.dump(_tj(m_ref, ref_intrinsics), f, indent=4)
-                with open(osp.join(eval_data_dir, f"{data_name[i]}_transforms_pred.json"), 'w') as f:
-                    json.dump(_tj(m_pred, pred_intrinsics), f, indent=4)
-                # [new] geo_return_idxs: the context views this prediction was conditioned on,
-                # written next to the trajectories so an offline script can measure how close the
-                # generated cameras sit to them. Same c2w OpenGL convention as the *_transforms_*
-                # files above (m_ref/m_pred flip Y/Z at :272; geo_ctx_c2w is OpenCV, so flip here).
-                if geo_ctx_c2w is not None:
-                    g = geo_ctx_c2w[i].clone()
-                    g[:, :3, 1:3] *= -1
-                    os.makedirs(osp.join(out_dir, 'geo_ctx'), exist_ok=True)
-                    with open(osp.join(out_dir, 'geo_ctx', f"{data_name[i]}.json"), 'w') as f:
-                        json.dump({"geo_idxs": geo_idxs_np[i],
-                                   "geo_swapped": geo_swapped_np[i],
-                                   "norm_scale": float(scale[i]),
-                                   "c2w": g.tolist()}, f)
-            ph.add('post/io', time.time() - _t_io)
-            names += data_name
-            ph.batches += 1
-            _t_data = time.time()
+                    traj = out_to_trajectory(traj, scale, E0, device)
+                    # [R91] --pred_start: 예측 궤적을 GT 첫 카메라가 아니라 **start head 가 예측한 첫 카메라** 위에 놓는다.
+                    #   GT: rel0 = E0 @ inv(E_src_s) (dataset._start_pose) → E_src_s = inv(rel0_gt) @ E0,
+                    #   pred: E0_pred = rel0_pred @ E_src_s. 6D 는 rel0 의 앞 두 **열**, t 는 /avg_scale.
+                    E0_pred = E0
+                    if args.pred_start and getattr(model, 'start_pred', None) is not None and 'start_pose' in data:
+                        def _rel(v, sc):
+                            a, b = v[:, 0:3], v[:, 3:6]
+                            c1 = F.normalize(a, dim=-1)
+                            c2 = F.normalize(b - (c1 * b).sum(-1, keepdim=True) * c1, dim=-1)
+                            R = torch.stack([c1, c2, torch.cross(c1, c2, dim=-1)], dim=-1)
+                            M = torch.eye(4, device=v.device).repeat(v.shape[0], 1, 1)
+                            M[:, :3, :3] = R
+                            M[:, :3, 3] = v[:, 6:9] * sc.view(-1, 1)
+                            return M
+                        _sp_gt = data['start_pose'].to(device).float()
+                        _sp_pr = model.start_pred.float()
+                        E_src = torch.linalg.inv(_rel(_sp_gt, scale.float())) @ E0.float()
+                        E0_pred = (_rel(_sp_pr, scale.float()) @ E_src).to(E0.dtype)
+                        _start_err.append(torch.linalg.norm(E0_pred[:, :3, 3] - E0[:, :3, 3], dim=-1).cpu())
+                    traj_pred = out_to_trajectory(traj_pred, scale, E0_pred, device)
+                    m_ref = inverse_camera_matrix(traj)
+                    m_pred = inverse_camera_matrix(traj_pred)
+                    m_ref[:, :, :3, 1:3] *= -1
+                    m_pred[:, :, :3, 1:3] *= -1
+                    m_ref = m_ref.cpu().tolist()
+                    m_pred = m_pred.cpu().tolist()
 
-    if probe_fh is not None:
-        probe_fh.close()
-        print(f"[probe] {osp.join(out_dir, 'video_ca_probe.jsonl')}")
+                if clip_model is not None:
+                    with ph('post/clatr_feats'):
+                        seq_embeds, tok_embeds = T.encode_text(text_prompt, clip_model, max_token_length=None,
+                                                               device=device)
+                        T.save_feats_custom(seq_embeds, data_name, Path(osp.join(out_dir, 'seq')))
+                        T.save_feats_custom(tok_embeds, data_name, Path(osp.join(out_dir, 'token')))
+                _t_io = time.time()
+                for i in range(len(data_name)):
+                    def _tj(mats, intr):
+                        return {"w": width[i][0], "h": height[i][0],
+                                "fl_x": intr[i][0][0][0], "fl_y": intr[i][0][1][1],
+                                "cx": intr[i][0][0][2], "cy": intr[i][0][1][2],
+                                "frames": [{"transform_matrix": mats[i][k], "monst3r_im_id": k + 1}
+                                           for k in range(len(mats[i]))]}
+                    with open(osp.join(eval_data_dir, f"{data_name[i]}_caption.json"), 'w') as f:
+                        json.dump({"Concise Interaction": text_prompt[i]}, f, indent=4)
+                    with open(osp.join(eval_data_dir, f"{data_name[i]}_transforms_ref.json"), 'w') as f:
+                        json.dump(_tj(m_ref, ref_intrinsics), f, indent=4)
+                    with open(osp.join(eval_data_dir, f"{data_name[i]}_transforms_pred.json"), 'w') as f:
+                        json.dump(_tj(m_pred, pred_intrinsics), f, indent=4)
+                    # [new] geo_return_idxs: the context views this prediction was conditioned on,
+                    # written next to the trajectories so an offline script can measure how close the
+                    # generated cameras sit to them. Same c2w OpenGL convention as the *_transforms_*
+                    # files above (m_ref/m_pred flip Y/Z at :272; geo_ctx_c2w is OpenCV, so flip here).
+                    if geo_ctx_c2w is not None:
+                        g = geo_ctx_c2w[i].clone()
+                        g[:, :3, 1:3] *= -1
+                        os.makedirs(osp.join(out_dir, 'geo_ctx'), exist_ok=True)
+                        with open(osp.join(out_dir, 'geo_ctx', f"{data_name[i]}.json"), 'w') as f:
+                            json.dump({"geo_idxs": geo_idxs_np[i],
+                                       "geo_swapped": geo_swapped_np[i],
+                                       "norm_scale": float(scale[i]),
+                                       "c2w": g.tolist()}, f)
+                ph.add('post/io', time.time() - _t_io)
+                names += data_name
+                ph.batches += 1
+                _t_data = time.time()
 
-    if args.dump_readout and readout_dump:
-        import numpy as np
-        _ks = sorted(readout_dump)
-        _st = lambda k: np.stack([readout_dump[n][k] for n in _ks]) if readout_dump[_ks[0]][k] is not None else np.zeros(0)
-        np.savez_compressed(osp.join(out_dir, 'readout_dump.npz'), data_name=np.array(_ks), w=_st('w'), pred=_st('pred'), gt=_st('gt'))
-        print(f"[R297] readout_dump.npz {len(_ks)} 표본")
-    losses = {'val/loss_latent': tot_lat / n_seen, 'val/loss_traj': tot_traj / n_seen,
-              'n_samples': n_seen, 'sampling_sec': round(time.time() - t0, 1)}
-    with open(osp.join(out_dir, 'losses.json'), 'w') as f:
-        json.dump(losses, f, indent=2)
-    print(f"[losses] {losses}")
+        if probe_fh is not None:
+            probe_fh.close()
+            print(f"[probe] {osp.join(out_dir, 'video_ca_probe.jsonl')}")
 
-    if args.timing and ph.batches:
-        nb, ns = ph.batches, ph.batches * cfg.batch_size
-        # prefill = 배치당 1회 도는 조건 인코딩, decode = diffusion_inference_step 회 도는 루프.
-        group = {'prefill': sum(v for k, v in ph.acc.items() if k.startswith('prefill/')),
-                 'decode': sum(v for k, v in ph.acc.items() if k.startswith('decode/')),
-                 'post': sum(v for k, v in ph.acc.items() if k.startswith('post/')),
-                 'data': ph.acc.get('data', 0.0)}
-        tim = {'batches': nb, 'samples': ns, 'batch_size': cfg.batch_size,
-               'warmup_batches_dropped': args.timing_warmup,
-               'diffusion_inference_step': cfg.diffusion_inference_step,
-               'num_cam': cfg.num_cam, 'text_len': cfg.text_len,
-               'gpu': os.environ.get('CUDA_VISIBLE_DEVICES'),
-               'phase_sec_total': {k: round(ph.acc[k], 3) for k in ph.order},
-               'phase_ms_per_sample': {k: round(ph.acc[k] / ns * 1e3, 3) for k in ph.order},
-               'group_ms_per_sample': {k: round(v / ns * 1e3, 3) for k, v in group.items()},
-               'denoise_step_ms_mean': round(sum(step_times) / max(len(step_times), 1) * 1e3, 4),
-               'denoise_steps_timed': len(step_times)}
-        with open(osp.join(out_dir, 'timing.json'), 'w') as f:
-            json.dump(tim, f, indent=2)
-        print(f"\n[timing] {nb} batch x B={cfg.batch_size} = {ns} sample "
-              f"(앞 {args.timing_warmup} 배치는 워밍업이라 제외)")
-        for k in ph.order:
-            print(f"  {k:<20}{ph.acc[k]:>9.2f}s{ph.acc[k] / ns * 1e3:>11.2f} ms/sample"
-                  f"{ph.acc[k] / sum(ph.acc.values()) * 100:>8.1f}%")
-        print(f"  {'-' * 52}")
-        for k, v in group.items():
-            print(f"  {k:<20}{v:>9.2f}s{v / ns * 1e3:>11.2f} ms/sample"
-                  f"{v / sum(ph.acc.values()) * 100:>8.1f}%")
-        print(f"  denoise 1 step = {tim['denoise_step_ms_mean']:.2f} ms/batch "
-              f"({tim['denoise_step_ms_mean'] / cfg.batch_size:.2f} ms/sample) "
-              f"x {cfg.diffusion_inference_step} step")
-        print(f"[timing] -> {osp.join(out_dir, 'timing.json')}")
+        if args.dump_readout and readout_dump:
+            import numpy as np
+            _ks = sorted(readout_dump)
+            _st = lambda k: np.stack([readout_dump[n][k] for n in _ks]) if readout_dump[_ks[0]][k] is not None else np.zeros(0)
+            np.savez_compressed(osp.join(out_dir, 'readout_dump.npz'), data_name=np.array(_ks), w=_st('w'), pred=_st('pred'), gt=_st('gt'))
+            print(f"[R297] readout_dump.npz {len(_ks)} 표본")
+        losses = {'val/loss_latent': tot_lat / n_seen, 'val/loss_traj': tot_traj / n_seen,
+                  'n_samples': n_seen, 'sampling_sec': round(time.time() - t0, 1)}
+        with open(osp.join(out_dir, 'losses.json'), 'w') as f:
+            json.dump(losses, f, indent=2)
+        print(f"[losses] {losses}")
 
-    with open(osp.join(out_dir, 'test_valid.txt'), 'w', encoding='utf-8') as f:
-        for nm in sorted(set(names)):
-            f.write(nm + '\n')
+        if args.timing and ph.batches:
+            nb, ns = ph.batches, ph.batches * cfg.batch_size
+            # prefill = 배치당 1회 도는 조건 인코딩, decode = diffusion_inference_step 회 도는 루프.
+            group = {'prefill': sum(v for k, v in ph.acc.items() if k.startswith('prefill/')),
+                     'decode': sum(v for k, v in ph.acc.items() if k.startswith('decode/')),
+                     'post': sum(v for k, v in ph.acc.items() if k.startswith('post/')),
+                     'data': ph.acc.get('data', 0.0)}
+            tim = {'batches': nb, 'samples': ns, 'batch_size': cfg.batch_size,
+                   'warmup_batches_dropped': args.timing_warmup,
+                   'diffusion_inference_step': cfg.diffusion_inference_step,
+                   'num_cam': cfg.num_cam, 'text_len': cfg.text_len,
+                   'gpu': os.environ.get('CUDA_VISIBLE_DEVICES'),
+                   'phase_sec_total': {k: round(ph.acc[k], 3) for k in ph.order},
+                   'phase_ms_per_sample': {k: round(ph.acc[k] / ns * 1e3, 3) for k in ph.order},
+                   'group_ms_per_sample': {k: round(v / ns * 1e3, 3) for k, v in group.items()},
+                   'denoise_step_ms_mean': round(sum(step_times) / max(len(step_times), 1) * 1e3, 4),
+                   'denoise_steps_timed': len(step_times)}
+            with open(osp.join(out_dir, 'timing.json'), 'w') as f:
+                json.dump(tim, f, indent=2)
+            print(f"\n[timing] {nb} batch x B={cfg.batch_size} = {ns} sample "
+                  f"(앞 {args.timing_warmup} 배치는 워밍업이라 제외)")
+            for k in ph.order:
+                print(f"  {k:<20}{ph.acc[k]:>9.2f}s{ph.acc[k] / ns * 1e3:>11.2f} ms/sample"
+                      f"{ph.acc[k] / sum(ph.acc.values()) * 100:>8.1f}%")
+            print(f"  {'-' * 52}")
+            for k, v in group.items():
+                print(f"  {k:<20}{v:>9.2f}s{v / ns * 1e3:>11.2f} ms/sample"
+                      f"{v / sum(ph.acc.values()) * 100:>8.1f}%")
+            print(f"  denoise 1 step = {tim['denoise_step_ms_mean']:.2f} ms/batch "
+                  f"({tim['denoise_step_ms_mean'] / cfg.batch_size:.2f} ms/sample) "
+                  f"x {cfg.diffusion_inference_step} step")
+            print(f"[timing] -> {osp.join(out_dir, 'timing.json')}")
 
-    if args.skip_clatr:
-        print(f"[done] --skip-clatr; jsons under {out_dir}")
-        return
+        with open(osp.join(out_dir, 'test_valid.txt'), 'w', encoding='utf-8') as f:
+            for nm in sorted(set(names)):
+                f.write(nm + '\n')
 
-    for cmd, wd in ((["-m", "src.extraction", f"checkpoint_path={cfg.clatr_ckpt_path}",
-                      f"data_dir={out_dir}"], 'evaluate/CLaTr'),
-                    (["-m", "src.eval_only", "--pred_path", osp.join(out_dir, 'preds.npy')],
-                     'evaluate/eval')):
-        print(f"[run] (cwd={wd}) {' '.join(cmd)}", flush=True)
-        so, se, rc = run_command_in_dir([sys.executable] + cmd, wd)
-        print(so)
-        if rc != 0:
-            print(se)
-            raise SystemExit(f"{cmd[1]} failed (rc={rc})")
+        if args.skip_clatr:
+            print(f"[done] --skip-clatr; jsons under {out_dir}")
+            continue
 
-    mp = osp.join(out_dir, 'metrics.json')
-    if osp.isfile(mp):
-        with open(mp) as f:
-            metrics = json.load(f)
-        metrics.update(losses)
-        with open(osp.join(out_dir, 'metrics_full.json'), 'w') as f:
-            json.dump(metrics, f, indent=2)
-        print(json.dumps(metrics, indent=2))
-    print(f"[done] {out_dir}")
+        for cmd, wd in ((["-m", "src.extraction", f"checkpoint_path={cfg.clatr_ckpt_path}",
+                          f"data_dir={out_dir}"], 'evaluate/CLaTr'),
+                        (["-m", "src.eval_only", "--pred_path", osp.join(out_dir, 'preds.npy')],
+                         'evaluate/eval')):
+            print(f"[run] (cwd={wd}) {' '.join(cmd)}", flush=True)
+            so, se, rc = run_command_in_dir([sys.executable] + cmd, wd)
+            print(so)
+            if rc != 0:
+                print(se)
+                raise SystemExit(f"{cmd[1]} failed (rc={rc})")
+
+        mp = osp.join(out_dir, 'metrics.json')
+        if osp.isfile(mp):
+            with open(mp) as f:
+                metrics = json.load(f)
+            metrics.update(losses)
+            with open(osp.join(out_dir, 'metrics_full.json'), 'w') as f:
+                json.dump(metrics, f, indent=2)
+            print(json.dumps(metrics, indent=2))
+        print(f"[done] {out_dir}")
 
 
 if __name__ == '__main__':

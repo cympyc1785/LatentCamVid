@@ -300,8 +300,11 @@ def main():
     geo_encoder = build_geo_encoder(cfg).to(device) if getattr(cfg, 'geo_encoder', None) else None
     if cfg.load_points:
         raise SystemExit('load_points runs are not supported here (no pc_encoder wiring)')
+    # [R852 11-07] EVAL_T5_DEVICE=cpu 면 umT5 (약 22 GB) 를 CPU 에 둔다 — 학습 2 개가 올라간 GPU 에서 정성 추론이 OOM 나던 것.
+    # 미설정이면 예전 그대로 device.
+    t5_device = os.environ.get('EVAL_T5_DEVICE') or device
     text_encoder = T5EncoderModel(
-        text_len=cfg.text_len, dtype=cfg.t5_dtype, device=device,
+        text_len=cfg.text_len, dtype=cfg.t5_dtype, device=t5_device,
         checkpoint_path=osp.join(cfg.t5_checkpoint_dir, cfg.t5_checkpoint_path),
         tokenizer_path=osp.join(cfg.t5_checkpoint_dir, cfg.t5_tokenizer_path), shard_fn=None)
 
@@ -529,9 +532,9 @@ def main():
                     pc_embeds = T.attach_geo_cam(pc_embeds, data, device)
 
             with ph('prefill/text'):
-                text_embeds, text_masks = text_encoder(text_prompt, device)
-                text_embeds = text_embeds.float()
-                text_masks = text_masks.bool()
+                text_embeds, text_masks = text_encoder(text_prompt, t5_device)
+                text_embeds = text_embeds.float().to(device)
+                text_masks = text_masks.bool().to(device)
             traj_latents = camera_vae.encode(traj) / cfg.vae_latent_scale if cfg.use_vae else traj
 
             if getattr(cfg, 'is_ar', False):

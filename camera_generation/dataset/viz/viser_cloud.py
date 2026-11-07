@@ -1826,7 +1826,9 @@ def main():
         pts = flat([static_handle] + list(dyn_handles))
         other = flat(list(state["handles"]) + [h for h, _r, _f in state["cams"]] + list(state["now"])
                      + [h for k, h in lines.items() if k != "src" and not (isinstance(k, tuple) and k[0] == "pin")])
-        return {"pin": pin, "cam_source": src, "obb": obb, "points": pts, "_other": other}
+        # [R873 11-07] 활성 target (eval_dir arm · bank 변이 등 지금 고른 motion) 을 "motion" 레이어로 — 예전엔 `_other` 라 `all` 에만 나와서
+        # arm 카메라만 따로 찍을 수 없었다 (사용자 "Layered screenshot 잘 안되던데").
+        return {"pin": pin, "cam_source": src, "obb": obb, "points": pts, "motion": other}
 
     @gui_shot_layers.on_click
     def _(event):
@@ -1840,6 +1842,7 @@ def main():
         every = {id(h): h for g in groups.values() for h in g}
         orig = {k: bool(h.visible) for k, h in every.items()}
         shots = [("pin", ["pin"]), ("cam_source", ["cam_source"]), ("obb", ["obb"]), ("points", ["points"]),
+                 ("motion", ["motion"]), ("motion+pin", ["motion", "pin"]), ("motion+cam_source", ["motion", "cam_source"]),
                  ("pin+cam_source", ["pin", "cam_source"]), ("obb+points", ["obb", "points"]), ("all", None)]
         d = path.join(args.shot_dir, f"{args.video}_{time.strftime('%Y%m%d_%H%M%S')}_layers"); os.makedirs(d, exist_ok=True)
         try:
@@ -1847,6 +1850,8 @@ def main():
                 on = set(every) if keep is None else {id(h) for g in keep for h in groups[g]}
                 for k, h in every.items():
                     h.visible = orig[k] and (k in on)
+                # [R873] 보임 상태 변경이 브라우저에 반영되기 전에 렌더를 요청하면 이전 레이어가 찍힌다 — 보내고 잠깐 기다린다
+                server.flush(); time.sleep(0.4)
                 rgba = event.client.get_render(height=H, width=W, wxyz=cam.wxyz, position=cam.position, fov=cam.fov, transport_format="png")
                 Image.fromarray(np.asarray(rgba, dtype=np.uint8), "RGBA" if rgba.shape[-1] == 4 else "RGB").save(path.join(d, f"{name}.png"))
         finally:

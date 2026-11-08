@@ -2984,3 +2984,8 @@ scene 당 정확히 1개로 하려면 `pick_external` 을 scene 단위로 한 �
 - 사용자: "그럼 그냥 넣는걸 main 으로 하자". dyn 채널 = recon `dynamic_mask` (4D 점군과 같은 mask, subject 만이 아니라 동적 물체 전체) 를 geometry 토큰 [log1p(depth)·valid, valid, dyn·valid] 에 넣는 것. 별도 토큰이 아니라 geometry (4D scene 정보) 의 일부로 서술.
 - 근거: val 같은 epoch 비교 (R812 vs R815) 에서 차이 작음 — coverage 만 dyn 켬이 일관되게 높음 (0.976/0.964), 나머지는 epoch 변동 안 (tmp/agent/reader-main-vs-nodyn.md). 4D 재구성에 이미 쓰는 정보라 빼는 이유가 약하고, 이미 도는 ablation 들이 전부 dyn 켬이라 재학습 없음. R815 (dyn 끔) 는 ablation 한 줄로 남김. R839·R842 (dyn 끔 대비용) 은 재개 안 함.
 - 이득을 보일 방법 (계획): ① 같은 main 가중치로 추론 때만 dyn 채널 0 / 다른 영상과 섞기 (R382 식 probe) → 지표 변화 ② test 를 동적 정도 (dyn 픽셀 비율·동적 물체 수·subject 속도) 로 층화해 main vs R815 차이가 동적일수록 커지는지 ③ subject 가 다른 동적 물체에 가려지는 프레임 (SiF occlusion) 구간 비교. 충돌 개선으로 보이기는 어려울 수 있음 (사용자).
+
+### D64 main = dyn 끔 (R815) 으로 변경 — D63 뒤집음 (사용자 2026-11-08)
+- 사용자: "no dyn을 main으로 하자". main = v6_full · VLM 텍스트 · T+V+S+G · **dyn 끔** (geometry 토큰의 dyn 채널 0) · box 고정 · MMDiT = R815 (`20261106_140244_dsv6full_vlm_nodyn_…`).
+- 근거 (test 전량, last.pth, seed 42): CLaTr full FD 3.5911 vs 3.9145 · F1 0.6837 vs 0.6793 (v6vlm 채점기, tmp/r878/score_all/full/clatr) · box SiF b80 rate 3540 vs 3500 / 4,408 oc (짝 57:97, p=0.0016; tmp/agent/gp-r886-box-sif.md) · 충돌 full shell any 0.0122 vs 0.0145, esdf any 0.0329 vs 0.0364, dyn frac shell 0.0007 vs 0.0009 (results/20261107_v6full_eval/second/table.tsv) · TRUMANS mesh 충돌만 0.1487 vs 0.1414. dyn 채널을 추론 때만 꺼도 R812 지표가 그대로 (FD 3.8953, SiF·충돌 동일) — 학습된 모델이 dyn 을 거의 쓰지 않음.
+- 영향: dyn 켬으로 돌린 ablation (R816·R817 데이터셋, R841 가변 box, R884 rule) 은 새 main 과 dyn 설정이 다르다 — 짝을 맞추려면 dyn 끔 판이 필요 (R842 TRUMANS 만 dyn 끔 · R839 가변 box dyn 끔 은 재개 후보). token ablation (tokT·tokTV·tokTVS) 은 geometry 가 없어 dyn 무관.

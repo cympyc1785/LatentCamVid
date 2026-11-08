@@ -87,6 +87,8 @@ class CloudRenderer:
         if self.fixed_focal:
             self.K_src = np.repeat(self.K_src[:1], len(self.K_src), axis=0)
         self.subject_mask = None  # (n,) bool — set_subject() 로 지정
+        # [R885] render_frame 의 점 chunk 크기. None (기본) = render_frame 기본값 (1e7) 그대로 = 기존 동작.
+        self.batch_size = None
 
     def visible_at(self, frame: int, temporal_persistence: bool = True):
         """시간 `frame` 에 보이는 점 마스크.
@@ -134,6 +136,51 @@ class CloudRenderer:
         """subject 점 플래그. render() 가 이걸 `dynamic_mask` 로 넘겨 실루엣을 되받는다."""
         self.subject_mask = None if point_mask is None else torch.as_tensor(point_mask, device=self.device)
 
+    def _render_kw(self):
+        """[R885] render_frame 에 덧붙일 인자. batch_size 가 None 이면 빈 dict = 기존 호출 그대로."""
+        return {} if self.batch_size is None else {"batch_size": int(self.batch_size)}
+
+    def _scaled_K(self, K, frame, height, width):
+        K = self.K_src[frame] if K is None else np.asarray(K, dtype=np.float64)
+        height = self.height if height is None else height
+        width = self.width if width is None else width
+        if (height, width) != (self.height, self.width):
+            K = K.copy()
+            K[0] *= width / self.width
+            K[1] *= height / self.height
+        return K, height, width
+
+    def render_group(self, cams_c2w, frame: int = 0, height: int | None = None, width: int | None = None,
+                     temporal_persistence: bool = True, subset=None, with_rgb: bool = False):
+        """[R885] 같은 시간 `frame` · 같은 점 집합을 카메라 여러 대로 렌더 -> `render()` 반환 dict 의 list (카메라 순).
+
+        `render(c, frame=frame, ..., subset=subset)` 를 카메라마다 부른 것과 같은 연산이다 — 다른 것은
+        점 gather (`points[visible_i]` · `subject_mask[visible_i]`) 와 subset 업로드를 카메라 수와 무관하게 **한 번만** 한다는 것뿐.
+        `with_rgb=False` (기본) 면 render_frame 에 색을 안 넘긴다 (색 gather·정렬·누적 생략, `rgb` = None).
+        depth · valid · subject 는 색을 안 읽으므로 같은 연산으로 나온다. `subset` 은 GPU bool 텐서를 주면 업로드도 없다.
+        """
+        K, height, width = self._scaled_K(None, frame, height, width)
+        visible_i = self.visible_at(frame, temporal_persistence)
+        if subset is not None:
+            visible_i = visible_i & torch.as_tensor(subset, device=self.device)
+        subject_i = self.subject_mask[visible_i] if self.subject_mask is not None else None
+        to = lambda a: torch.as_tensor(np.asarray(a), device=self.device).to(self.dtype)
+        pts = self.points[visible_i]
+        cols = self.colors[visible_i] if with_rgb else None
+        Kt = to(K); out = []
+        for cam_c2w in cams_c2w:
+            rgb, depth, valid, subject_pc = self.vista4d["render_frame"](
+                points_color=cols, points_pos=pts, cam_c2w=to(cam_c2w), K=Kt,
+                height=height, width=width, dynamic_mask=subject_i, **self._render_kw())
+            out.append({
+                "rgb": None if rgb is None else rgb.clamp(0, 255).to(torch.uint8).cpu().numpy(),
+                "depth": depth.float().cpu().numpy(),
+                "valid": valid.cpu().numpy(),
+                "subject": None if subject_pc is None else subject_pc.cpu().numpy(),
+                "cam_c2w": np.asarray(cam_c2w, dtype=np.float64), "K": K,
+                "frame": frame, "height": height, "width": width})
+        return out
+
     def render(self, cam_c2w, K=None, frame: int = 0, height: int | None = None, width: int | None = None,
                temporal_persistence: bool = True, subset=None, cpu: bool = True):
         """시간 `frame` 에서 보이는 점들을 `cam_c2w` 로 렌더.
@@ -163,7 +210,7 @@ class CloudRenderer:
             points_pos=self.points[visible_i],
             cam_c2w=to(cam_c2w), K=to(K),
             height=height, width=width,
-            dynamic_mask=subject_i,
+            dynamic_mask=subject_i, **self._render_kw(),
         )
         # Fitting only needs a few scalar metrics.  Keep the full raster on GPU in that path;
         # copying RGB/depth/masks for every bisection probe is substantially more expensive

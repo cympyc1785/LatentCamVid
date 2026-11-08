@@ -159,7 +159,7 @@ def occlusion_series(renderer, poses, rendered: list, subject_points, scale: flo
     return np.asarray(seen, dtype=np.float64)
 
 
-def mesh_columns(row: dict, renderer, poses, args, ray):
+def mesh_columns(row: dict, renderer, poses, args, ray, frames=None):
     """[R795] `--subject_screen mesh`: subject 열을 GT 사람 mesh 로 덮어쓴다 (49 프레임 전부).
 
     점군 렌더로 잰 같은 이름의 열은 `<열>_render` 로 옮겨 남긴다 — 한 번 돌려 두 측정을 나란히 본다.
@@ -172,7 +172,8 @@ def mesh_columns(row: dict, renderer, poses, args, ray):
         if k in row:
             row[f"{k}_render"] = row.pop(k)
     K = np.asarray(renderer.K_src[0], dtype=np.float64)
-    m = mesh_screen_series(ray, poses, list(range(len(poses))), (K[0, 0], K[1, 1], K[0, 2], K[1, 2]),
+    # [R885] `frames` = 샘플 프레임 (`--sif_frame_stride`). None (기본) = 49 전부 = 기존 동작.
+    m = mesh_screen_series(ray, poses, list(range(len(poses))) if frames is None else list(frames), (K[0, 0], K[1, 1], K[0, 2], K[1, 2]),
                            renderer.width, renderer.height, args.center_box)
     vis = m["visible"]
     row.update({"subject_screen_source": "mesh",
@@ -213,6 +214,80 @@ def score(renderer, poses, args, scene, entry, name, label, subject_id,
     if ray is not None:                     # [R795] mesh 모드만. None 이면 위 그대로 = 기존 동작
         mesh_columns(row, renderer, poses, args, ray)
     return row
+
+
+def sample_frames(num_frames: int, stride: int):
+    """[R885] `--sif_frame_stride` 의 샘플 프레임: 0, K, 2K, … + 마지막 프레임 (49 프레임·K=4 -> 0..48 13 장). K<=1 = 전부."""
+    if stride <= 1:
+        return list(range(num_frames))
+    return sorted(set(range(0, num_frames, stride)) | {num_frames - 1})
+
+
+def fast_mode(args):
+    """[R885] 새 경로 (`score_fast`) 를 탈까. 기본 (stride 1 · group 끔) = False = 기존 `score` 그대로."""
+    return getattr(args, "sif_frame_stride", 1) > 1 or getattr(args, "sif_group_render", False)
+
+
+def row_from_series(rendered, seen, args, scene, entry, name, label, subject_id, frames):
+    """[R885] 샘플 프레임의 렌더 (+ 가림 계열) -> 지표 한 줄. `score` 와 같은 접기 (in_frame·hole = 평균, coverage = median,
+    visible_frac = median, visible_min = 최악, visible_mean = 평균) 를 **샘플 프레임 위에서** 한다. `centers` 도 샘플 프레임 것이라
+    `in_frame_at` (sif_frac_b*) 도 샘플 프레임 평균이 된다. stride·프레임 수를 행에 남긴다."""
+    holes, areas, centers, in_frame = measure(rendered, args.center_box)
+    row = {"scene": scene, "entry": entry, "name": name, "arm": label,
+           "subject_id": subject_id,
+           "subject_in_frame": float(in_frame.mean()),
+           "hole_fraction": float(holes.mean()),
+           "subject_pixel_coverage": float(np.median(areas)),
+           "subject_zero_frames": int((areas == 0).sum()),
+           "centers": centers,
+           "sif_frame_stride": int(getattr(args, "sif_frame_stride", 1)), "sif_n_frames": len(frames),
+           "sif_group_render": bool(getattr(args, "sif_group_render", False))}
+    if seen is not None:
+        row["subject_visible_frac"] = float(np.median(seen))
+        row["subject_visible_min"] = float(seen.min())
+        row["subject_visible_mean"] = float(seen.mean())
+    return row
+
+
+def _seen_of(shot, alone, scale):
+    """`occlusion_series` 의 프레임 하나 (같은 식)."""
+    silhouette = alone["valid"]
+    n_sil = int(silhouette.sum())
+    if n_sil == 0:
+        return 0.0
+    drawn = silhouette & shot["valid"]
+    occluded = drawn & (shot["depth"] < alone["depth"] - 0.02 * scale)
+    return 1.0 - float(occluded.sum()) / n_sil
+
+
+def score_fast(renderer, cams, args, scene, entry, name, subject_id, subject_gpu=None, scale: float = 1.0):
+    """[R885] 한 entry 의 카메라 여러 대 (`cams` = [(label, poses)]) 를 샘플 프레임만 렌더해 행 list (cams 순).
+
+    `--sif_group_render` 면 프레임 바깥·카메라 안쪽 루프 — 프레임마다 점 gather·subject subset 을 한 번만 하고
+    (`CloudRenderer.render_group`, 색 생략) 카메라 전부를 그린다. 끄면 카메라마다 `render` (기존 render_plan /
+    occlusion_series 와 같은 호출) 를 샘플 프레임에서만. `subject_gpu` = subject 점 마스크 (GPU bool) — 주면 가림 2-pass."""
+    frames = sample_frames(renderer.num_frames, getattr(args, "sif_frame_stride", 1))
+    kw = dict(height=args.height, width=args.width, temporal_persistence=args.temporal_persistence)
+    shots = [[] for _ in cams]; seen = [[] for _ in cams]
+    if getattr(args, "sif_group_render", False):
+        for f in frames:
+            full = renderer.render_group([p[f] for _, p in cams], frame=f, **kw)
+            alone = renderer.render_group([p[f] for _, p in cams], frame=f, subset=subject_gpu, **kw) \
+                if subject_gpu is not None else None
+            for i in range(len(cams)):
+                shots[i].append(full[i])
+                if alone is not None:
+                    seen[i].append(_seen_of(full[i], alone[i], scale))
+    else:
+        for i, (_, poses) in enumerate(cams):
+            for f in frames:
+                shot = renderer.render(poses[f], frame=f, **kw)
+                shots[i].append(shot)
+                if subject_gpu is not None:
+                    seen[i].append(_seen_of(shot, renderer.render(poses[f], frame=f, subset=subject_gpu, **kw), scale))
+    return [row_from_series(shots[i], np.asarray(seen[i], dtype=np.float64) if subject_gpu is not None else None,
+                            args, scene, entry, name, label, subject_id, frames)
+            for i, (label, _) in enumerate(cams)], frames
 
 
 def ref_entries(args):
@@ -273,6 +348,9 @@ def open_scene(args, scene, recon=None):
         if not args.skip_scene_errors:
             raise
         return None, None, None, str(ex).splitlines()[0][:120]
+    bs = getattr(args, "render_batch_size", 1e7)
+    if int(bs) != int(1e7):              # [R885] 기본 1e7 이면 render_frame 기본값 그대로 (인자를 안 넘긴다)
+        renderer.batch_size = int(bs)
     return graph, renderer, recon, None
 
 
@@ -299,6 +377,33 @@ def score_scene(args, arms, scene, graph, renderer, recon, entries, ray=None, sp
         node = next((n for n in graph["nodes"] if n["id"] == subject_id), None)
         if node is None:
             skipped.append(f"{name}: 노드 {subject_id} 없음")
+            continue
+        if fast_mode(args):                 # [R885] stride / group 렌더. 기본은 아래 그대로
+            subject_gpu = subject_point_mask(renderer.indices, subject_track_volume(recon, node))
+            renderer.set_subject(subject_gpu)       # GPU 상주 (프레임마다 numpy 업로드 없음)
+            cams = []
+            for label, folder in arms.items():
+                pred_path = path.join(folder, "test", f"{name}_transforms_pred.json")
+                if not path.isfile(pred_path):
+                    skipped.append(f"{name}/{label}: pred 없음")
+                    continue
+                poses = load_c2w(pred_path)
+                assert len(poses) == renderer.num_frames, \
+                    f"{pred_path}: {len(poses)} pose vs cloud {renderer.num_frames} 프레임"
+                cams.append((label, poses))
+            if args.include_gt:
+                cams.append(("gt", load_c2w(path.join(args.ref_eval_dir, "test", f"{name}_transforms_ref.json"))))
+            new, frames = score_fast(renderer, cams, args, scene, entry, name, subject_id,
+                                     subject_gpu=subject_gpu if args.subject_occlusion else None, scale=scene_scale)
+            for row, (_, poses) in zip(new, cams):
+                if split_mesh and ray is not None:
+                    rows.append(row)
+                    mesh_rows.append(mesh_columns(dict(row), renderer, poses, args, ray, frames=frames))
+                else:
+                    rows.append(mesh_columns(row, renderer, poses, args, ray, frames=frames) if ray is not None else row)
+            print(f"  {name:<48} {subject_id:<8} "
+                  + "  ".join(f"{r['arm']} {r['subject_in_frame']:.3f}"
+                              for r in rows if r["name"] == name), flush=True)
             continue
         subject_points = subject_point_mask(
             renderer.indices, subject_track_volume(recon, node)).cpu().numpy()
@@ -631,6 +736,12 @@ def build_parser():
     parser.add_argument("--merge", default=None)
     parser.add_argument("--device", default="cuda")
     parser.add_argument("--out", default=None)
+    # [R885] 가속 (기본값 = 기존 동작 비트 동일). stride K = 프레임 0,K,2K,…+마지막만 렌더·측정 (지표 = 샘플 프레임 위의 같은 접기,
+    # 행에 sif_frame_stride·sif_n_frames). render_batch_size = render_frame 점 chunk (1e7 = 기본). group = 같은 프레임의 카메라
+    # (arm 전부 + gt) 를 점 gather 한 번으로 묶어 렌더 (색 생략, subject mask GPU 상주; 값은 기존과 같은 연산).
+    parser.add_argument("--sif_frame_stride", type=int, default=1)
+    parser.add_argument("--render_batch_size", type=float, default=1e7)
+    parser.add_argument("--sif_group_render", action="store_true", default=False)
     return parser
 
 

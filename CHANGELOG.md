@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- **`dataset/eval/scene_score.py`** (R891 평가) `--mesh_meta_recon 1` (opt-in): mesh 전용 SiF 에서 cloud.npz 가 없는 scene 은 K·해상도 meta 를 recon 에서 읽는다 (TRUMANS matched 1,223 scene 중 cloud.npz 161 개뿐). 기본값이면 기존 그대로.
 - **`latentcam/utils/collision_guidance.py`** · **`main/train_latent_cam_dm.py` `sample(guide=)`** · **`scripts/eval_testset.py`** · **`main/conf/config.yaml`** (R893/R889) 추론 충돌 guidance: fm 샘플링의 마지막 k step 에서 x0 → VAE decode → world 카메라 → 충돌 energy (ESDF·knn 정적·동적 점, 선택 shell) 기울기로 보정. mode mpgd (기본)·energy·dps, prox (Adam) + latent 근접 λ_z · 속도·가속도 · framing reg, 적용 구간·세기 옵션. eval_testset `--dump-latent`. 기본값 (`collision_guidance_w=0`) 이면 기존과 비트 동일. 파일럿 v6: 충돌 세그만 재생성 + ESDF+knn (S1_PE03k25) 로 esdf any 0.31 → 0.053 (SOTA 최저 0.083 아래).
 - **`dataset/fit/corpus/match_test_distribution.py`** (R898) 기준 test 목록 (v6) 의 preset·aim·oc·subject 분포에 맞춰 다른 풀 (TRUMANS 전량) 에서 층화 추출 (영상·recording round-robin, seed 고정). 산출 seg_list_dynpose_test_tru_matched.txt (6,027 세그 · 1,223 영상 · 52 recording, preset TV 0.137 → 0).
 - **`dataset/eval/scene_score.py`** · **`eval_subject_in_frame.py`** (R894) `--sif mesh` 전용 경로 (`mesh_only`, `mesh_screen_meta`): 점군 렌더·GPU 없이 GT 캐릭터 mesh 만으로 TRUMANS SiF (mesh_columns 정의 그대로, 49 프레임). 기본값이면 기존 동작 그대로. TRUMANS oc 893 세그 × 15 arm 562 s.

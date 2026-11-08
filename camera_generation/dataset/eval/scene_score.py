@@ -212,6 +212,13 @@ def score_job(scenes):
                         gp = osp.join(ns.cloud_root, scene, "scene_graph.json")
                         if osp.isfile(gp) and osp.isfile(osp.join(ns.cloud_root, scene, "cloud.npz")):
                             graph, renderer, recon, why = json.load(open(gp)), sif.mesh_screen_meta(ns.cloud_root, scene), None, None
+                        elif A.mesh_meta_recon and osp.isfile(gp):   # [R891] cloud.npz 없는 scene: 같은 meta (K·해상도·프레임 수) 를 recon 에서 (cloud.py 와 같은 식, K 는 float32 저장값과 같게)
+                            from types import SimpleNamespace
+                            v4 = import_vista4d(ns.vista4d_root)
+                            rc = raw if raw is not None else v4["load_recon_and_seg"](osp.join(A.eval_data, "eval_data", "recon_and_seg", scene))
+                            T_, H_, W_ = rc["video"].shape[:3]
+                            K_ = np.asarray(v4["intrinsics_to_K"](rc["intrinsics"])).astype(np.float32).astype(np.float64)
+                            graph, renderer, recon, why = json.load(open(gp)), SimpleNamespace(K_src=K_, width=int(W_), height=int(H_), num_frames=int(T_)), None, None
                         else:
                             graph, renderer, recon, why = None, None, None, "cloud/graph 없음"
                     else:
@@ -337,6 +344,7 @@ def main():
     ap.add_argument("--name_prefix", default="dynpose")
     ap.add_argument("--coll", default="shell,esdf,knn")                 # 충돌 method (pcr --method), 빈 문자열 = 안 잼
     ap.add_argument("--sif", default="render,mesh")                     # render = 점군 SiF, mesh = mesh_grid.npz 있는 scene 의 TRUMANS mesh 판. 빈 문자열 = 안 잼. [R894] "mesh" 만 = 렌더 없이 mesh 판만
+    ap.add_argument("--mesh_meta_recon", type=int, default=0)            # [R891] --sif mesh: cloud.npz 없는 scene 의 meta 를 recon 에서 (기본 0 = 예전처럼 skip)
     ap.add_argument("--sif_boxes", default="1.0,0.8")                   # 추가 열 sif_frac_b* · sif_rate_b* 의 box (1.0 = 프레임 전체, 0.8 = 안쪽 80 %)
     ap.add_argument("--esdf_cache", default=None)                       # esdf 에만 (eval_chain 과 같음)
     ap.add_argument("--coll_args", default="")                          # pcr CLI 옵션 그대로 (예 "--radius_frac 0.02 --exclude_subject --frames_col")

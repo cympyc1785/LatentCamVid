@@ -2989,3 +2989,9 @@ scene 당 정확히 1개로 하려면 `pick_external` 을 scene 단위로 한 �
 - 사용자: "no dyn을 main으로 하자". main = v6_full · VLM 텍스트 · T+V+S+G · **dyn 끔** (geometry 토큰의 dyn 채널 0) · box 고정 · MMDiT = R815 (`20261106_140244_dsv6full_vlm_nodyn_…`).
 - 근거 (test 전량, last.pth, seed 42): CLaTr full FD 3.5911 vs 3.9145 · F1 0.6837 vs 0.6793 (v6vlm 채점기, tmp/r878/score_all/full/clatr) · box SiF b80 rate 3540 vs 3500 / 4,408 oc (짝 57:97, p=0.0016; tmp/agent/gp-r886-box-sif.md) · 충돌 full shell any 0.0122 vs 0.0145, esdf any 0.0329 vs 0.0364, dyn frac shell 0.0007 vs 0.0009 (results/20261107_v6full_eval/second/table.tsv) · TRUMANS mesh 충돌만 0.1487 vs 0.1414. dyn 채널을 추론 때만 꺼도 R812 지표가 그대로 (FD 3.8953, SiF·충돌 동일) — 학습된 모델이 dyn 을 거의 쓰지 않음.
 - 영향: dyn 켬으로 돌린 ablation (R816·R817 데이터셋, R841 가변 box, R884 rule) 은 새 main 과 dyn 설정이 다르다 — 짝을 맞추려면 dyn 끔 판이 필요 (R842 TRUMANS 만 dyn 끔 · R839 가변 box dyn 끔 은 재개 후보). token ablation (tokT·tokTV·tokTVS) 은 geometry 가 없어 dyn 무관.
+
+### D65 TRUMANS 는 학습에서 빼고 전부 test 로 — main = v6 만 학습 (사용자 2026-11-09)
+- 사용자: "이제 TRUMANS 는 학습 데이터로 안 쓰고 다 test set 으로 쓸 거야 학습 재편해줘". 이유 (사용자 11-08 23시): 며칠 안에 ablation·steering 까지 하려면 데이터 축을 줄이는 게 낫고, TRUMANS 를 학습에 넣으면 "왜 넣었나" 와 명확한 이득이 필요한데 TRUMANS 지표가 좋아지는 건 당연한 결과. framing·collision steering 이 TRUMANS 에서도 효과를 낼 것으로 기대.
+- 근거 (dyn 켬 짝, test 전량): v6 test 는 v6 만 (R817) 이 FD 4.29 / F1 0.709 로 v6+TRUMANS (R812) 4.57 / 0.694 보다 근소 우세, v6 충돌은 v6+TRUMANS 가 근소 우세 (esdf any 0.0397 vs 0.0419) — steering (guidance) 이 점군 충돌을 크게 줄여 이 차이를 대신할 수 있다. TRUMANS 이득 (FD 16.7 vs 22.5, mesh 0.141 vs 0.254) 은 학습 데이터 포함의 당연한 결과.
+- 변경: main = v6 만 · dyn 끔 · VLM · T+V+S+G (60 epoch, run 20261108_123720_dsv6only_vlm_nodyn_…). token ablation 4 종 (T·TV·TVS·TVG) 을 v6 만 · dyn 끔 · 60 epoch 으로 재학습. v6+TRUMANS 계열 (R884 rule · tokTVG · tokTV · R842) 과 GenDoP v6_full 재학습은 중단. SOTA 의 우리 데이터 학습 판 = v6 만 (E.T. R891 · GenDoP R897). TRUMANS 는 recording 전부를 test 로 (seg_list_dynpose_test_trall, R897b).
+- D64 (dyn 끔) 는 유지.

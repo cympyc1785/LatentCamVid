@@ -187,6 +187,15 @@ def mesh_columns(row: dict, renderer, poses, args, ray, frames=None):
     return row
 
 
+def mesh_screen_meta(cloud_root: str, scene: str):
+    """[R894] mesh 전용 (`scene_score.py --sif mesh`): `mesh_columns` 가 렌더러에서 쓰는 값 (K_src · width · height · num_frames) 만
+    cloud.npz 의 meta 에서 읽는다 — 점군을 GPU 에 올리지 않는다 (npz 는 키 단위로 읽혀 meta 만 ~0.5 s)."""
+    from types import SimpleNamespace
+    z = np.load(path.join(cloud_root, scene, "cloud.npz"), allow_pickle=False)
+    return SimpleNamespace(K_src=np.asarray(z["meta_K"], dtype=np.float64), width=int(z["meta_width"]),
+                           height=int(z["meta_height"]), num_frames=int(z["meta_num_frames"]))
+
+
 def score(renderer, poses, args, scene, entry, name, label, subject_id,
           subject_points=None, scale: float = 1.0, ray=None):
     """한 arm 의 49프레임을 렌더해 지표 한 줄로. `centers` 를 같이 실어 사후 sweep 을 가능하게.
@@ -354,11 +363,13 @@ def open_scene(args, scene, recon=None):
     return graph, renderer, recon, None
 
 
-def score_scene(args, arms, scene, graph, renderer, recon, entries, ray=None, split_mesh=False):
+def score_scene(args, arms, scene, graph, renderer, recon, entries, ray=None, split_mesh=False, mesh_only=False):
     """열린 씬 하나의 entry × arm (+ gt) 를 잰다 -> (rows, skipped). [R879] main 의 씬 루프 본문을 떼어냄.
 
     `split_mesh` (기본 False = 예전 그대로): `ray` 가 있을 때 점군 렌더 행과 mesh 행을 **한 번 렌더로** 따로 낸다
     -> (rows_render, skipped, rows_mesh). mesh 행 = 같은 렌더 행에 `mesh_columns` 를 건 것 (= `score(ray=ray)` 와 같은 식).
+    `mesh_only` (R894, 기본 False = 예전 그대로): `split_mesh` + `ray` 와 같이 쓰고, 점군 렌더 없이 mesh 행만 낸다
+    (rows_render = []). `renderer` 는 `mesh_screen_meta` (K_src·width·height·num_frames) 면 된다. hole_fraction 은 점군 정의라 NaN.
     """
     rows, skipped, mesh_rows = [], [], []
     # 가림 판정의 depth 여유(0.02·S)는 씬 게이지를 따라야 한다 — `gates.evaluate` 와 같은 값.
@@ -377,6 +388,25 @@ def score_scene(args, arms, scene, graph, renderer, recon, entries, ray=None, sp
         node = next((n for n in graph["nodes"] if n["id"] == subject_id), None)
         if node is None:
             skipped.append(f"{name}: 노드 {subject_id} 없음")
+            continue
+        if mesh_only:                       # [R894] 렌더 없이 GT mesh 만 (49 프레임 전부, `mesh_columns` 그대로)
+            assert split_mesh and ray is not None, "mesh_only 는 split_mesh + ray 와 같이"
+            cams = []
+            for label, folder in arms.items():
+                pred_path = path.join(folder, "test", f"{name}_transforms_pred.json")
+                if not path.isfile(pred_path):
+                    skipped.append(f"{name}/{label}: pred 없음")
+                    continue
+                cams.append((label, load_c2w(pred_path)))
+            if args.include_gt:
+                cams.append(("gt", load_c2w(path.join(args.ref_eval_dir, "test", f"{name}_transforms_ref.json"))))
+            for label, poses in cams:
+                assert len(poses) == renderer.num_frames, f"{name}/{label}: {len(poses)} pose vs cloud {renderer.num_frames} 프레임"
+                row = {"scene": scene, "entry": entry, "name": name, "arm": label, "subject_id": subject_id,
+                       "hole_fraction": float("nan")}
+                mesh_rows.append(mesh_columns(row, renderer, poses, args, ray))
+            print(f"  {name:<48} {subject_id:<8} "
+                  + "  ".join(f"{r['arm']} {r['subject_in_frame']:.3f}" for r in mesh_rows if r["name"] == name), flush=True)
             continue
         if fast_mode(args):                 # [R885] stride / group 렌더. 기본은 아래 그대로
             subject_gpu = subject_point_mask(renderer.indices, subject_track_volume(recon, node))

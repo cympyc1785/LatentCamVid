@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- **`dataset/eval/scene_score.py`** · **`eval_subject_in_frame.py`** (R894) `--sif mesh` 전용 경로 (`mesh_only`, `mesh_screen_meta`): 점군 렌더·GPU 없이 GT 캐릭터 mesh 만으로 TRUMANS SiF (mesh_columns 정의 그대로, 49 프레임). 기본값이면 기존 동작 그대로. TRUMANS oc 893 세그 × 15 arm 562 s.
 - **`dataset/eval/eval_subject_in_frame.py`** · **`lbm/render.py`** (R885) SiF 렌더 가속 옵션 `--sif_frame_stride` (샘플 프레임 위 같은 접기, 행에 stride 기록) · `--render_batch_size` · `--sif_group_render` (같은 scene·프레임의 arm 카메라를 점 gather 한 번으로 묶어 렌더, subject mask GPU 상주). 기본값이면 기존과 같음. 25 scene × 6 arm 검증: stride1+bs4e7+group 2.5× (in_frame 다른 행 9/612), stride4 까지 8.0× (frac 차 ≤0.009, rate·vis_min 은 관대해짐 — 49 프레임 표와 섞지 않음). Vista4D `render_frame` 의 `points_color=None` 허용은 중첩 repo 쪽 수정.
 - **`dataset/eval/box_sif.py`** (R886) 렌더 없이 subject 3D box (학습용 `*_oc.npz`) 를 예측 카메라로 투영한 SiF (CPU). 열 이름·정의는 scene_score 의 SiF (rate·fraction × 전체·안쪽 80%) 와 같고 8 꼭짓점 엄격판 추가. object-centric 4,408 세그 × 23 arm 46 s. 렌더 SiF 대조 (30 세그 × 6 arm) rate 일치 164/180.
 - **`dataset/eval/scene_score.py`** (R879) 충돌 (shell·esdf·knn·TRUMANS mesh) + SiF (점군 렌더·TRUMANS mesh) 를 scene 당 한 번만 읽어 여러 arm × entry 를 한꺼번에 채점. 산출 형식은 pred_collision_rate · eval_subject_in_frame 와 같고, SiF rate·fraction × 프레임 전체·안쪽 80% (frac_rate.json) 를 추가. 검증: 충돌 per-entry diff 0 (v6 384·TRUMANS 135 행 × method), SiF 렌더 열 차이는 기존 스크립트 재실행 간 비결정성 수준, TRUMANS 2,673 s → 553 s.

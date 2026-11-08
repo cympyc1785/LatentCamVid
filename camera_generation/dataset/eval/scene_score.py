@@ -123,7 +123,8 @@ def wanted(a, scene, sif_ns=None):
     if a.sif_modes and scene in PLAN[1]:
         sns = sif_ns or NS["sif"]
         labels = {x.split("=", 1)[0] for x in a.arm} | ({"gt"} if sns.include_gt else set())
-        w["sif"] = labels
+        if "render" in a.sif_modes:        # [R894] --sif mesh (mesh 만) 이면 점군 행을 안 낸다
+            w["sif"] = labels
         if "mesh" in a.sif_modes and osp.isfile(osp.join(a.graph_root, scene, "mesh_grid.npz")):
             w["sifmesh"] = labels
     return w
@@ -181,7 +182,7 @@ def score_job(scenes):
             if "coll_esdf" in need and not A.esdf_cache:     # 캐시 없는 esdf 는 격자가 scene 의 전 카메라에 걸린다
                 need["coll_esdf"] = wanted(A, scene)["coll_esdf"]
             t0 = time.time(); raw = None; sec = {}
-            need_recon = "sif" in need or "sifmesh" in need
+            need_recon = "sif" in need or ("sifmesh" in need and not A.mesh_only)
             for k in need:
                 if k.startswith("coll_"):
                     pcr.ARGS = NS["coll"][k[5:]]
@@ -207,7 +208,14 @@ def score_job(scenes):
                 ns = argparse.Namespace(**{**vars(NS["sif"]), "include_gt": NS["sif"].include_gt and "gt" in labs})
                 arms = {lab: d for lab, d in (x.split("=", 1) for x in A.arm) if lab in labs}
                 try:
-                    graph, renderer, recon, why = sif.open_scene(ns, scene, recon=raw)
+                    if A.mesh_only:     # [R894] 점군·recon 안 올림 — K·해상도만 cloud.npz meta 에서 (open_scene 의 파일 검사와 같은 사유)
+                        gp = osp.join(ns.cloud_root, scene, "scene_graph.json")
+                        if osp.isfile(gp) and osp.isfile(osp.join(ns.cloud_root, scene, "cloud.npz")):
+                            graph, renderer, recon, why = json.load(open(gp)), sif.mesh_screen_meta(ns.cloud_root, scene), None, None
+                        else:
+                            graph, renderer, recon, why = None, None, None, "cloud/graph 없음"
+                    else:
+                        graph, renderer, recon, why = sif.open_scene(ns, scene, recon=raw)
                     if why is not None:
                         rows, skipped, mrows = [], [f"{scene}_{e}: {why}" for _, e in PLAN[1][scene]], []
                     else:
@@ -217,7 +225,8 @@ def score_job(scenes):
                             rec = scene.split("_")[1]
                             ray = open_mesh_clip(ns.cloud_root, scene, verts=True, client=clients.get(rec))
                             clients[rec] = ray[0]
-                        rows, skipped, mrows = sif.score_scene(ns, arms, scene, graph, renderer, recon, PLAN[1][scene], ray=ray, split_mesh=True)
+                        rows, skipped, mrows = sif.score_scene(ns, arms, scene, graph, renderer, recon, PLAN[1][scene], ray=ray, split_mesh=True,
+                                                               mesh_only=A.mesh_only)
                         del renderer, recon
                 except Exception as e:  # noqa: BLE001 — 그 scene 의 SiF 만 빠진다 (사유는 skipped 에)
                     traceback.print_exc()   # 저장하지 않는다 → 다시 돌리면 이 scene 의 SiF 만 다시 잰다 (merge 는 빠진 행으로 센다)
@@ -269,7 +278,7 @@ def merge(a, ns, plan_, scenes):
     import eval_subject_in_frame as sif
     boxes = [float(b) for b in a.sif_boxes.split(",") if b]
     arms_l = [x.split("=", 1) for x in a.arm]; order = {lab: i for i, (lab, _) in enumerate(arms_l)}; order["gt"] = len(order); order["GT"] = -1
-    keys = [*(f"coll_{m}" for m in a.methods), *(["sif"] if a.sif_modes else []), *(["sifmesh"] if "mesh" in a.sif_modes else [])]
+    keys = [*(f"coll_{m}" for m in a.methods), *(["sif"] if "render" in a.sif_modes else []), *(["sifmesh"] if "mesh" in a.sif_modes else [])]
     rows = {k: [] for k in keys}; skipped = []; secs = []; missing = {k: 0 for k in keys}
     for s in scenes:
         p = _pkl(a.out, s)
@@ -327,7 +336,7 @@ def main():
     ap.add_argument("--prompts_name", default=None)                     # SiF --prompts_name (None = 그 parser 기본)
     ap.add_argument("--name_prefix", default="dynpose")
     ap.add_argument("--coll", default="shell,esdf,knn")                 # 충돌 method (pcr --method), 빈 문자열 = 안 잼
-    ap.add_argument("--sif", default="render,mesh")                     # render = 점군 SiF, mesh = mesh_grid.npz 있는 scene 의 TRUMANS mesh 판. 빈 문자열 = 안 잼
+    ap.add_argument("--sif", default="render,mesh")                     # render = 점군 SiF, mesh = mesh_grid.npz 있는 scene 의 TRUMANS mesh 판. 빈 문자열 = 안 잼. [R894] "mesh" 만 = 렌더 없이 mesh 판만
     ap.add_argument("--sif_boxes", default="1.0,0.8")                   # 추가 열 sif_frac_b* · sif_rate_b* 의 box (1.0 = 프레임 전체, 0.8 = 안쪽 80 %)
     ap.add_argument("--esdf_cache", default=None)                       # esdf 에만 (eval_chain 과 같음)
     ap.add_argument("--coll_args", default="")                          # pcr CLI 옵션 그대로 (예 "--radius_frac 0.02 --exclude_subject --frames_col")
@@ -346,7 +355,8 @@ def main():
     a.ref_eval_dir = a.ref_eval_dir or a.arm[0].split("=", 1)[1]
     a.methods = [m for m in a.coll.split(",") if m]
     a.sif_modes = [m for m in a.sif.split(",") if m]
-    assert set(a.sif_modes) <= {"render", "mesh"} and (not a.sif_modes or "render" in a.sif_modes), "--sif 는 render 또는 render,mesh"
+    assert set(a.sif_modes) <= {"render", "mesh"}, "--sif 는 render · render,mesh · mesh"
+    a.mesh_only = a.sif_modes == ["mesh"]                               # [R894] mesh 만 = 점군 렌더 없음 (GPU 안 씀, TRUMANS mesh_grid scene 만)
     os.makedirs(a.out, exist_ok=True)
     ns = build_namespaces(a)
     plan_ = plan(a, ns)

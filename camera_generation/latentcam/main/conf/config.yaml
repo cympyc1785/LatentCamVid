@@ -910,3 +910,40 @@ framing_aux_w: 1.0
 # 샘플링 (fm 전용) framing 보정: 예측 x0 의 framing (u,v) 이 화면 밖 (|.| > box) 이면 box 쪽으로 w 만큼 당긴다. 0 = 끔.
 framing_guidance_w: 0.0
 framing_guidance_box: 0.35
+# [R893] 추론 충돌 guidance (sample() 의 fm Euler 루프, utils/collision_guidance.py). w=0 (기본) 이면 꺼짐 = 예전과 비트 동일.
+#   eval_testset --set collision_guidance_w=<w> --set collision_guidance_cache=<scene npz dir> 로 켠다. 마지막 k 스텝에서 x0 를 iters 번,
+#   충돌 표본만 표본별 정규화 기울기 w 씩 민다. terms = esdf,knn,dyn,shell (부분집합 가능). unknown=true 면 free 밖도 장애물.
+collision_guidance_w: 0.0
+collision_guidance_cache: null
+collision_guidance_k: 10
+collision_guidance_iters: 5
+collision_guidance_terms: esdf,knn,dyn,shell
+collision_guidance_unknown: false
+# 목표 여유 (기준 = tmp/r889/project_b.py): 정적 SDF ≥ clear_vox·vox, knn·동적 점 ≥ dyn_clear·r, shell 은 z ≤ depth + 0.02 S − shell_eps
+collision_guidance_clear_vox: 3.0
+collision_guidance_dyn_clear: 1.5
+collision_guidance_shell_eps: 0.01
+# clear_r > 0 이면 ESDF 목표 여유를 평가 반경 r 의 배수로 (clear_vox 대신). terms 원소에 ':가중치' 가능 (예 knn:1,dyn:0.5)
+collision_guidance_clear_r: 0.0
+# stop = 마지막 stop 스텝은 guidance 없이 (모델이 마저 denoise), smooth = 들어온 x0 대비 가속도 차² 가중 (0 = 끔)
+collision_guidance_stop: 0
+collision_guidance_smooth: 0.0
+# mode = mpgd (x0 보정 후 재노이즈, 기본) | energy (v += w·τ·∇_{x0}E) | dps (모델 거친 ∇_{x_t}, 정규화 보폭) · sched = const | ramp (구간 안 선형 증가)
+collision_guidance_mode: mpgd
+collision_guidance_sched: const
+# reg (기본 0 = 없음): opt=prox 면 mpgd 를 Adam (lr w) 근접 최적화로 — λ_z‖x−x_in‖² · λ_p(‖x‖²−‖x_in‖²) · smooth · λ_f framing (subject 중심 투영 hinge, 화면 비율 frame_box)
+#   energy·dps 는 λ_p·λ_f 만 (근접 항은 한 스텝 기울기라 0). track_root = <corpus>/dynpose (target_track_oc.npz 위치, framing 쓸 때만)
+collision_guidance_opt: norm
+collision_guidance_lam_z: 0.0
+collision_guidance_lam_p: 0.0
+collision_guidance_lam_f: 0.0
+collision_guidance_frame_box: 0.8
+collision_guidance_track_root: null
+# prox 전용: lam_vel = 속도 차² (smooth = 가속도 차²), struct = none | shrink (이동량 축소) | timewarp (충돌 구간 감속) | antimotion (진행 반대 성분만)
+#   terms 에 shellseg 를 넣으면 연속 프레임 사이 선분 (중점) 도 shell 로 본다 (얇은 면 통과 벌점)
+collision_guidance_lam_vel: 0.0
+collision_guidance_struct: none
+# prox 전용: 마지막 스텝에서 iters 에 더해 최대 final_iters 번 더 (충돌 항이 0 이 되면 멈춤) — '샘플링 중 guidance + 마지막 근접 refine' (0 = 끔)
+collision_guidance_final_iters: 0
+# prox 전용: 회전 유지 λ_rot·Σ‖R−R_in‖_F² (충돌은 위치만의 함수, 0 = 끔)
+collision_guidance_lam_rot: 0.0

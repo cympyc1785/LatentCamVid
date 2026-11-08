@@ -177,6 +177,9 @@ def main():
     # [R91] start pose head 가 있는 run: 예측 궤적을 예측 첫 카메라 위에 놓는다 (기본 off = GT 첫 카메라, 기존 동작)
     # [R297] readout soft-argmax 가중치·3D 예측·GT track 을 <out>/readout_dump.npz 로 (기본 off).
     ap.add_argument('--dump-readout', action='store_true', default=False)
+    # [R889 B3] 최종 latent (sample() 반환값, vae_latent_scale 곱하기 전) · E0 · avg_scale 을 <out>/latent_dump.npz 로 (기본 off = 예전 그대로).
+    #   decode(z·vae_latent_scale) → out_to_trajectory(·, avg_scale, E0) 로 *_transforms_pred.json 을 그대로 재현할 수 있다 (pred_start 없을 때).
+    ap.add_argument('--dump-latent', action='store_true', default=False)
     ap.add_argument('--pred_start', action='store_true', default=False)
     # [R102] GT latent 에 t 수준 노이즈를 얹어 거기서부터 denoise (SDEdit). 기본 None = 순수 노이즈 x_T.
     ap.add_argument('--init_gt_t', type=int, default=None)
@@ -317,6 +320,11 @@ def main():
         text_len=cfg.text_len, dtype=cfg.t5_dtype, device=t5_device,
         checkpoint_path=osp.join(cfg.t5_checkpoint_dir, cfg.t5_checkpoint_path),
         tokenizer_path=osp.join(cfg.t5_checkpoint_dir, cfg.t5_tokenizer_path), shard_fn=None)
+    # [R893] EVAL_T5_CACHE=1 이면 cfg.text_emb_cache_path (학습이 쓰는 umT5 prefill 캐시) 를 먼저 읽고, 없는 캡션만 위 인코더로.
+    #   EVAL_T5_DEVICE=cpu 와 같이 쓰면 GPU 에 umT5 를 안 올린다. 미설정이면 예전 그대로 (라이브 인코더).
+    if os.environ.get('EVAL_T5_CACHE') and getattr(cfg, 'text_emb_cache_path', None):
+        from models.t5 import CachedT5TextEmbeddings
+        text_encoder = CachedT5TextEmbeddings(cfg.text_emb_cache_path, fallback=text_encoder, text_len=cfg.text_len)
 
     _geo_kw = {}
     if getattr(cfg, 'geo_cam_embed', None):
@@ -471,6 +479,25 @@ def main():
     if osp.isfile(_rp):
         _r = torch.load(_rp, map_location='cpu')
         meta['resume'] = {k: _r.get(k) for k in ('epoch', 'global_step', 'best_val', 'wandb_id', 'exp_name')}
+    # [R893] 충돌 guidance 설정 (--set collision_guidance_w=<w> 로 켬; 기본 0 = 끔, 아무것도 안 읽는다)
+    _cg_w = float(getattr(cfg, 'collision_guidance_w', 0.0) or 0.0)
+    _cg_stats = {}
+    if _cg_w > 0:
+        from utils import collision_guidance as _CG
+        _cg_bank = _CG.SceneBank(cfg.collision_guidance_cache, device)
+        _cg_k = int(getattr(cfg, 'collision_guidance_k', 10)); _cg_it = int(getattr(cfg, 'collision_guidance_iters', 5))
+        _cg_terms = str(getattr(cfg, 'collision_guidance_terms', 'esdf,knn,dyn,shell')).replace('+', ',').split(',')   # --set 은 쉼표를 못 받아 '+' 로도
+        _cg_unk = bool(getattr(cfg, 'collision_guidance_unknown', False))
+        _cg_kw = dict(clear_vox=float(getattr(cfg, 'collision_guidance_clear_vox', 3.0)), dyn_clear=float(getattr(cfg, 'collision_guidance_dyn_clear', 1.5)),
+                      shell_eps=float(getattr(cfg, 'collision_guidance_shell_eps', 0.01)), clear_r=float(getattr(cfg, 'collision_guidance_clear_r', 0.0)),
+                      stop=int(getattr(cfg, 'collision_guidance_stop', 0)), smooth=float(getattr(cfg, 'collision_guidance_smooth', 0.0)),
+                      mode=str(getattr(cfg, 'collision_guidance_mode', 'mpgd')), sched=str(getattr(cfg, 'collision_guidance_sched', 'const')),
+                      opt=str(getattr(cfg, 'collision_guidance_opt', 'norm')), lam_z=float(getattr(cfg, 'collision_guidance_lam_z', 0.0)),
+                      lam_p=float(getattr(cfg, 'collision_guidance_lam_p', 0.0)), lam_f=float(getattr(cfg, 'collision_guidance_lam_f', 0.0)),
+                      frame_box=float(getattr(cfg, 'collision_guidance_frame_box', 0.8)), track_root=getattr(cfg, 'collision_guidance_track_root', None),
+                      lam_vel=float(getattr(cfg, 'collision_guidance_lam_vel', 0.0)), struct=str(getattr(cfg, 'collision_guidance_struct', 'none')),
+                      final_iters=int(getattr(cfg, 'collision_guidance_final_iters', 0)), lam_rot=float(getattr(cfg, 'collision_guidance_lam_rot', 0.0)))
+        print(f"[R893 guidance] w={_cg_w} k={_cg_k} iters={_cg_it} terms={_cg_terms} unknown={_cg_unk} margins={_cg_kw} cache={cfg.collision_guidance_cache}", flush=True)
     for _seed in (_seeds or [_seed]):                                # [R867] --sample-seeds 면 시드마다, 아니면 한 번 (예전과 같음)
         if _seeds:
             out_dir = args.out.format(seed=_seed)
@@ -490,6 +517,7 @@ def main():
         tot_lat = tot_traj = 0.0
         n_seen = 0
         readout_dump = {}       # [R297] --dump-readout
+        latent_dump = {}        # [R889] --dump-latent
         names = []
         # [new 2026-09-05] 추론 1건 = jsonl 1행. 플래그가 없으면 None 이라 아래 블록이 통째로 꺼진다.
         probe_fh = open(osp.join(out_dir, 'video_ca_probe.jsonl'), 'w',
@@ -599,6 +627,17 @@ def main():
                             now = time.time()
                             step_times.append(now - _st[0])
                             _st[0] = now
+                    # [R893] 충돌 guidance — cfg.collision_guidance_w > 0 (--set) 일 때만. 기본 0 이면 guide=None = 예전 호출 그대로.
+                    _guide = None
+                    if _cg_w > 0:
+                        def _dec_c(x0, _s=scale, _e=E0, _W=width, _H=height, _K=intrinsics):   # x0 → world 카메라 (eval 이 json 에 쓰는 것과 같은 경로: decode → out_to_trajectory(avg_scale, E0))
+                            _tr = camera_vae.decode(x0[..., :cfg.cam_dim] * cfg.vae_latent_scale) if cfg.use_vae else x0[..., :cfg.cam_dim]
+                            _w2c = out_to_trajectory(_tr.float(), _s.float(), _e.float(), device)
+                            _Kp = make_intrinsics(_tr[..., -2:].float(), _W.float(), _H.float(), _K.float())   # 예측 초점 (pred json 과 같은 식)
+                            return {'C': -torch.einsum('btji,btj->bti', _w2c[..., :3, :3], _w2c[..., :3, 3]), 'w2c': _w2c,
+                                    'fx': _Kp[..., 0, 0], 'fy': _Kp[..., 1, 1], 'W': _W[:, 0].float(), 'H': _H[:, 0].float()}
+                        _guide = _CG.make_guide(_cg_bank, list(data_name), _dec_c, _cg_w, _cg_k, _cg_it, _cg_terms,
+                                                unknown=_cg_unk, stats=_cg_stats, **_cg_kw)
                     with ph('decode/denoise'):
                         if args.timing:
                             torch.cuda.synchronize()
@@ -607,7 +646,7 @@ def main():
                                        pc_embeds, pc_masks, generator=_g, cond=_cond, video_kw=_vkw,
                                        step_cb=_sc,
                                        x_init=(traj_latents if args.init_gt_t is not None else None),
-                                       t_start=args.init_gt_t)
+                                       t_start=args.init_gt_t, **({'guide': _guide} if _guide is not None else {}))
                     if args.dump_readout:
                         # [R297] readout 이 Molmo2 video 토큰 어디를 보나 — soft-argmax 가중치 (B,49,64) 와 3D 예측, GT track 을 남긴다.
                         # readout 은 x_t·t 와 무관 (학습된 query × 캐시 토큰) 이라 마지막 denoise 스텝의 값이 곧 그 표본의 값이다.
@@ -644,6 +683,9 @@ def main():
                 with ph('decode/vae'):
                     traj_pred = camera_vae.decode(out * cfg.vae_latent_scale) if cfg.use_vae else out
                 tot_traj += F.mse_loss(traj_pred, traj, reduction='mean').item() * B
+                if args.dump_latent:                                        # [R889]
+                    for _i, _n in enumerate(data_name):
+                        latent_dump[_n] = (out[_i].float().cpu().numpy(), E0[_i].float().cpu().numpy(), float(scale[_i].reshape(-1)[0]))
                 n_seen += B
 
                 with ph('post/to_world'):
@@ -722,6 +764,13 @@ def main():
             probe_fh.close()
             print(f"[probe] {osp.join(out_dir, 'video_ca_probe.jsonl')}")
 
+        if args.dump_latent and latent_dump:                                # [R889]
+            import numpy as np
+            _ks = sorted(latent_dump)
+            np.savez_compressed(osp.join(out_dir, 'latent_dump.npz'), data_name=np.array(_ks), z=np.stack([latent_dump[n][0] for n in _ks]),
+                                E0=np.stack([latent_dump[n][1] for n in _ks]), avg_scale=np.array([latent_dump[n][2] for n in _ks]),
+                                vae_latent_scale=np.float64(cfg.vae_latent_scale))
+            print(f"[R889] latent_dump.npz {len(_ks)} 표본")
         if args.dump_readout and readout_dump:
             import numpy as np
             _ks = sorted(readout_dump)
@@ -730,6 +779,9 @@ def main():
             print(f"[R297] readout_dump.npz {len(_ks)} 표본")
         losses = {'val/loss_latent': tot_lat / n_seen, 'val/loss_traj': tot_traj / n_seen,
                   'n_samples': n_seen, 'sampling_sec': round(time.time() - t0, 1)}
+        if _cg_w > 0:                                                # [R893] guidance 걸린 (표본·내부 반복) 수
+            losses['collision_guidance'] = {'w': _cg_w, 'k': _cg_k, 'iters': _cg_it, 'terms': _cg_terms, 'unknown': _cg_unk, **_cg_kw, **_cg_stats}
+            _cg_stats.clear()
         with open(osp.join(out_dir, 'losses.json'), 'w') as f:
             json.dump(losses, f, indent=2)
         print(f"[losses] {losses}")

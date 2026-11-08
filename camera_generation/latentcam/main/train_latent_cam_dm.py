@@ -709,8 +709,12 @@ def mmdit_kw(cfg):
 
 @torch.no_grad()
 def sample(model, scheduler, traj_len, text_emb, text_masks, point_emb, point_mask, generator=None,
-           cond=None, video_kw=None, step_cb=None, x_init=None, t_start=None):
+           cond=None, video_kw=None, step_cb=None, x_init=None, t_start=None, guide=None):
     """generator: x_T 추첨용 **CPU** torch.Generator. None 이면 전역 RNG (기존 동작).
+
+    guide: [R893] fm 전용 x0 보정 콜백 `guide(x0, i, n) -> x0' | None` (예 utils/collision_guidance.make_guide).
+    x0 = x_t − τv 를 넘기고, 새 x0' 를 돌려주면 v' = (x_t − x0') / τ 로 다시 써서 Euler 한 스텝 (F6 framing guidance 와 같은 꼴).
+    기본 None 이면 호출 자체가 없어 예전과 비트 동일.
 
     step_cb: denoising 스텝 1회가 끝날 때마다 `step_cb(i)` 를 부른다 (계측용). 기본 None 이면
     호출 자체가 없어 기존 동작·속도 그대로다 (eval_testset.py --timing 만 채운다).
@@ -742,6 +746,14 @@ def sample(model, scheduler, traj_len, text_emb, text_masks, point_emb, point_ma
         taus = torch.linspace(tau0, 0.0, n + 1, device=device)
         for _i in range(n):
             tt = torch.full((B,), float(taus[_i]) * 1000.0, device=device)
+            if guide is not None and getattr(guide, 'needs_xt', False):   # [R893 C1 dps] 모델을 거친 ∇_{x_t} — 구간 밖이면 None 이라 평소 경로
+                _xn = guide.dps(lambda _x: model(_x, tt, text_emb, text_masks, point_emb, point_mask, cond=cond, **(video_kw or {})),
+                                x_t, float(taus[_i]), float(taus[_i + 1] - taus[_i]), _i, n)
+                if _xn is not None:
+                    x_t = _xn
+                    if step_cb is not None:
+                        step_cb(_i)
+                    continue
             v = model(x_t, tt, text_emb, text_masks, point_emb, point_mask, cond=cond, **(video_kw or {}))
             _gw = float(getattr(cfg, 'framing_guidance_w', 0.0) or 0.0)
             if _FRs > 0 and _gw > 0:
@@ -752,6 +764,11 @@ def sample(model, scheduler, traj_len, text_emb, text_masks, point_emb, point_ma
                 f = x0[..., cfg.cam_dim:cfg.cam_dim + 2]
                 x0 = x0.clone(); x0[..., cfg.cam_dim:cfg.cam_dim + 2] = f + _gw * (f.clamp(-_bx, _bx) - f)
                 v = (x_t - x0) / max(_tau, 1e-4)
+            if guide is not None and not getattr(guide, 'needs_xt', False):   # [R893] 충돌 guidance (기본 None = 예전 그대로)
+                _tau = float(taus[_i])
+                _x0g = guide(x_t - _tau * v, _i, n, x_t=x_t, v=v, tau=_tau)
+                if _x0g is not None:
+                    v = (x_t - _x0g) / max(_tau, 1e-4)
             x_t = x_t + (taus[_i + 1] - taus[_i]) * v
             if step_cb is not None:
                 step_cb(_i)

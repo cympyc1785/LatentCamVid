@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- **`dataset/eval/box_sif.py`** (R886) 렌더 없이 subject 3D box (학습용 `*_oc.npz`) 를 예측 카메라로 투영한 SiF (CPU). 열 이름·정의는 scene_score 의 SiF (rate·fraction × 전체·안쪽 80%) 와 같고 8 꼭짓점 엄격판 추가. object-centric 4,408 세그 × 23 arm 46 s. 렌더 SiF 대조 (30 세그 × 6 arm) rate 일치 164/180.
 - **`dataset/eval/scene_score.py`** (R879) 충돌 (shell·esdf·knn·TRUMANS mesh) + SiF (점군 렌더·TRUMANS mesh) 를 scene 당 한 번만 읽어 여러 arm × entry 를 한꺼번에 채점. 산출 형식은 pred_collision_rate · eval_subject_in_frame 와 같고, SiF rate·fraction × 프레임 전체·안쪽 80% (frac_rate.json) 를 추가. 검증: 충돌 per-entry diff 0 (v6 384·TRUMANS 135 행 × method), SiF 렌더 열 차이는 기존 스크립트 재실행 간 비결정성 수준, TRUMANS 2,673 s → 553 s.
 - **`dataset/eval/pred_collision_rate.py`** · **`eval_subject_in_frame.py`** (R879/R878) 이미 읽은 scene 을 받는 진입점 (scene_rows 등) · `--method mesh` (TRUMANS GT mesh 충돌, mesh_behind_profile). 기존 CLI 기본 동작 불변.
 - **`dataset/lbm/render.py`** `open_renderer(recon=)` · **`dataset/scene_graph/io.py`** `load_scene(recon=)` (R879) 호출자가 읽은 recon 재사용. None 이면 예전 그대로.

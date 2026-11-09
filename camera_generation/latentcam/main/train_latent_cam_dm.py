@@ -704,6 +704,8 @@ def mmdit_kw(cfg):
         kw['video_dense_pe'] = True
     if getattr(cfg, 'mmdit_qk_norm', False):                      # [R746] qk RMSNorm 실제 적용 (예전 run 은 키 없음 = 꺼짐)
         kw['qk_norm_fix'] = True
+    if getattr(cfg, 'srccam_dropout', None) is not None:          # [R941] srccam 토큰 dropout (null = 모델 기본 0.1, 예전 그대로)
+        kw['srccam_dropout'] = float(cfg.srccam_dropout)
     return kw
 
 

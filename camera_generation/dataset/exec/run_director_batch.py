@@ -120,6 +120,9 @@ def main():
     ap.add_argument("--target_path_m", type=float, default=1.0)
     ap.add_argument("--target_scene_m", type=float, default=1.0)
     ap.add_argument("--et_basis", choices=["graph", "legacy"], default="graph")
+    # [R909] E.T. frame 축. yup (기본, 예전 그대로) = y 중력 up·z 수평 시선 (가정) · cam0 = E.T. 데이터 실측 규약 =
+    #   원점 char0 + **첫 카메라 OpenCV 축 전체** (x right, y down, z fwd, pitch 포함) → R_et_w = R_c0ᵀ (G frame)
+    ap.add_argument("--et_frame", choices=["yup", "cam0"], default="yup")
     # E.T. camera 축 규약. 실측값을 요약에 찍으니 런 후에 반드시 확인할 것.
     ap.add_argument("--cam_conv", choices=["opencv", "opengl"], default="opencv")
     ap.add_argument("--device", default="cuda")
@@ -259,6 +262,12 @@ def main():
             mpu = a.subject_height_m / height_u
         up_g, fwd_g = graph_basis(graph, a.et_basis)
         centers_m, R_et_w = world_to_et(centers_u, up_g, fwd_g, mpu)
+        if a.et_frame == "cam0":                          # [R909] 첫 (소스) 카메라 회전을 G 로 옮겨 그 전치를 E.T. 기저로
+            R_gw = np.asarray(graph["frames"]["T_gw"], dtype=np.float64)[:3, :3]
+            R_gw = R_gw / np.cbrt(np.linalg.det(R_gw))   # T_gw 의 스케일 (1/S) 제거
+            R_c0 = R_gw @ np.asarray(graph["cameras"]["cam_c2w_world"], dtype=np.float64)[0][:3, :3]
+            R_et_w = R_c0.T
+            centers_m = ((centers_u - centers_u[0]) @ R_et_w.T) * mpu
 
         cap, _ = encode_captions(clip_model, [text], device)
         pend.append(dict(npz=npz, text=text, num_frames=F_, mpu=mpu, R_et_w=R_et_w,

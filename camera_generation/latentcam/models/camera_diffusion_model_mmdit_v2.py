@@ -56,6 +56,7 @@ class CameraDiffusionMMDiT(nn.Module):
         self.video_type = nn.Parameter(torch.zeros(2, hidden_dim))          # [prefill 문장, 영상]
         # ④ geometry
         self.depth_vid_cond, self.dv_dropout, self.sc_dropout, self.dv_nf = bool(depth_vid_cond), float(depth_vid_dropout), float(srccam_dropout), 6
+        self.force_drop_dv = False   # [R929] 추론에서 geometry (depth+srccam dense) 를 학습 dropout 과 같은 null 로 (eval_testset --drop-geo)
         self.dv_dense = None
         self.video_dense_pe = False
         if self.depth_vid_cond and depth_vid_dense:      # [R588] Molmo2 378² 좌표 dense depth + 픽셀 Plücker → 시간칸 13 × Q 토큰 (Conv3d 대신)
@@ -150,6 +151,8 @@ class CameraDiffusionMMDiT(nn.Module):
             dkeep = torch.ones(B, 1, dtype=torch.bool, device=dev)
             if self.training and self.dv_dropout > 0:
                 dkeep = torch.rand(B, 1, device=dev) >= self.dv_dropout
+            if self.force_drop_dv:
+                dkeep = torch.zeros_like(dkeep)
         # ③ video
         vparts, vmasks = [], []
         if self.video_text_dim > 0 and video_text_emb is not None:

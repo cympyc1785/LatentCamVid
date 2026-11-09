@@ -163,6 +163,8 @@ def main():
     ap.add_argument('--subject-pts-probe', default=None, choices=['drop', 'shuffle'])
     # [R392] subject_box_cond 의 3D OBB 9 채널 (track 조건 맨 뒤) 만 0 으로 — box 없이 (track3d 는 그대로) 추론
     ap.add_argument('--drop-box', action='store_true')
+    # [R929] geometry 토큰 (dense depth+srccam) 을 학습 dropout 과 같은 null 로 — mmdit_v2 의 force_drop_dv
+    ap.add_argument('--drop-geo', action='store_true')
     ap.add_argument('--drop-track', action='store_true',
                     help='target_track 조건을 null(전 채널 0)로 강제 — track 없이 추론')
     # [new 2026-09-05] video CA(D124 molmo2) 계측. 배치마다 프로브 forward 3회가 더 붙으므로
@@ -270,6 +272,8 @@ def main():
         tag += "__notrack"
     if args.subject_pts_probe:                                       # [R382]
         tag += f"__pts{args.subject_pts_probe}"
+    if args.drop_geo:                                                # [R929]
+        tag += "__nogeo"
     if args.drop_box:                                                # [R392]
         assert getattr(cfg, 'subject_box_cond', False), "--drop-box 인데 subject_box_cond=false"
         tag += "__nobox"
@@ -435,6 +439,11 @@ def main():
     sd = sd['model'] if isinstance(sd, dict) and 'model' in sd else sd
     model.load_state_dict(sd, strict=True)              # strict: a shape/name drift must not pass silently
     model = model.to(device).eval()
+    if args.drop_geo:                                                # [R929]
+        _hit = [m for m in model.modules() if hasattr(m, 'force_drop_dv')]
+        assert _hit, "--drop-geo 는 mmdit_v2 backbone 만"
+        for m in _hit:
+            m.force_drop_dv = True
 
     # [new 2026-08-07] geo_encoder='custom' 은 학습되는 인코더라 가중치를 같이 복원해야 한다.
     # train_latent_cam_dm 이 <ckpt>.pth 옆에 <last|best>_geo.pth 로 남긴다 (frozen DINO 는 뺀

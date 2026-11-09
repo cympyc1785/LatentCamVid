@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- **`latentcam/scripts/eval_testset.py` `--drop-geo`** · **`models/camera_diffusion_model_mmdit_v2.py` `force_drop_dv`** (R929): 추론에서 geometry 토큰 (dense depth+srccam) 을 학습 dropout 과 같은 null (dkeep=0) 로. condition 하나씩 빼기 추론 ablation 용. 기본 꺼짐.
 - **`latentcam/utils/collision_guidance.py`** (R925) single-step (`mode=energy`) 에서 `lam_vel`·`lam_rotvel` > 0 이면 충돌 한 걸음 뒤 그 지점에서 속도 보정 한 걸음 (입력 유지형 reg 는 x0 에서 기울기 0 이라 한 걸음 식에서는 효과가 없었다). 둘 다 0 (기본) 이면 기존과 같음.
 - **`latentcam/utils/collision_guidance.py`** · **`scripts/eval_testset.py`** · **`main/conf/config.yaml`** (R917) `collision_guidance_window` (`last` 기본 = 마지막 k 스텝, 예전 그대로 · `first` = 초반 k 스텝에만 guidance).
 - **`latentcam/main/conf/config.yaml`** (D66) `collision_guidance_terms` 기본값 `esdf,knn,dyn,shell` → `esdf,dyn` (사용자 11-09 ESDF+dyn 통일). `collision_guidance_w=0` (기본, 꺼짐) 이면 동작 변화 없음.

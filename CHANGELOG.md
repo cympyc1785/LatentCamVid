@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- **`latentcam/scripts/eval_testset.py` `--noise-per-entry`** · **`main/train_latent_cam_dm.py` `sample(generator=list)`** (R932): x_T 를 표본별 (seed, 이름 crc32) generator 로 — 배치 구성·subset 과 무관하게 같은 표본은 같은 노이즈 (충돌 세그만 골라 guidance 로 다시 생성할 때 base 재현). 기본 꺼짐 = 배치별 (seed+step) 그대로.
 - **`latentcam/scripts/eval_testset.py` `--drop-geo`** · **`models/camera_diffusion_model_mmdit_v2.py` `force_drop_dv`** (R929): 추론에서 geometry 토큰 (dense depth+srccam) 을 학습 dropout 과 같은 null (dkeep=0) 로. condition 하나씩 빼기 추론 ablation 용. 기본 꺼짐.
 - **`latentcam/utils/collision_guidance.py`** (R925) single-step (`mode=energy`) 에서 `lam_vel`·`lam_rotvel` > 0 이면 충돌 한 걸음 뒤 그 지점에서 속도 보정 한 걸음 (입력 유지형 reg 는 x0 에서 기울기 0 이라 한 걸음 식에서는 효과가 없었다). 둘 다 0 (기본) 이면 기존과 같음.
 - **`latentcam/utils/collision_guidance.py`** · **`scripts/eval_testset.py`** · **`main/conf/config.yaml`** (R917) `collision_guidance_window` (`last` 기본 = 마지막 k 스텝, 예전 그대로 · `first` = 초반 k 스텝에만 guidance).

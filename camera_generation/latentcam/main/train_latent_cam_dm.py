@@ -727,7 +727,10 @@ def sample(model, scheduler, traj_len, text_emb, text_masks, point_emb, point_ma
     B = text_emb.size(0)
     device = text_emb.device
     _FRs = int(getattr(cfg, 'framing_aux_dim', 0) or 0)          # [R236/F6] framing 보조 채널 (0 = 예전)
-    x_t = torch.randn(B, traj_len, cfg.cam_dim + _FRs, generator=generator).to(device)
+    if isinstance(generator, (list, tuple)):   # [R932] 표본별 generator — 배치 구성과 무관하게 같은 표본은 같은 x_T (subset 재추론 재현)
+        x_t = torch.stack([torch.randn(traj_len, cfg.cam_dim + _FRs, generator=g) for g in generator]).to(device)
+    else:
+        x_t = torch.randn(B, traj_len, cfg.cam_dim + _FRs, generator=generator).to(device)
     if _FRs > 0 and x_init is not None and x_init.shape[-1] == cfg.cam_dim:
         x_init = torch.cat([x_init, torch.zeros(*x_init.shape[:-1], _FRs, device=x_init.device, dtype=x_init.dtype)], -1)
 

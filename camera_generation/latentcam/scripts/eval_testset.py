@@ -165,6 +165,8 @@ def main():
     ap.add_argument('--drop-box', action='store_true')
     # [R929] geometry 토큰 (dense depth+srccam) 을 학습 dropout 과 같은 null 로 — mmdit_v2 의 force_drop_dv
     ap.add_argument('--drop-geo', action='store_true')
+    # [R932] x_T 를 표본별 (seed, 이름) 로 — 같은 표본은 배치 구성·subset 과 무관하게 같은 노이즈. 기본 꺼짐 = 배치별 (seed+step) 예전 그대로
+    ap.add_argument('--noise-per-entry', action='store_true')
     ap.add_argument('--drop-track', action='store_true',
                     help='target_track 조건을 null(전 채널 0)로 강제 — track 없이 추론')
     # [new 2026-09-05] video CA(D124 molmo2) 계측. 배치마다 프로브 forward 3회가 더 붙으므로
@@ -272,6 +274,8 @@ def main():
         tag += "__notrack"
     if args.subject_pts_probe:                                       # [R382]
         tag += f"__pts{args.subject_pts_probe}"
+    if args.noise_per_entry:                                         # [R932]
+        tag += "__npe"
     if args.drop_geo:                                                # [R929]
         tag += "__nogeo"
     if args.drop_box:                                                # [R392]
@@ -608,6 +612,9 @@ def main():
                     # (common random numbers). 전역 시드만 맞추는 것과 달리 앞 배치의 RNG 소비량이나
                     # arm 별 RNG 사용 패턴에 흔들리지 않는다.
                     _g = (torch.Generator().manual_seed(_seed + step) if _seed is not None else None)
+                    if args.noise_per_entry and _seed is not None:   # [R932] 표본별 x_T (seed, 이름 crc32) — 배치·subset 과 무관
+                        import zlib as _zl
+                        _g = [torch.Generator().manual_seed((_seed * 1000003 + _zl.crc32(str(_n).encode())) % (2 ** 63)) for _n in data_name]
                     # [new 2026-08-27] target_track arm: run_validation 과 동일하게 dropout 없이 조건
                     # 그대로. target_track_dim=0 이면 None = 기존 호출과 동일.
                     # [new 2026-08-28] --drop-track 이면 cond=None -> 모델이 전 채널 0 (null) 을

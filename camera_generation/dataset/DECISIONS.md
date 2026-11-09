@@ -2995,3 +2995,8 @@ scene 당 정확히 1개로 하려면 `pick_external` 을 scene 단위로 한 �
 - 근거 (dyn 켬 짝, test 전량): v6 test 는 v6 만 (R817) 이 FD 4.29 / F1 0.709 로 v6+TRUMANS (R812) 4.57 / 0.694 보다 근소 우세, v6 충돌은 v6+TRUMANS 가 근소 우세 (esdf any 0.0397 vs 0.0419) — steering (guidance) 이 점군 충돌을 크게 줄여 이 차이를 대신할 수 있다. TRUMANS 이득 (FD 16.7 vs 22.5, mesh 0.141 vs 0.254) 은 학습 데이터 포함의 당연한 결과.
 - 변경: main = v6 만 · dyn 끔 · VLM · T+V+S+G (60 epoch, run 20261108_123720_dsv6only_vlm_nodyn_…). token ablation 4 종 (T·TV·TVS·TVG) 을 v6 만 · dyn 끔 · 60 epoch 으로 재학습. v6+TRUMANS 계열 (R884 rule · tokTVG · tokTV · R842) 과 GenDoP v6_full 재학습은 중단. SOTA 의 우리 데이터 학습 판 = v6 만 (E.T. R891 · GenDoP R897). TRUMANS 는 recording 전부를 test 로 (seg_list_dynpose_test_trall, R897b).
 - D64 (dyn 끔) 는 유지.
+
+### D66 충돌 guidance 에너지 = ESDF + dyn (사용자 2026-11-09)
+- 사용자: "어차피 report 는 esdf 로 할 것 같으니 ESDF+dyn 로 하자". knn 과 ESDF 는 정적 장애물을 겹쳐 보므로 하나를 뺀다.
+- 근거 (R902 mini 200, w 0.03·k25·λ_z 1): ESDF+knn+dyn esdf any 0.070 / knn 0.125 · ESDF+dyn 0.070 / 0.210 · knn+dyn 0.155 / 0.165. CLaTr·F1 차이는 잡음 범위.
+- 변경: guidance 기본 terms = esdf+dyn. 충돌 보고 주 지표 = esdf (any/static/dyn), knn 은 보조 열. 이후 framing·reg 판은 esdf+dyn 으로.

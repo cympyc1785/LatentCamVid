@@ -947,3 +947,4 @@ collision_guidance_struct: none
 collision_guidance_final_iters: 0
 # prox 전용: 회전 유지 λ_rot·Σ‖R−R_in‖_F² (충돌은 위치만의 함수, 0 = 끔)
 collision_guidance_lam_rot: 0.0
+collision_guidance_lam_rotvel: 0.0   # [R916] prox: 프레임 간 상대 회전 유지 (Σ‖R_{t+1}R_tᵀ − 입력의 것‖²), 0 = 끔

@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- **`latentcam/utils/collision_guidance.py`** · **`scripts/eval_testset.py`** · **`main/conf/config.yaml`** (R916) `collision_guidance_lam_rotvel` (prox 전용, 기본 0 = 끔): 프레임 간 상대 회전 `R_{t+1}R_tᵀ` 를 guidance 입력 x0 의 것과 맞추는 회전 속도 reg. 절대 방향은 자유 (기존 `lam_rot` 은 절대 회전 유지).
 - **`dataset/exec/run_director_batch.py`** (R909) `--et_frame cam0` (opt-in): E.T. release 입력·출력 frame 을 E.T. 데이터 실측 규약 (원점 char0 + 첫 카메라 OpenCV 축 전체, y down·pitch 포함, `R_et_w = R_c0ᵀ`) 으로 맞춘다. 기존 `yup` 가정 (y 중력 up) 은 E.T. 대비 z 축 둘레 180° 뒤집혀 출력 카메라가 400/400 거꾸로 섰다 (dot(cam up, world up) −0.92). 기본값 `yup` 이면 기존 그대로.
 - **`dataset/eval/scene_score.py`** (R891 평가) `--mesh_meta_recon 1` (opt-in): mesh 전용 SiF 에서 cloud.npz 가 없는 scene 은 K·해상도 meta 를 recon 에서 읽는다 (TRUMANS matched 1,223 scene 중 cloud.npz 161 개뿐). 기본값이면 기존 그대로.
 - **`latentcam/utils/collision_guidance.py`** · **`main/train_latent_cam_dm.py` `sample(guide=)`** · **`scripts/eval_testset.py`** · **`main/conf/config.yaml`** (R893/R889) 추론 충돌 guidance: fm 샘플링의 마지막 k step 에서 x0 → VAE decode → world 카메라 → 충돌 energy (ESDF·knn 정적·동적 점, 선택 shell) 기울기로 보정. mode mpgd (기본)·energy·dps, prox (Adam) + latent 근접 λ_z · 속도·가속도 · framing reg, 적용 구간·세기 옵션. eval_testset `--dump-latent`. 기본값 (`collision_guidance_w=0`) 이면 기존과 비트 동일. 파일럿 v6: 충돌 세그만 재생성 + ESDF+knn (S1_PE03k25) 로 esdf any 0.31 → 0.053 (SOTA 최저 0.083 아래).

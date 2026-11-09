@@ -496,7 +496,8 @@ def main():
                       lam_p=float(getattr(cfg, 'collision_guidance_lam_p', 0.0)), lam_f=float(getattr(cfg, 'collision_guidance_lam_f', 0.0)),
                       frame_box=float(getattr(cfg, 'collision_guidance_frame_box', 0.8)), track_root=getattr(cfg, 'collision_guidance_track_root', None),
                       lam_vel=float(getattr(cfg, 'collision_guidance_lam_vel', 0.0)), struct=str(getattr(cfg, 'collision_guidance_struct', 'none')),
-                      final_iters=int(getattr(cfg, 'collision_guidance_final_iters', 0)), lam_rot=float(getattr(cfg, 'collision_guidance_lam_rot', 0.0)))
+                      final_iters=int(getattr(cfg, 'collision_guidance_final_iters', 0)), lam_rot=float(getattr(cfg, 'collision_guidance_lam_rot', 0.0)),
+                      lam_rotvel=float(getattr(cfg, 'collision_guidance_lam_rotvel', 0.0)))
         print(f"[R893 guidance] w={_cg_w} k={_cg_k} iters={_cg_it} terms={_cg_terms} unknown={_cg_unk} margins={_cg_kw} cache={cfg.collision_guidance_cache}", flush=True)
     for _seed in (_seeds or [_seed]):                                # [R867] --sample-seeds 면 시드마다, 아니면 한 번 (예전과 같음)
         if _seeds:

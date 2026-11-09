@@ -186,7 +186,7 @@ def subject_tracks(root, names, prompts_name="prompts.json"):
 
 
 def make_guide(bank, names, decode_fn, w, k_last, iters, terms, unknown=False, stats=None, stop=0, smooth=0.0, mode="mpgd", sched="const",
-               lam_z=0.0, lam_p=0.0, lam_f=0.0, frame_box=0.8, track_root=None, opt="norm", lam_vel=0.0, struct="none", final_iters=0, lam_rot=0.0, **kw):
+               lam_z=0.0, lam_p=0.0, lam_f=0.0, frame_box=0.8, track_root=None, opt="norm", lam_vel=0.0, struct="none", final_iters=0, lam_rot=0.0, lam_rotvel=0.0, **kw):
     """sample(guide=...) 용 guidance. decode_fn(x0) → dict(C (B,Tp,3) world 카메라 중심, w2c (B,Tp,4,4), fx·fy (B,Tp) px, W·H (B,)).
     energy E(x0) = 표본별 scene_loss 합 (S 단위 hinge²). 적용 구간 = 마지막 k_last 스텝 중 마지막 stop 스텝 제외. sched=ramp 면 구간 안에서
     세기를 1/k → 1 로 선형 증가 (const = 일정). 손대는 표본 = 그 스텝에 들어온 x0 의 E > 0 인 표본뿐.
@@ -331,6 +331,10 @@ def make_guide(bank, names, decode_fn, w, k_last, iters, terms, unknown=False, s
                         J = J + lam_z * (xm - x_in).flatten(1).pow(2).sum(1)
                         if lam_rot > 0:   # 충돌은 위치만의 함수 — 회전은 들어온 x0 의 것을 유지 (Σ‖R−R_in‖_F²)
                             J = J + lam_rot * ((d["w2c"][..., :3, :3] - R_in) ** 2).flatten(1).sum(1)
+                        if lam_rotvel > 0:   # [R916] 회전 속도 유지: 프레임 간 상대 회전 R_{t+1}R_tᵀ 를 들어온 x0 의 것과 맞춘다 (Σ‖ΔR−ΔR_in‖_F², 절대 방향은 자유)
+                            Rw = d["w2c"][..., :3, :3]
+                            dR = Rw[:, 1:] @ Rw[:, :-1].transpose(-1, -2); dR_in = R_in[:, 1:] @ R_in[:, :-1].transpose(-1, -2)
+                            J = J + lam_rotvel * ((dR - dR_in) ** 2).flatten(1).sum(1)
                         if lam_vel > 0:
                             J = J + lam_vel * (((d["C"][:, 1:] - d["C"][:, :-1] - V_in) / Sv) ** 2).flatten(1).sum(1) / E0
                         if lam_p > 0:

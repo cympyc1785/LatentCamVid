@@ -917,7 +917,7 @@ collision_guidance_w: 0.0
 collision_guidance_cache: null
 collision_guidance_k: 10
 collision_guidance_iters: 5
-collision_guidance_terms: esdf,knn,dyn,shell
+collision_guidance_terms: esdf,dyn   # [D66] 사용자 11-09 ESDF+dyn 로 통일 (예전 esdf,knn,dyn,shell). w=0 (기본) 이면 무관
 collision_guidance_unknown: false
 # 목표 여유 (기준 = tmp/r889/project_b.py): 정적 SDF ≥ clear_vox·vox, knn·동적 점 ≥ dyn_clear·r, shell 은 z ≤ depth + 0.02 S − shell_eps
 collision_guidance_clear_vox: 3.0

@@ -186,7 +186,7 @@ def subject_tracks(root, names, prompts_name="prompts.json"):
 
 
 def make_guide(bank, names, decode_fn, w, k_last, iters, terms, unknown=False, stats=None, stop=0, smooth=0.0, mode="mpgd", sched="const",
-               lam_z=0.0, lam_p=0.0, lam_f=0.0, frame_box=0.8, track_root=None, opt="norm", lam_vel=0.0, struct="none", final_iters=0, lam_rot=0.0, lam_rotvel=0.0, **kw):
+               lam_z=0.0, lam_p=0.0, lam_f=0.0, frame_box=0.8, track_root=None, opt="norm", lam_vel=0.0, struct="none", final_iters=0, lam_rot=0.0, lam_rotvel=0.0, window="last", **kw):
     """sample(guide=...) 용 guidance. decode_fn(x0) → dict(C (B,Tp,3) world 카메라 중심, w2c (B,Tp,4,4), fx·fy (B,Tp) px, W·H (B,)).
     energy E(x0) = 표본별 scene_loss 합 (S 단위 hinge²). 적용 구간 = 마지막 k_last 스텝 중 마지막 stop 스텝 제외. sched=ramp 면 구간 안에서
     세기를 1/k → 1 로 선형 증가 (const = 일정). 손대는 표본 = 그 스텝에 들어온 x0 의 E > 0 인 표본뿐.
@@ -260,9 +260,13 @@ def make_guide(bank, names, decode_fn, w, k_last, iters, terms, unknown=False, s
         return out
 
     def active(i, n):
+        if window == "first":                      # [R917] 초반 k 스텝 (0 ≤ i < k) 에만
+            return i < k_last
         return n - k_last <= i < n - stop
 
     def scale(i, n):
+        if window == "first":
+            return 1.0 if sched == "const" else (k_last - i) / max(k_last, 1)
         return 1.0 if sched == "const" else (i - (n - k_last) + 1) / max(k_last - stop, 1)
 
     def st(key, v):

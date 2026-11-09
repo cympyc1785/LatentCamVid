@@ -298,8 +298,23 @@ def make_guide(bank, names, decode_fn, w, k_last, iters, terms, unknown=False, s
                 gr = gr * act.float().view(bshape(gr))
                 st("steps", int(act.sum())); st("gnorm_sum", float(gr.flatten(1).norm(dim=1).sum()))
                 if lam_z > 0:   # 근접 선형화: argmin_x ⟨∇J/e0, x−x0⟩ + λ_z‖x−x0‖² = x0 − ∇J/(2 λ_z e0), 세기 w·τ (velocity 에 τ 배로 더하는 꼴)
-                    return (x0 - ww * tau * gr / (2 * lam_z * E0)).detach()
-                return (x0 - ww * tau * tau * gr).detach()
+                    x1 = (x0 - ww * tau * gr / (2 * lam_z * E0)).detach()
+                else:
+                    x1 = (x0 - ww * tau * tau * gr).detach()
+                if lam_vel > 0 or lam_rotvel > 0:   # [R925] single-step 에선 '입력 유지' reg 의 기울기가 x0 에서 0 → 충돌 한 걸음 뒤 x1 에서 속도 보정 한 걸음
+                    C_in = d["C"].detach(); R_in_ = d["w2c"][..., :3, :3].detach()
+                    Sv = torch.tensor([o["S"] if o is not None else 1.0 for o in scenes], device=x0.device).view(-1, 1, 1)
+                    with torch.enable_grad():
+                        xr = x1.clone().requires_grad_(True); d1 = decode_fn(xr); Rg = 0
+                        if lam_vel > 0:
+                            Rg = Rg + lam_vel * ((((d1["C"][:, 1:] - d1["C"][:, :-1]) - (C_in[:, 1:] - C_in[:, :-1])) / Sv) ** 2).flatten(1).sum(1) / E0
+                        if lam_rotvel > 0:
+                            Rw = d1["w2c"][..., :3, :3]
+                            Rg = Rg + lam_rotvel * ((Rw[:, 1:] @ Rw[:, :-1].transpose(-1, -2) - R_in_[:, 1:] @ R_in_[:, :-1].transpose(-1, -2)) ** 2).flatten(1).sum(1)
+                        g2, = torch.autograd.grad(Rg.sum(), xr)
+                    g2 = g2 * act.float().view(bshape(g2))
+                    x1 = (x1 - ww * tau * g2 / (2 * max(lam_z, 1e-8))).detach() if lam_z > 0 else (x1 - ww * tau * tau * g2 * E0).detach()
+                return x1
             x_in = x0.detach().clone(); x = x_in.clone()
             A0 = None
             if smooth > 0:

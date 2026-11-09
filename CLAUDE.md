@@ -9,8 +9,8 @@ Dynamic camera and video generation with from source video and user prompt.
 ## Don't
 
 - 실험 결과를 임의로 요약 금지 (wandb 원본 수치 그대로).
-- GPU 5·7 사용 금지. `CUDA_VISIBLE_DEVICES`는 **0~3 · 4 · 6** 범위에서만 지정할 것
-  (2026-11-09 사용자 "이제 gpu 4, 6 계속 써도됨" — 이전 2026-09-21 "0~3 만" 을 넓힘).
+- GPU 6·7 사용 금지. `CUDA_VISIBLE_DEVICES`는 **0~5** 범위에서만 지정할 것
+  (2026-11-09 사용자 "이제부터 gpu 0~5만 쓸 수 있어" — 같은 날 앞선 "0~3 · 4 · 6" 을 대체).
   CinemaTraj `run_bank.py` 의 `BANK_GPU_ALLOW` 기본값은 `"01234"` 다.
 
 ## Coding conventions

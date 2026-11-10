@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- **`dataset/viz/source_grid.py`** (R957) 번호 붙인 4x4 source 격자 영상 (16 개씩 `<prefix>_pNN.mp4` + `index.tsv`). `--seg_list` 모드 = 코퍼스 `images_4` + 대표 object-centric 세그 앵커 mask 윤곽 · edge 프레임 수 (앵커·mask 는 `pred_collision_rate._anchor_of`/`_subject_masks` 그대로), `--videos_tsv` 모드 = 코퍼스 밖 mp4 (keeper 등) 49 프레임 균등 추출. R954 충돌 영상 격자에 이어 두 번째 쓰임이라 승격.
 - **`dataset/exec/prepare_et_d200.py` `--et_overrides`** (R944): E.T. infer 에 추가 hydra override (예 `dataset.char.num_feats=12` — OBB 12 채널 char 로 학습한 ckpt). 기본 빈 값 = 기존 그대로.
 - **`latentcam/main/train_latent_cam_dm.py` `mmdit_kw`** · **`main/conf/config.yaml` `srccam_dropout`** (R941): MMDiT srccam 토큰 dropout 을 config 로 (null = 모델 기본 0.1, 예전 그대로).
 - **`latentcam/scripts/eval_testset.py` `--noise-per-entry`** · **`main/train_latent_cam_dm.py` `sample(generator=list)`** (R932): x_T 를 표본별 (seed, 이름 crc32) generator 로 — 배치 구성·subset 과 무관하게 같은 표본은 같은 노이즈 (충돌 세그만 골라 guidance 로 다시 생성할 때 base 재현). 기본 꺼짐 = 배치별 (seed+step) 그대로.

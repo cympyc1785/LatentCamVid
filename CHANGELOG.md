@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- **`dataset/exec/prepare_et_d200.py` `--et_overrides`** (R944): E.T. infer 에 추가 hydra override (예 `dataset.char.num_feats=12` — OBB 12 채널 char 로 학습한 ckpt). 기본 빈 값 = 기존 그대로.
 - **`latentcam/main/train_latent_cam_dm.py` `mmdit_kw`** · **`main/conf/config.yaml` `srccam_dropout`** (R941): MMDiT srccam 토큰 dropout 을 config 로 (null = 모델 기본 0.1, 예전 그대로).
 - **`latentcam/scripts/eval_testset.py` `--noise-per-entry`** · **`main/train_latent_cam_dm.py` `sample(generator=list)`** (R932): x_T 를 표본별 (seed, 이름 crc32) generator 로 — 배치 구성·subset 과 무관하게 같은 표본은 같은 노이즈 (충돌 세그만 골라 guidance 로 다시 생성할 때 base 재현). 기본 꺼짐 = 배치별 (seed+step) 그대로.
 - **`latentcam/scripts/eval_testset.py` `--drop-geo`** · **`models/camera_diffusion_model_mmdit_v2.py` `force_drop_dv`** (R929): 추론에서 geometry 토큰 (dense depth+srccam) 을 학습 dropout 과 같은 null (dkeep=0) 로. condition 하나씩 빼기 추론 ablation 용. 기본 꺼짐.

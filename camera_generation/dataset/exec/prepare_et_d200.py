@@ -138,7 +138,8 @@ def stage_infer(a):
     from run_director_vista import build_diffuser, build_char_feat, make_get_matrix
     os.makedirs(a.eval_out, exist_ok=True)
     diffuser, config, device = build_diffuser(path.abspath(a.ckpt), "cuda",
-                                              [f"dataset/standardization={STD}", "diffuser/network/module=ca_director"])
+                                              [f"dataset/standardization={STD}", "diffuser/network/module=ca_director",
+                                               *[o for o in a.et_overrides.split(",") if o]])   # [R944] 예 dataset.char.num_feats=12 (OBB 12 채널 char)
     num_cams = int(config.dataset.num_cams); assert num_cams == 49, num_cams
     std = {k: list(v) for k, v in config.dataset.standardization.items() if k.startswith(("norm_", "shift_"))}
     get_matrix = make_get_matrix(config).get_matrix
@@ -209,6 +210,7 @@ if __name__ == "__main__":
     ap.add_argument("--corpus", default=C)              # [R352] 다른 코퍼스 (기본 = Dataset-v1 d200)
     ap.add_argument("--prompts_file", default=PROMPTS)  # [R476]
     ap.add_argument("--std_name", default=STD)          # [R476]
+    ap.add_argument("--et_overrides", default="")       # [R944] infer 의 추가 hydra override (쉼표 구분). "" = 예전 그대로
     ap.add_argument("--split_tag", default="")          # [R476] 예 "noroll_" → seg_list_dynpose_s91_noroll_{train,test}.txt
     ap.add_argument("--clip_seq_root", default=CLIP_SEQ)  # [R476] <root>/<split>/<scene>__<idx>_caption.npy (예 clatr_dynpose_v5f50k_v2/seq)
     ap.add_argument("--track_file", default=TRACK)      # [R352] 예 target_track_molmo2.npz

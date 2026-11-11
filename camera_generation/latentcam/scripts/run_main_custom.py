@@ -87,11 +87,14 @@ def build(jobs, work):
     return corp
 
 
-def infer(corp, work, gpu, seed):
+def infer(corp, work, gpu, seed, run=MAIN_RUN, ck=MAIN_CK):
     sets = [f"dl3dv_root={corp}", f"meta_csv={corp}/meta_dynpose.csv", f"train_seg_list={corp}/segs.txt", f"test_seg_list={corp}/segs.txt", "prompts_file=prompts_custom.json",
-            "prompts_file_mix=null", "text_emb_cache_path=null", "text_emb_cache_mix_path=null", f"peav_video_cache_dir={work}/molmo2/video", f"peav_text_cache={work}/molmo2/prefill.pt"]
+            "prompts_file_mix=null", "text_emb_cache_path=null", "text_emb_cache_mix_path=null"]
+    cfg = open(f"{LC}/results/{run}/config.yaml").read()
+    if "\npeav_layer: null" not in cfg:   # Molmo2 를 쓰는 모델만 캐시 경로를 준다 (T+G 처럼 visual 이 없는 모델에 주면 켜져 버린다)
+        sets += [f"peav_video_cache_dir={work}/molmo2/video", f"peav_text_cache={work}/molmo2/prefill.pt"]
     env = {**os.environ, "PYTHONPATH": f"{LC}:{LC}/main", "OMP_NUM_THREADS": "8", "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True", "EVAL_T5_CACHE": "1", "EVAL_T5_DEVICE": "cpu"}
-    rc = subprocess.call([PL, "scripts/eval_testset.py", "--run", f"results/{MAIN_RUN}", "--ckpt", MAIN_CK, "--gpu", gpu, "--sample-seeds", str(seed), "--out", f"{work}/eval/seed{{seed}}",
+    rc = subprocess.call([PL, "scripts/eval_testset.py", "--run", f"results/{run}", "--ckpt", ck, "--gpu", gpu, "--sample-seeds", str(seed), "--out", f"{work}/eval/seed{{seed}}",
                           "--noise-per-entry", "--skip-clatr", *sum([["--set", x] for x in sets], [])], cwd=LC, env=env, stdout=open(f"{work}/infer.log", "w"), stderr=subprocess.STDOUT)
     if rc:
         raise SystemExit(f"추론 실패 → {work}/infer.log")
@@ -110,7 +113,7 @@ def save(j, ev, out, gpu):
     open(f"{d}/pred/test_valid.txt", "w").write(dst + "\n")
     foot = f"{'object-centric' if j['oc'] else 'free'} | {j['text']}"
     rc = subprocess.call([PV, "viz/render_pred_depth_warp.py", "--video", j["video"], "--entries", j["key"], "--name_prefix", "dynpose", "--eval_data", "/data1/cympyc1785/data/DynPose-100K",
-                          "--cloud_source", "memory", "--eval_dir", f"Ours (main)={d}/pred", "--corpus_root", C6, "--cloud_root", f"{DS}/out_dynpose_v5nd", "--no_reel", "--no_gt", "--footer", foot,
+                          "--cloud_source", "memory", "--eval_dir", f"Ours ({j.get('model_tag', 'main')})={d}/pred", "--corpus_root", C6, "--cloud_root", f"{DS}/out_dynpose_v5nd", "--no_reel", "--no_gt", "--footer", foot,
                           "--out_dir", f"{d}/warp"], cwd=DS, env={**os.environ, "CUDA_VISIBLE_DEVICES": gpu}, stdout=open(f"{d}/warp.log", "w"), stderr=subprocess.STDOUT)
     mp4 = sorted(f for f in os.listdir(f"{d}/warp") if f.endswith("__warp.mp4")) if osp.isdir(f"{d}/warp") else []
     if rc or not mp4:
@@ -123,6 +126,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--video"); ap.add_argument("--subject", default=""); ap.add_argument("--text"); ap.add_argument("--oc", type=int, default=1)
     ap.add_argument("--name", default=None); ap.add_argument("--jobs", default=None, help="tsv: name · video · subject · oc · text")
+    ap.add_argument("--run", default=MAIN_RUN, help="latentcam/results 아래 run 폴더 (기본 main)"); ap.add_argument("--ckpt", default=MAIN_CK)
     ap.add_argument("--gpu", required=True); ap.add_argument("--seed", type=int, default=42); ap.add_argument("--out", default=OUT_DEFAULT)
     a = ap.parse_args()
     assert a.gpu in list("012345"), "GPU 는 0~5 만"
@@ -133,11 +137,14 @@ def main():
         oc = bool(int(r.get("oc", 1))); info = resolve(r["video"], r.get("subject") or "", oc)
         name = r.get("name") or f"{r['video'][:8]}_{info['anchor'] or 'free'}_{re.sub('[^a-z0-9]+', '_', r['text'].lower())[:40].strip('_')}"
         jobs.append(dict(name=name, video=r["video"], subject=r.get("subject") or "", oc=oc, text=r["text"], vv=f"{r['video']}-j{i:02d}", **info))
+    tag = "main" if a.run == MAIN_RUN else (re.search(r"nodrop_([A-Z]+)_", a.run).group(1) if re.search(r"nodrop_([A-Z]+)_", a.run) else a.run[:15])
+    for j in jobs:
+        j["model_tag"] = tag
     stamp = time.strftime("%Y%m%d_%H%M%S"); work = f"{R}/tmp/run_main/{stamp}"; os.makedirs(work, exist_ok=True)
-    corp = build(jobs, work); ev = infer(corp, work, a.gpu, a.seed); ok = 0
+    corp = build(jobs, work); ev = infer(corp, work, a.gpu, a.seed, a.run, a.ckpt); ok = 0
     for j in jobs:
         ok += save(j, ev, a.out, a.gpu)
-        json.dump({**j, "model_run": MAIN_RUN, "ckpt": MAIN_CK, "seed": a.seed, "work": work, "made": stamp}, open(f"{a.out}/{j['name']}/job.json", "w"), ensure_ascii=False, indent=1)
+        json.dump({**j, "model_run": a.run, "ckpt": a.ckpt, "seed": a.seed, "work": work, "made": stamp}, open(f"{a.out}/{j['name']}/job.json", "w"), ensure_ascii=False, indent=1)
     print(f"done {ok} / {len(jobs)} → {a.out}  (작업 폴더 {work})")
 
 

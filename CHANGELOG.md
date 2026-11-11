@@ -10,6 +10,8 @@
 ## [Unreleased]
 
 ### Added
+- **`dataset/lbm/render.py` · `viz/render_pred_depth_warp.py` `--dyn_mask_dir`** (R984, 기본 None = 예전): memory cloud 에서 recon 의 dynamic mask 를 지정 폴더 (예 `dynamic_mask_r984` — SAM3 역방향 전파로 soapbox cart 0~10 프레임 보강) 로 바꾸고 static mask 에서 그 영역을 뺀다. npz 경로에서는 assert.
+- **`dataset/eval/subject_inview.py` `--tru` `--cloud_source`** (R986, 기본 0 / npz = 예전): TRUMANS 세그도 계산 (graph_root·eval_data 를 TRUMANS 로), cloud.npz 가 없는 씬은 memory 로 굽기. arm 이름이 GT 로 시작하면 `_transforms_ref.json` (GT 카메라) 을 읽는다.
 - **`dataset/lbm/render.py` · `viz/render_pred_depth_warp.py` `--dyn_erode` `--dyn_edge_ratio` `--static_edge_ratio` `--static_edge_band`** (R977, 기본 0 = 예전 그대로): `--cloud_source memory` 에서 점군을 굽기 전 dynamic mask 를 N px 깎고, dynamic 픽셀 중 5x5 깊이 max/min 비 > 값을 버리며, 원래 dynamic mask 둘레 band px 안 static 픽셀도 같은 비로 거른다 — soapbox 카트·사람 테두리 줄무늬 (flying pixel) 정리 (사용자 11-11 "mask 테두리 trimming"). `viz/viser_cloud.py` 에 `--cloud_source memory` + 같은 trim 인자 (기본 npz = 예전).
 - **`dataset/eval/subject_inview.py` `--occl_down` `--frame_stride` `--threads`** (R966): 가림 판정 depth 를 1/N 해상도로, 프레임 간격, 워커 torch 스레드 수 (CPU 경합 방지) · as_completed 진행 표시.
 - **`dataset/eval/gendop_release_infer.py` `--video_cond_r945`** (R975, 기본 "" = 예전 그대로): GenDoP 영상 조건판 ckpt (R945 — 49 프레임 CLIP 8x8 캐시 → 프레임별 query 4 개, `num_cond_tokens` 469) 추론. rgb·depth 자리에 캐시 특징을 넣고 `video_cond.patch(model)` 로 encode_cond 를 바꾼다.

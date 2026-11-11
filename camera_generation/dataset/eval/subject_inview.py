@@ -61,7 +61,7 @@ def scene_rows(item):
     scene, entries = item
     args = E.build_parser().parse_args(["--ref_eval_dir", A.ref_eval_dir, "--name_prefix", "dynpose", "--cloud_root", A.graph_root, "--corpus_root", A.corpus,
                                         "--eval_data", A.eval_data, "--prompts_name", A.prompts_name, "--allow_empty_dynamic_mask", "--skip_scene_errors",
-                                        "--cloud_source", "npz", "--device", "cuda"])
+                                        "--cloud_source", A.cloud_source, "--device", "cuda"])
     graph, renderer, recon, why = E.open_scene(args, scene)
     if graph is None:
         return [], [f"{scene}: {why}"]
@@ -72,7 +72,7 @@ def scene_rows(item):
             skipped.append(f"{name}: 노드 {sid} 없음"); continue
         sub = subject_point_mask(renderer.indices, subject_track_volume(recon, node))
         for label, folder in A.arms.items():
-            p = osp.join(folder, "test", f"{name}_transforms_pred.json")
+            p = osp.join(folder, "test", f"{name}_transforms_{'ref' if label.startswith('GT') else 'pred'}.json")   # [R986] GT 로 시작하는 arm = ref json (GT 카메라)
             if not osp.isfile(p):
                 continue
             poses = E.load_c2w(p); fr = sorted(set(range(0, len(poses), A.frame_stride)) | {len(poses) - 1}) if A.frame_stride > 1 else None
@@ -90,6 +90,8 @@ def main():
     ap.add_argument("--graph_root", default=osp.join(DS, "out_dynpose_v5nd")); ap.add_argument("--eval_data", default="/data1/cympyc1785/data/DynPose-100K-nd")
     ap.add_argument("--corpus", default="/data1/cympyc1785/data/DynPose-LBM/latentcam_dynpose_v6_full"); ap.add_argument("--prompts_name", default="prompts_vlmfin.json")
     ap.add_argument("--occlusion", type=int, default=1); ap.add_argument("--occl_down", type=int, default=4); ap.add_argument("--frame_stride", type=int, default=4)
+    ap.add_argument("--tru", type=int, default=0)
+    ap.add_argument("--cloud_source", default="npz", choices=["npz", "memory"])   # [R986] TRUMANS 는 cloud.npz 가 155/1148 만 있다 → memory (recon 에서 굽기)
     a = ap.parse_args()
     if not a.occlusion and a.frame_stride == 4:
         a.frame_stride = 1   # 투영만이면 싸니 49 프레임 전부
@@ -97,7 +99,7 @@ def main():
     os.environ["CUDA_VISIBLE_DEVICES"] = a.gpu
     by = defaultdict(list)
     for n in open(a.entries).read().split():
-        if n.startswith("dynpose_tru_") or not n.startswith("dynpose_"):
+        if (n.startswith("dynpose_tru_") and not a.tru) or not n.startswith("dynpose_"):   # [R986] --tru 1 이면 TRUMANS 세그도 (graph_root·eval_data 를 TRUMANS 로)
             continue
         v, k = n[len("dynpose_"):].rsplit("_", 1); by[v].append((n, k))
     rows, skipped = [], []

@@ -402,7 +402,8 @@ def open_renderer(args, out_root: str, graph: dict = None, want_recon: bool = Tr
                bool(getattr(args, "allow_empty_dynamic_mask", False)),
                bool(getattr(args, "allow_no_seg", False)),
                scale_key, int(getattr(args, "dyn_erode", 0) or 0), float(getattr(args, "dyn_edge_ratio", 0) or 0),
-               float(getattr(args, "static_edge_ratio", 0) or 0), int(getattr(args, "static_edge_band", 0) or 0))
+               float(getattr(args, "static_edge_ratio", 0) or 0), int(getattr(args, "static_edge_band", 0) or 0),
+               getattr(args, "dyn_mask_dir", None))
         hit = _CLOUD_CACHE.get(key)
         if hit is not None and (hit["recon"] is not None or not want_recon):
             # 렌더러는 **새로** 만든다 — `subject_mask` 가 이전 호출에서 새어 오면 안 된다.
@@ -412,6 +413,7 @@ def open_renderer(args, out_root: str, graph: dict = None, want_recon: bool = Tr
             clear_cloud_cache()          # 씬(또는 인자)이 바뀌었다 — 한 씬분만 들고 있는다
 
     if source == "npz":
+        assert not getattr(args, "dyn_mask_dir", None), "--dyn_mask_dir 는 --cloud_source memory 에서만 먹는다 (cloud.npz 는 이미 구워져 있다)"
         cloud_path = path.join(out_root, video, "cloud.npz")
         assert path.isfile(cloud_path), (
             f"cloud.npz 가 없다. 먼저 `python -m lbm.cloud --video {video}` "
@@ -428,6 +430,17 @@ def open_renderer(args, out_root: str, graph: dict = None, want_recon: bool = Tr
     from .cloud import cloud_from_recon, import_vista4d as _import_vista4d      # noqa: PLC0415
 
     recon = _load_recon()
+    dmd = getattr(args, "dyn_mask_dir", None)
+    if dmd:   # [R984] 사용자 11-11 "soapbox 처음 몇 프레임에 cart 가 segmentation 으로 안 잡혀" — 배포본 dynamic_mask 대신 다른 폴더 (예 dynamic_mask_r984 = 원본 ∪ SAM3 tracker cart).
+        # 이름만 주면 recon_and_seg/<video>/<이름>, 절대 경로면 그대로. static_mask 는 새 dynamic 을 뺀다 (배포본 static_mask 폴더가 없으면 원래 ~dynamic 이라 = ~새 dynamic). 기본 None = 예전 그대로.
+        import cv2                                                             # noqa: PLC0415
+        from os import listdir                                                 # noqa: PLC0415
+        folder = dmd if path.isabs(dmd) else path.join(args.eval_data, "eval_data", "recon_and_seg", video, dmd)
+        files = sorted(f for f in listdir(folder) if f.endswith(".png"))
+        dm = np.stack([cv2.imread(path.join(folder, f), cv2.IMREAD_GRAYSCALE) > 127 for f in files])
+        assert dm.shape == np.asarray(recon["dynamic_mask"]).shape, f"--dyn_mask_dir 모양 불일치 {dm.shape} vs {np.asarray(recon['dynamic_mask']).shape}"
+        recon = dict(recon); recon["dynamic_mask"] = dm
+        recon["static_mask"] = np.asarray(recon["static_mask"]) & ~dm
     scale = graph["scale"]
     rc = recon
     er = int(getattr(args, "dyn_erode", 0) or 0)

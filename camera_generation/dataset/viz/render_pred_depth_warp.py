@@ -325,6 +325,7 @@ def build_parser():
     parser.add_argument("--dyn_edge_ratio", type=float, default=0.0)   # [R977] dynamic 점 중 5x5 깊이 max/min 비 > 이 값 (예 1.05) 은 버림 (0 = 예전)
     parser.add_argument("--static_edge_ratio", type=float, default=0.0)   # [R977] static 점 중 5x5 깊이 max/min 비 > 이 값 은 버림 — trimming 뒤 남은 줄무늬 (0 = 예전)
     parser.add_argument("--static_edge_band", type=int, default=0)   # [R977] static_edge_ratio 를 원래 dynamic mask 둘레 N px 안에서만 (0 = 화면 전체)
+    parser.add_argument("--dyn_mask_dir", default=None)   # [R984] --cloud_source memory 에서 배포본 dynamic_mask 대신 쓸 폴더 (이름이면 recon_and_seg/<video>/ 아래, 예 dynamic_mask_r984). None = 예전
     parser.add_argument("--dyn_erode", type=int, default=0)   # [R977] --cloud_source memory 에서 dynamic mask 를 N px 깎아 테두리 점 제거 (0 = 예전)
     # 시간 누적(TP) 대 그-프레임-점만(NTP). 기본 auto = `--allow_no_seg` 일 때만 NTP.
     # WHY auto: dynamic 점이 0개인 점군은 전 점이 전 프레임 visible 이라 TP 가 움직이는 피사체를

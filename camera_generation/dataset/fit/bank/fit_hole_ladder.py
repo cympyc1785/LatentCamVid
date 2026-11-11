@@ -2363,6 +2363,8 @@ def build_parser():
     parser.add_argument("--seg_root", default=None, type=str)
     parser.add_argument("--seg_static_root", default=None, type=str)
     add_cloud_source_args(parser)
+    # [R990] --cloud_source memory 에서 배포본 dynamic_mask 대신 쓸 폴더 (lbm.render.open_renderer 가 읽는다, 이름이면 recon_and_seg/<video>/ 아래). None = 예전 그대로.
+    parser.add_argument("--dyn_mask_dir", default=None)
 
     parser.add_argument("--video", required=True, type=str)
     # 출력 폴더 이름. `emit_bank.py --bank_dir` 과 같은 값을 쓴다. 예전엔 여기가 하드코딩이라

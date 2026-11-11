@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- **`dataset/fit/bank/sample_camera_bank.py` · `fit_hole_ladder.py` `--dyn_mask_dir`** (R990, 기본 None = 예전): 뱅크 tau·fit 이 recon 의 dynamic mask 대신 지정 폴더 mask 로 점군을 굽는다 (soapbox cart 앞 프레임 보강 mask). `configs/bank/r990_soapbox_tor.json` (soapbox track_orbit_right · cart dyn_0 GT fit).
 - **`dataset/viz/viser_cloud.py` `--device`** (R990, 기본 cuda = 예전): memory cloud 를 구울 장치 — GPU 가 꽉 찼을 때 cpu 로 띄운다.
 - **`dataset/viz/viser_cloud.py` `--dyn_mask_dir`** (R988, 기본 None = 예전): memory cloud 의 dynamic mask 폴더 (soapbox `dynamic_mask_r988` = 타고 있는 두 사람 + cart 합쳐 빈틈 메운 mask).
 - **`dataset/lbm/render.py` · `viz/render_pred_depth_warp.py` `--dyn_mask_dir`** (R984, 기본 None = 예전): memory cloud 에서 recon 의 dynamic mask 를 지정 폴더 (예 `dynamic_mask_r984` — SAM3 역방향 전파로 soapbox cart 0~10 프레임 보강) 로 바꾸고 static mask 에서 그 영역을 뺀다. npz 경로에서는 assert.

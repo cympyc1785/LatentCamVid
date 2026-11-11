@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- **`dataset/eval/subject_inview.py`** (R966) SiF visible 점 개수 판: 프레임마다 (화면 안 · 카메라 앞 · 안 가려진 subject 점 수) / (subject 점 전체). 가림 = 그 프레임 점군 렌더 depth 와 비교 (여유 0.02·S, `occlusion_series` 와 같음), `--occlusion 0` 이면 투영만. 기존 `subject_visible_*` (화면 안 실루엣 중 가림 비율 — 화면 밖은 안 깎음) 과 다른 열이라 기존 표는 그대로.
 - **`latentcam/scripts/run_main_custom.py`** (R958) 영상 · subject (앵커 id 또는 이름) · 카메라 문장 · object-centric 여부 · GPU 를 주면 main 모델 (v6 main, last.pth) 로 바로 생성하고 depth warp 까지 `results/run_main/<name>/` 에 저장 (`job.json` 에 입력·해석된 세그·모델·seed). 원 코퍼스는 안 쓰고 job 마다 링크 코퍼스를 만든다 (기준 세그 track·box·Molmo2·dense depth 재사용, 문장만 교체, umT5 즉석). `--oc 0` 이면 track·box valid False 사본 + Molmo2 빈 문장 (학습 때 free 와 같음). `--jobs <tsv>` 로 여러 개를 모델 한 번 올려 처리.
 - **`dataset/viz/source_grid.py`** (R957) 번호 붙인 4x4 source 격자 영상 (16 개씩 `<prefix>_pNN.mp4` + `index.tsv`). `--seg_list` 모드 = 코퍼스 `images_4` + 대표 object-centric 세그 앵커 mask 윤곽 · edge 프레임 수 (앵커·mask 는 `pred_collision_rate._anchor_of`/`_subject_masks` 그대로), `--videos_tsv` 모드 = 코퍼스 밖 mp4 (keeper 등) 49 프레임 균등 추출. R954 충돌 영상 격자에 이어 두 번째 쓰임이라 승격.
 - **`dataset/exec/prepare_et_d200.py` `--et_overrides`** (R944): E.T. infer 에 추가 hydra override (예 `dataset.char.num_feats=12` — OBB 12 채널 char 로 학습한 ckpt). 기본 빈 값 = 기존 그대로.

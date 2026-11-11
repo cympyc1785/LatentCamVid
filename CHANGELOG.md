@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- **`dataset/eval/gendop_release_infer.py` `--video_cond_r945`** (R975, 기본 "" = 예전 그대로): GenDoP 영상 조건판 ckpt (R945 — 49 프레임 CLIP 8x8 캐시 → 프레임별 query 4 개, `num_cond_tokens` 469) 추론. rgb·depth 자리에 캐시 특징을 넣고 `video_cond.patch(model)` 로 encode_cond 를 바꾼다.
 - **`latentcam/scripts/run_main_custom.py`** `--run` · `--ckpt` (기본 = main 그대로): main 외 run (예 dropout 0 ablation T+G) 으로도 돌린다. run 의 config 가 `peav_layer: null` (Molmo2 안 씀) 이면 Molmo2 캐시 경로를 넘기지 않는다. warp 열 이름 = `Ours (<모델 tag>)`.
 - **`dataset/eval/subject_inview.py`** (R966) SiF visible 점 개수 판: 프레임마다 (화면 안 · 카메라 앞 · 안 가려진 subject 점 수) / (subject 점 전체). 가림 = 그 프레임 점군 렌더 depth 와 비교 (여유 0.02·S, `occlusion_series` 와 같음), `--occlusion 0` 이면 투영만. 기존 `subject_visible_*` (화면 안 실루엣 중 가림 비율 — 화면 밖은 안 깎음) 과 다른 열이라 기존 표는 그대로.
 - **`latentcam/scripts/run_main_custom.py`** (R958) 영상 · subject (앵커 id 또는 이름) · 카메라 문장 · object-centric 여부 · GPU 를 주면 main 모델 (v6 main, last.pth) 로 바로 생성하고 depth warp 까지 `results/run_main/<name>/` 에 저장 (`job.json` 에 입력·해석된 세그·모델·seed). 원 코퍼스는 안 쓰고 job 마다 링크 코퍼스를 만든다 (기준 세그 track·box·Molmo2·dense depth 재사용, 문장만 교체, umT5 즉석). `--oc 0` 이면 track·box valid False 사본 + Molmo2 빈 문장 (학습 때 free 와 같음). `--jobs <tsv>` 로 여러 개를 모델 한 번 올려 처리.

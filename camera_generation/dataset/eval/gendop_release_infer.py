@@ -294,6 +294,11 @@ def main(args):
     opt.pose_length = args.pose_length   # 30 = 릴리즈 학습 길이 (기본), 49 = 우리 코퍼스 길이
     # eval.py:311-313 과 같은 매핑. 591 = 77(text) + 257(image) + 257(depth).
     opt.num_cond_tokens = 591 if args.cond_mode == "depth+image+text" else 77
+    VC = None
+    if args.video_cond_r945:   # [R975] 영상 조건판 (R945: 49 프레임 CLIP 8x8 캐시 → 프레임별 query 4 개) — 기본 "" = 예전 그대로
+        import importlib.util as _iu
+        _sp = _iu.spec_from_file_location("video_cond", args.video_cond_r945); VC = _iu.module_from_spec(_sp); _sp.loader.exec_module(VC)
+        opt.num_cond_tokens = 77 + 2 * 49 * VC.Q
 
     monkey_patch_transformers()
     # None = auto: 학습 길이(30) 그대로면 예전과 bit-identical, 넘겨 요구할 때만 EOS 를 막는다.
@@ -318,6 +323,8 @@ def main(args):
     torch.cuda.manual_seed_all(args.seed)
 
     model = LMM(opt)
+    if VC is not None:
+        VC.patch(model)
     ckpt = load_file(args.resume, device="cpu")
     model.load_state_dict(ckpt, strict=False)
     device = torch.device("cuda")
@@ -350,7 +357,7 @@ def main(args):
             # depth 는 cpu 로 둔다 — `models.py:211` 이 encoder device 로 직접 옮긴다.
             conds = [texts,
                      torch.stack([job["rgb"] for job in pending]).to(device),
-                     torch.stack([job["depth"] for job in pending])]
+                     torch.stack([job["depth"] for job in pending]).to(device) if VC is not None else torch.stack([job["depth"] for job in pending])]
         with torch.no_grad(), torch.autocast(device_type="cuda", dtype=torch.float16):
             try:
                 tokens = model.generate(conds, max_new_tokens=opt.test_max_seq_length, clean=True)
@@ -411,7 +418,10 @@ def main(args):
             text = json.load(file)[args.text_key]
         job = dict(kind=kind, scene=scene, name=name, cap_path=cap_path,
                    out_path=out_path, text=text, rgbd=rgbd)
-        if rgbd is not None:
+        if VC is not None:   # [R975] rgb·depth 자리 = 영상 CLIP 캐시 (49,64,1280)
+            z = np.load(f"{VC.CACHE}/{scene}.npz"); job["rgbd"] = ("cache", "cache")
+            job["rgb"] = torch.from_numpy(z["rgb"].astype(np.float32)); job["depth"] = torch.from_numpy(z["depth"].astype(np.float32))
+        elif rgbd is not None:
             job["rgb"] = standard_image(rgbd[0], opt.target_height, opt.target_width,
                                         args.rgbd_fit)
             job["depth"] = standard_depth(rgbd[1], opt.target_height, opt.target_width,
@@ -479,6 +489,7 @@ if __name__ == "__main__":
     # (vista4d_<scene>_<idx>_caption.json / dynpose_<scene>_<idx>_caption.json).
     parser.add_argument("--eval_dir_prefix", default="vista4d")
     # text_rgbd ckpt 분기. 'text' 는 기존 동작 그대로 (bit-identical).
+    parser.add_argument("--video_cond_r945", default="")   # [R975] tmp/r945/video_cond.py 경로 — 영상 조건판 ckpt 추론
     parser.add_argument("--cond_mode", default="text",
                         choices=["text", "depth+image+text"])
     # depth+image+text 일 때 RGB/depth 를 찾는 곳: <gen_root>/<scene>/<name>/<monst3r_sub>/

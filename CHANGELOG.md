@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- **`dataset/viz/viser_cloud.py` `--device`** (R990, 기본 cuda = 예전): memory cloud 를 구울 장치 — GPU 가 꽉 찼을 때 cpu 로 띄운다.
 - **`dataset/viz/viser_cloud.py` `--dyn_mask_dir`** (R988, 기본 None = 예전): memory cloud 의 dynamic mask 폴더 (soapbox `dynamic_mask_r988` = 타고 있는 두 사람 + cart 합쳐 빈틈 메운 mask).
 - **`dataset/lbm/render.py` · `viz/render_pred_depth_warp.py` `--dyn_mask_dir`** (R984, 기본 None = 예전): memory cloud 에서 recon 의 dynamic mask 를 지정 폴더 (예 `dynamic_mask_r984` — SAM3 역방향 전파로 soapbox cart 0~10 프레임 보강) 로 바꾸고 static mask 에서 그 영역을 뺀다. npz 경로에서는 assert.
 - **`dataset/eval/subject_inview.py` `--tru` `--cloud_source`** (R986, 기본 0 / npz = 예전): TRUMANS 세그도 계산 (graph_root·eval_data 를 TRUMANS 로), cloud.npz 가 없는 씬은 memory 로 굽기. arm 이름이 GT 로 시작하면 `_transforms_ref.json` (GT 카메라) 을 읽는다.

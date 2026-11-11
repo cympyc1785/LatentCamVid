@@ -150,7 +150,7 @@ class Server:
         out = []
         for path_poses in req["poses"]:
             P = np.asarray(path_poses, dtype=np.float64)
-            area, vis, cen = [], [], []
+            area, vis, cen, ins = [], [], [], []   # [R994] ins = 정점 중 카메라 앞·화면 안 비율 (SiF mesh visible 의 화면 안 항)
             for f in frames:
                 c2w = P[f]; R, t = c2w[:3, :3], c2w[:3, 3]
                 pc = (V[f].astype(np.float64) - t) @ R          # world -> cam (OpenCV)
@@ -173,6 +173,7 @@ class Server:
                             ero &= np.roll(np.roll(dil, dy, 0), dx, 1)
                     mask = ero[1:-1, 1:-1] | mask
                 n_pix = int(mask.sum())
+                ins.append(float(ok.sum()) / float(max(len(ok), 1)))
                 area.append(n_pix / float(gw * gh))
                 if n_pix == 0:
                     vis.append(0.0); cen.append(None); continue
@@ -187,7 +188,7 @@ class Server:
                     if self.hit(t, d, max(dist - margin, 1e-3)) == float("inf"):
                         seen += 1
                 vis.append(seen / float(len(pick)))
-            out.append({"area": area, "visible": vis, "center": cen})
+            out.append({"area": area, "visible": vis, "center": cen, "inscreen": ins})
         return {"ok": True, "rows": out}
 
     def profile(self, req):

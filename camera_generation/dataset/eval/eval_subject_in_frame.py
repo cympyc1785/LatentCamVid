@@ -174,8 +174,11 @@ def mesh_columns(row: dict, renderer, poses, args, ray, frames=None):
     K = np.asarray(renderer.K_src[0], dtype=np.float64)
     # [R885] `frames` = 샘플 프레임 (`--sif_frame_stride`). None (기본) = 49 전부 = 기존 동작.
     m = mesh_screen_series(ray, poses, list(range(len(poses))) if frames is None else list(frames), (K[0, 0], K[1, 1], K[0, 2], K[1, 2]),
-                           renderer.width, renderer.height, args.center_box)
+                           renderer.width, renderer.height, args.center_box, n_occ=int(getattr(args, "mesh_n_occ", 24)))
     vis = m["visible"]
+    # [R994] SiF mesh visible (사용자 11-12): 사람 mesh 정점 전체 중 "화면 안 × 정적 장면에 안 가려진" 비율의 프레임 평균
+    #   = inscreen (화면 안 정점 비율) × visible (화면 안 정점 표본 n_occ 개에서 카메라→정점 광선이 정적 BVH 에 안 막힌 비율)
+    row["sif_visible_mesh"] = float(np.nanmean(m["inscreen"] * vis)) if np.isfinite(m["inscreen"]).any() else float("nan")
     row.update({"subject_screen_source": "mesh",
                 "subject_in_frame": float(np.mean(m["in_box"])),
                 "subject_pixel_coverage": float(np.median(m["area"])),
@@ -770,6 +773,7 @@ def build_parser():
     # 행에 sif_frame_stride·sif_n_frames). render_batch_size = render_frame 점 chunk (1e7 = 기본). group = 같은 프레임의 카메라
     # (arm 전부 + gt) 를 점 gather 한 번으로 묶어 렌더 (색 생략, subject mask GPU 상주; 값은 기존과 같은 연산).
     parser.add_argument("--sif_frame_stride", type=int, default=1)
+    parser.add_argument("--mesh_n_occ", type=int, default=24)   # [R994] mesh raycast 가림 광선 수 (프레임당 화면 안 사람 정점 균등 표본). 기본 24 = 예전
     parser.add_argument("--render_batch_size", type=float, default=1e7)
     parser.add_argument("--sif_group_render", action="store_true", default=False)
     return parser

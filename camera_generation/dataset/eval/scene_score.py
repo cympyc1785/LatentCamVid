@@ -277,6 +277,9 @@ def frac_rate(rows, labels, boxes):
         if R:
             out[lab] = {"n": len(R), **{f"sif_{k}_b{int(round(b * 100))}": float(np.mean([r[f"sif_{k}_b{int(round(b * 100))}"] for r in R]))
                                         for b in boxes for k in ("frac", "rate")}}
+            vv = [r["sif_visible_mesh"] for r in R if r.get("sif_visible_mesh") is not None and r["sif_visible_mesh"] == r["sif_visible_mesh"]]
+            if vv:   # [R994] SiF mesh visible (mesh 행에만 있음 — 없으면 키를 안 넣어 예전 출력 그대로)
+                out[lab]["sif_visible_mesh"] = float(np.mean(vv)); out[lab]["n_visible_mesh"] = len(vv)
     return out
 
 

@@ -150,7 +150,7 @@ def open_mesh_clip(out_root: str, video: str, verts: bool = True, client=None):
     return client, video, np.asarray(grid["anchor_c2w"], dtype=np.float64)
 
 
-def mesh_screen_series(ray, poses, frames, K, W, H, center_box: float, grid=(128, 72)):
+def mesh_screen_series(ray, poses, frames, K, W, H, center_box: float, grid=(128, 72), n_occ: int = 24):
     """이 코드가 답하는 질문: "이 궤적에서 사람 GT mesh 실루엣은 프레임마다 어디에·얼마나·얼마나 안 가려져 보이나".
 
     `ray` = `open_mesh_clip` 반환값. `poses` = 점군 world **OpenCV** c2w (F,4,4), `frames` = 잴 프레임
@@ -159,8 +159,10 @@ def mesh_screen_series(ray, poses, frames, K, W, H, center_box: float, grid=(128
     center ([x,y] 0~1 또는 None), in_box (중심이 `center_box` 상자 안). 프레임 접기(mean/median)는 호출자 몫.
     """
     client, clip, anchor = ray
-    row = client.screen(clip, [anchor @ np.asarray(poses)], frames, K, W, H, gw=grid[0], gh=grid[1])[0]
+    row = client.screen(clip, [anchor @ np.asarray(poses)], frames, K, W, H, gw=grid[0], gh=grid[1], n_occ=n_occ)[0]
     lo, hi = (1 - center_box) / 2, 1 - (1 - center_box) / 2
     inb = [c is not None and lo <= c[0] <= hi and lo <= c[1] <= hi for c in row["center"]]
     return {"area": np.asarray(row["area"], dtype=float), "visible": np.asarray(row["visible"], dtype=float),
-            "center": row["center"], "in_box": inb}
+            "center": row["center"], "in_box": inb,
+            # [R994] 정점 중 화면 안 비율 (예전 서버면 없음 → NaN). SiF mesh visible = inscreen × visible (프레임별)
+            "inscreen": np.asarray(row.get("inscreen", [np.nan] * len(row["area"])), dtype=float)}

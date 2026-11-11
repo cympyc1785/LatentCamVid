@@ -131,8 +131,10 @@ class RaycastClient:
         try:
             self._call({"op": "shutdown"})
         finally:
-            if path.exists(self.reg):
+            try:   # [R994] 같은 recording 을 여러 worker 가 끄면 registry 가 먼저 지워질 수 있다 (FileNotFoundError 로 채점 전체가 죽던 것)
                 os.remove(self.reg)
+            except FileNotFoundError:
+                pass
 
 
 # ── [R487·R795] subject 화면 지표를 GT 사람 mesh 로 (뱅크 fit 과 eval 이 같은 코드를 탄다) ──────────────────

@@ -229,7 +229,8 @@ def cloud_from_recon(recon: dict, vista4d, *, video: str, eval_data: str,
             "preprocess": bool(preprocess), "depth_outliers": depth_outliers,
             "ignore_sky_mask": bool(ignore_sky_mask),
             "dynamic_mask_frac": dyn_frac,
-            "num_dynamic": int((visible.sum(dim=1) == 1).sum()),
+            # [11-12 sota-gaps] bool (n,f) 를 통째로 int64 로 올리면 720p 49 프레임에서 ~15 GB 가 한 번에 잡혀 OOM → 행 묶음별로 센다 (값 동일)
+            "num_dynamic": int(sum(int((visible[i:i + 4_000_000].sum(dim=1) == 1).sum()) for i in range(0, visible.shape[0], 4_000_000))),
             "cam_c2w": np.asarray(recon["cam_c2w"]).astype(np.float32), "K": K.astype(np.float32),
         },
     }

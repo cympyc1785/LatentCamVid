@@ -70,6 +70,7 @@
 - **`dataset/configs/bank/`** v5f 2차 재구축·pool·TRUMANS 설정: `v5f_r8{a,b}_{test,all}.json` · `v5f_r8a2_test.json` (R730 subject 재선정·7번형 track_ 재fit), `v5f_pool.json` (R735 pool 확장, v5f route + 앵커 후보 고정), `r727_trumans_g20_hdrift.json` (TRUMANS track 수평 이동 판정 재fit).
 
 ### Fixed
+- **`dataset/lbm/cloud.py` `num_dynamic` 집계** (R995): memory cloud 에서 visible bool 행렬 전체를 int64 로 올려 세다 14.7 GB OOM → 400 만 행씩 나눠 센다 (값 동일).
 - **`latentcam/scripts/run_main_custom.py`** 작업 폴더 이름을 `{stamp}_{pid}` 로 — 같은 초에 여러 job 을 띄우면 폴더가 겹치던 것.
 - **`dataset/eval/pred_collision_rate.py`** (R818) `--frames_col` 를 주면 summary.json 집계에서 문자열 열 `coll_frames` 를 평균하려다 죽던 것 (per_entry.csv 는 정상) — 집계에서 제외.
 - **`dataset/viz/viser_cloud.py`** (R797) `--eval_anchor`: `--eval_dir` 궤적의 subject 노드가 `dyn_0` 으로 고정돼 있어, subject 가 다른 노드면 (cyclist 오른쪽 = dyn_1) subject track 초록선을 엉뚱한 물체에 그렸다. 기본 dyn_0 = 예전 그대로.

@@ -10,6 +10,8 @@
 ## [Unreleased]
 
 ### Added
+- **`dataset/lbm/render.py` · `viz/render_pred_depth_warp.py` `--dyn_erode` `--dyn_edge_ratio` `--static_edge_ratio` `--static_edge_band`** (R977, 기본 0 = 예전 그대로): `--cloud_source memory` 에서 점군을 굽기 전 dynamic mask 를 N px 깎고, dynamic 픽셀 중 5x5 깊이 max/min 비 > 값을 버리며, 원래 dynamic mask 둘레 band px 안 static 픽셀도 같은 비로 거른다 — soapbox 카트·사람 테두리 줄무늬 (flying pixel) 정리 (사용자 11-11 "mask 테두리 trimming"). `viz/viser_cloud.py` 에 `--cloud_source memory` + 같은 trim 인자 (기본 npz = 예전).
+- **`dataset/eval/subject_inview.py` `--occl_down` `--frame_stride` `--threads`** (R966): 가림 판정 depth 를 1/N 해상도로, 프레임 간격, 워커 torch 스레드 수 (CPU 경합 방지) · as_completed 진행 표시.
 - **`dataset/eval/gendop_release_infer.py` `--video_cond_r945`** (R975, 기본 "" = 예전 그대로): GenDoP 영상 조건판 ckpt (R945 — 49 프레임 CLIP 8x8 캐시 → 프레임별 query 4 개, `num_cond_tokens` 469) 추론. rgb·depth 자리에 캐시 특징을 넣고 `video_cond.patch(model)` 로 encode_cond 를 바꾼다.
 - **`latentcam/scripts/run_main_custom.py`** `--run` · `--ckpt` (기본 = main 그대로): main 외 run (예 dropout 0 ablation T+G) 으로도 돌린다. run 의 config 가 `peav_layer: null` (Molmo2 안 씀) 이면 Molmo2 캐시 경로를 넘기지 않는다. warp 열 이름 = `Ours (<모델 tag>)`.
 - **`dataset/eval/subject_inview.py`** (R966) SiF visible 점 개수 판: 프레임마다 (화면 안 · 카메라 앞 · 안 가려진 subject 점 수) / (subject 점 전체). 가림 = 그 프레임 점군 렌더 depth 와 비교 (여유 0.02·S, `occlusion_series` 와 같음), `--occlusion 0` 이면 투영만. 기존 `subject_visible_*` (화면 안 실루엣 중 가림 비율 — 화면 밖은 안 깎음) 과 다른 열이라 기존 표는 그대로.
@@ -62,6 +64,7 @@
 - **`dataset/configs/bank/`** v5f 2차 재구축·pool·TRUMANS 설정: `v5f_r8{a,b}_{test,all}.json` · `v5f_r8a2_test.json` (R730 subject 재선정·7번형 track_ 재fit), `v5f_pool.json` (R735 pool 확장, v5f route + 앵커 후보 고정), `r727_trumans_g20_hdrift.json` (TRUMANS track 수평 이동 판정 재fit).
 
 ### Fixed
+- **`latentcam/scripts/run_main_custom.py`** 작업 폴더 이름을 `{stamp}_{pid}` 로 — 같은 초에 여러 job 을 띄우면 폴더가 겹치던 것.
 - **`dataset/eval/pred_collision_rate.py`** (R818) `--frames_col` 를 주면 summary.json 집계에서 문자열 열 `coll_frames` 를 평균하려다 죽던 것 (per_entry.csv 는 정상) — 집계에서 제외.
 - **`dataset/viz/viser_cloud.py`** (R797) `--eval_anchor`: `--eval_dir` 궤적의 subject 노드가 `dyn_0` 으로 고정돼 있어, subject 가 다른 노드면 (cyclist 오른쪽 = dyn_1) subject track 초록선을 엉뚱한 물체에 그렸다. 기본 dyn_0 = 예전 그대로.
 - **`latentcam/main/hydra_cfg.py` · `conf/config.yaml`** (R778) `+key=value` 인자가 override 정규식에 안 맞아 **경고 없이 버려지던** 문제 — `+`/`++` 접두사를 받는다. `mmdit_qk_norm: false` 를 기본 설정에 넣어 `mmdit_qk_norm=true` 로 켤 수 있게 함 (R746 옵션이 config 에 없어 `+` 로 넘겼다가 무시됨). 기본 끔 = 예전 run 그대로.

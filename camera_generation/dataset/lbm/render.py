@@ -401,7 +401,8 @@ def open_renderer(args, out_root: str, graph: dict = None, want_recon: bool = Tr
                bool(getattr(args, "ignore_sky_mask", False)),
                bool(getattr(args, "allow_empty_dynamic_mask", False)),
                bool(getattr(args, "allow_no_seg", False)),
-               scale_key)
+               scale_key, int(getattr(args, "dyn_erode", 0) or 0), float(getattr(args, "dyn_edge_ratio", 0) or 0),
+               float(getattr(args, "static_edge_ratio", 0) or 0), int(getattr(args, "static_edge_band", 0) or 0))
         hit = _CLOUD_CACHE.get(key)
         if hit is not None and (hit["recon"] is not None or not want_recon):
             # 렌더러는 **새로** 만든다 — `subject_mask` 가 이전 호출에서 새어 오면 안 된다.
@@ -428,8 +429,38 @@ def open_renderer(args, out_root: str, graph: dict = None, want_recon: bool = Tr
 
     recon = _load_recon()
     scale = graph["scale"]
+    rc = recon
+    er = int(getattr(args, "dyn_erode", 0) or 0)
+    if er > 0:   # [R977] 사용자 11-11 "cart 랑 사람 테두리가 좀 남는데 mask 테두리 trimming" — dynamic mask 를 er px 깎아 경계의 섞인 깊이 점을 버린다.
+        import cv2                                                             # noqa: PLC0415
+        # 깎인 띠는 preprocess_scene 의 static erode (6px x3) 안이라 static 점도 안 된다 → 그 픽셀은 점군에서 빠진다. 기본 0 = 예전 그대로.
+        k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * er + 1, 2 * er + 1))
+        dm = np.asarray(recon["dynamic_mask"])
+        rc = dict(recon); rc["dynamic_mask"] = np.stack([cv2.erode(m.astype(np.uint8), k) for m in dm]).astype(dm.dtype)
+    edr = float(getattr(args, "dyn_edge_ratio", 0) or 0)
+    sedr = float(getattr(args, "static_edge_ratio", 0) or 0)
+    if edr > 0 or sedr > 0:   # [R977] 5x5 깊이 max/min 비가 기준을 넘는 픽셀 (깊이 경계의 flying pixel) 을 버린다. 기본 0 = 예전.
+        # dyn_edge_ratio → dynamic mask 에서, static_edge_ratio → static mask 에서. static 쪽이 필요한 이유 (R977 진단):
+        # 테두리 trimming 뒤 남은 "비" 줄무늬는 dynamic 이 아니라 static 점이었다 — dynamic mask 가 놓친 물체 가장자리가
+        # static 으로 들어가 섞인 깊이로 떠 있고, temporal persistence 로 전 프레임에 남는다 (sky 는 preprocess 가 다시 합친다).
+        import cv2                                                             # noqa: PLC0415
+        rc = dict(rc); D = np.asarray(rc["depths"], np.float32); k5 = np.ones((5, 5), np.uint8)
+        dm = np.asarray(rc["dynamic_mask"]).copy(); sm = np.asarray(rc["static_mask"]).copy()
+        band = int(getattr(args, "static_edge_band", 0) or 0)
+        kb = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * band + 1, 2 * band + 1)) if band > 0 else None
+        for t in range(len(dm)):
+            d = np.where(D[t] > 0, D[t], np.nan).astype(np.float32); d = np.nan_to_num(d, nan=float(np.nanmedian(d)))
+            ratio = cv2.dilate(d, k5) / np.maximum(cv2.erode(d, k5), 1e-6)
+            if edr > 0:
+                dm[t] = dm[t] & ~(ratio > edr)
+            if sedr > 0:
+                bad = ratio > sedr
+                if band > 0:   # 원래 dynamic mask 둘레 band px 안에서만 (화면 전체에 걸면 경사로 끝 같은 진짜 가림 경계까지 구멍이 난다)
+                    bad &= cv2.dilate(np.asarray(recon["dynamic_mask"][t]).astype(np.uint8), kb).astype(bool)
+                sm[t] = sm[t] & ~bad
+        rc["dynamic_mask"] = dm; rc["static_mask"] = sm
     cloud = cloud_from_recon(
-        recon, _import_vista4d(vista4d_root),
+        rc, _import_vista4d(vista4d_root),
         video=video, eval_data=args.eval_data,
         S=float(scale["S"]), z_med=float(scale["z_med_frame0"]),
         parallax=float(scale["parallax_ratio"]),

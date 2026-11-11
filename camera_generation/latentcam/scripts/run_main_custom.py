@@ -140,7 +140,7 @@ def main():
     tag = "main" if a.run == MAIN_RUN else (re.search(r"nodrop_([A-Z]+)_", a.run).group(1) if re.search(r"nodrop_([A-Z]+)_", a.run) else a.run[:15])
     for j in jobs:
         j["model_tag"] = tag
-    stamp = time.strftime("%Y%m%d_%H%M%S"); work = f"{R}/tmp/run_main/{stamp}"; os.makedirs(work, exist_ok=True)
+    stamp = time.strftime("%Y%m%d_%H%M%S"); work = f"{R}/tmp/run_main/{stamp}_{os.getpid()}"; os.makedirs(work, exist_ok=True)   # pid: 같은 초에 두 job 이 뜨면 작업 폴더가 겹쳤다 (11-11)
     corp = build(jobs, work); ev = infer(corp, work, a.gpu, a.seed, a.run, a.ckpt); ok = 0
     for j in jobs:
         ok += save(j, ev, a.out, a.gpu)

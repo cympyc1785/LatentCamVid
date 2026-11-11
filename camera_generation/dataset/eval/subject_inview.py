@@ -4,7 +4,7 @@
 eval_subject_in_frame 과 같은 정의). 비율 = (카메라 앞 z>0 이면서 투영이 [0,W)×[0,H) 안인 점 수) / (subject 점 수). 가림은 안 본다 (렌더 없음).
 `--occlusion 1` (기본): 화면 안 점 중 **가려진 점도 뺀다** — 그 프레임 전체 점군 렌더 depth (`renderer.render`) 를 점의 픽셀에서 읽어
 depth < z − 0.02·S 면 가림 (`occlusion_series` 와 같은 여유). 분모는 그대로 subject 점 전체 → 화면 밖·가림 둘 다 깎인다 (사용자 11-11 "occlusion 같은 것도 감안").
-렌더가 드니 `--frame_stride K` (기본 4, R885 SiF 와 같은 0,K,2K,…+마지막) 프레임만 잰다. --occlusion 0 = 투영만 (렌더 없음, 49 프레임).
+렌더가 드니 depth 는 1/`--occl_down` (기본 4) 해상도, `--frame_stride K` (기본 4, R885 SiF 와 같은 0,K,2K,…+마지막) 프레임만 잰다. --occlusion 0 = 투영만 (렌더 없음, 49 프레임).
 세그 값 = 프레임 평균 (subject 점이 0 인 프레임은 뺀다), 표 값 = 세그 평균 ([[sif-report-means]] 규칙).
 카메라 = eval json → OpenCV c2w (`load_c2w`), K = 점군의 원 K (`renderer.K_src[f]`), 해상도 = 점군 원 해상도. 씬 열기·앵커 = `eval_subject_in_frame.open_scene` / `entry_subject` 그대로.
 출력 <out>/rows.csv (scene · name · arm · inview_mean · inview_min · n_frames) · summary.json (arm 별 평균·세그 수).
@@ -24,7 +24,7 @@ sys.path.insert(0, osp.join(DS, "eval")); sys.path.insert(0, DS)
 A = None
 
 
-def inview_series(renderer, poses, subject_gpu, tp=True, occl=False, scale=1.0, frames=None):
+def inview_series(renderer, poses, subject_gpu, tp=True, occl=False, scale=1.0, frames=None, down=4):
     import torch
     out = []
     for f in (range(len(poses)) if frames is None else frames):
@@ -37,8 +37,9 @@ def inview_series(renderer, poses, subject_gpu, tp=True, occl=False, scale=1.0, 
         zc = z.clamp(min=1e-9); u = K[0, 0] * pc[:, 0] / zc + K[0, 2]; v = K[1, 1] * pc[:, 1] / zc + K[1, 2]
         ok = (z > 1e-5) & (u >= 0) & (u < renderer.width) & (v >= 0) & (v < renderer.height)
         if occl and bool(ok.any()):
-            D = torch.as_tensor(renderer.render(poses[f], frame=f, temporal_persistence=tp, cpu=False)["depth"], device=P.device).double()
-            ui, vi = u[ok].long().clamp(0, renderer.width - 1), v[ok].long().clamp(0, renderer.height - 1)
+            h, w = max(1, renderer.height // down), max(1, renderer.width // down)   # 가림 판정용 depth 는 1/down 해상도 (렌더 비용 down² 배 절약)
+            D = torch.as_tensor(renderer.render(poses[f], frame=f, height=h, width=w, temporal_persistence=tp, cpu=False)["depth"], device=P.device).double()
+            ui, vi = (u[ok] * w / renderer.width).long().clamp(0, w - 1), (v[ok] * h / renderer.height).long().clamp(0, h - 1)
             d = D[vi, ui]; hidden = torch.isfinite(d) & (d > 0) & (d < z[ok] - 0.02 * scale)
             ok = ok.clone(); idx = torch.nonzero(ok).squeeze(1); ok[idx[hidden]] = False
         out.append(float(ok.double().mean()))
@@ -49,6 +50,8 @@ def _init(a):
     global A
     A = a
     os.environ.setdefault("CUDA_VISIBLE_DEVICES", a.gpu)
+    import torch
+    torch.set_num_threads(max(1, a.threads))   # 워커 여러 개가 CPU 스레드를 다 잡으면 서로 막힌다 (11-11 실측: 8 워커 18 분 무진행)
 
 
 def scene_rows(item):
@@ -73,7 +76,7 @@ def scene_rows(item):
             if not osp.isfile(p):
                 continue
             poses = E.load_c2w(p); fr = sorted(set(range(0, len(poses), A.frame_stride)) | {len(poses) - 1}) if A.frame_stride > 1 else None
-            s = inview_series(renderer, poses, sub, occl=bool(A.occlusion), scale=float(graph["scale"]["S"]), frames=fr)
+            s = inview_series(renderer, poses, sub, occl=bool(A.occlusion), scale=float(graph["scale"]["S"]), frames=fr, down=A.occl_down)
             if np.all(np.isnan(s)):
                 skipped.append(f"{name}/{label}: subject 점 0"); continue
             rows.append(dict(scene=scene, name=name, arm=label, inview_mean=float(np.nanmean(s)), inview_min=float(np.nanmin(s)), n_frames=int(np.isfinite(s).sum())))
@@ -83,10 +86,10 @@ def scene_rows(item):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--arm", action="append", required=True); ap.add_argument("--ref_eval_dir", required=True); ap.add_argument("--entries", required=True)
-    ap.add_argument("--out", required=True); ap.add_argument("--gpu", default="0"); ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--out", required=True); ap.add_argument("--gpu", default="0"); ap.add_argument("--workers", type=int, default=4); ap.add_argument("--threads", type=int, default=4)
     ap.add_argument("--graph_root", default=osp.join(DS, "out_dynpose_v5nd")); ap.add_argument("--eval_data", default="/data1/cympyc1785/data/DynPose-100K-nd")
     ap.add_argument("--corpus", default="/data1/cympyc1785/data/DynPose-LBM/latentcam_dynpose_v6_full"); ap.add_argument("--prompts_name", default="prompts_vlmfin.json")
-    ap.add_argument("--occlusion", type=int, default=1); ap.add_argument("--frame_stride", type=int, default=4)
+    ap.add_argument("--occlusion", type=int, default=1); ap.add_argument("--occl_down", type=int, default=4); ap.add_argument("--frame_stride", type=int, default=4)
     a = ap.parse_args()
     if not a.occlusion and a.frame_stride == 4:
         a.frame_stride = 1   # 투영만이면 싸니 49 프레임 전부
@@ -100,9 +103,11 @@ def main():
     rows, skipped = [], []
     import multiprocessing as mp
     with ProcessPoolExecutor(a.workers, mp_context=mp.get_context("spawn"), initializer=_init, initargs=(a,)) as ex:
-        for i, (r, s) in enumerate(ex.map(scene_rows, sorted(by.items()))):
-            rows += r; skipped += s
-            if i % 50 == 0:
+        from concurrent.futures import as_completed
+        futs = [ex.submit(scene_rows, it) for it in sorted(by.items())]
+        for i, fu in enumerate(as_completed(futs)):
+            r, s = fu.result(); rows += r; skipped += s
+            if i % 20 == 0:
                 print(f"[{i + 1}/{len(by)}] rows {len(rows)}", flush=True)
     with open(osp.join(a.out, "rows.csv"), "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=["scene", "name", "arm", "inview_mean", "inview_min", "n_frames"]); w.writeheader(); w.writerows(rows)

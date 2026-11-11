@@ -279,6 +279,31 @@ def visible_counts(visible_packed: np.ndarray):
     return popcount[visible_packed].sum(axis=1)  # 패딩 비트는 0 이라 그냥 더해도 된다
 
 
+class _NpzLike(dict):
+    """`np.load` 결과처럼 `data[key]` · `data.files` 로 읽히는 dict."""
+    @property
+    def files(self):
+        return list(self.keys())
+
+
+def _memory_cloud_as_npz(args, out_root: str):
+    """[R977] `lbm.render.open_renderer(--cloud_source memory, trim 인자)` 로 구운 점군을 cloud.npz 키 모양으로."""
+    if CINEMATRAJ_ROOT not in sys.path:
+        sys.path.insert(0, CINEMATRAJ_ROOT)
+    from lbm.render import open_renderer                                       # noqa: PLC0415
+    r, _ = open_renderer(args, out_root, want_recon=False, fixed_focal=False)
+    vis = r.visible.cpu().numpy()
+    out = _NpzLike(visible_num_frames=np.int64(vis.shape[1]), points_world=r.points.cpu().numpy().astype(np.float32),
+                   colors=r.colors.cpu().numpy(), indices=r.indices.cpu().numpy(),
+                   meta_cam_c2w=r.cam_c2w_src, meta_K=r.K_src, meta_width=np.int64(r.width), meta_height=np.int64(r.height),
+                   meta_z_med_frame0=np.float64(r.z_med_frame0), visible_packed=np.packbits(vis, axis=1))
+    # 뷰어는 GPU 를 더 안 쓴다 — 캐시·텐서를 놓아 카드 메모리 (실측 24 GB) 를 돌려준다.
+    import torch                                                               # noqa: PLC0415
+    from lbm.render import clear_cloud_cache                                   # noqa: PLC0415
+    del r, vis; clear_cloud_cache(); torch.cuda.empty_cache()
+    return out
+
+
 def subsample(count: int, limit: int, seed: int = 0):
     """limit 이하면 그대로, 넘으면 균등 랜덤 추출 인덱스."""
     if limit <= 0 or count <= limit:
@@ -769,6 +794,14 @@ def main():
     parser.add_argument("--obb_node", default="dyn_0", type=str,
                         help="이 노드 id 의 OBB 만 띄운다 (기본 dyn_0, 전부는 `all`)")
     parser.add_argument("--viewer_root", default=VIEWER_ROOT_DEFAULT, type=str)
+    # [R977] 테두리 trimming 한 점군을 보려면 cloud.npz 대신 recon 에서 그 자리에 굽는다 (render_pred_depth_warp 와 같은 인자·같은 함수).
+    # 기본 npz / 0 = 예전 그대로.
+    parser.add_argument("--cloud_source", default="npz", choices=("npz", "memory"))
+    parser.add_argument("--eval_data", default="/data1/cympyc1785/data/Vista4D-Eval-Data", type=str)
+    parser.add_argument("--dyn_erode", default=0, type=int)
+    parser.add_argument("--dyn_edge_ratio", default=0.0, type=float)
+    parser.add_argument("--static_edge_ratio", default=0.0, type=float)
+    parser.add_argument("--static_edge_band", default=0, type=int)
     args = parser.parse_args()
     require_viser_thickness()          # cloud.npz(1.4 GB) 를 읽기 전에 env 를 가른다
 
@@ -792,7 +825,10 @@ def main():
         args.video = path.basename(bundle_root)
     scene_root = bundle_root or path.join(args.out, args.video)
     cloud_path = path.join(scene_root, "cloud.npz")
-    data = np.load(cloud_path)
+    if args.cloud_source == "memory":
+        data = _memory_cloud_as_npz(args, path.dirname(scene_root))
+    else:
+        data = np.load(cloud_path)
     num_frames = int(data["visible_num_frames"])
     # npz 는 lazy 라 --no_cloud 일 때는 아예 안 꺼낸다 (37M 점 = 로딩 수십 초).
     points = np.zeros((0, 3), np.float32) if args.no_cloud else data["points_world"]

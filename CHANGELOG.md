@@ -9,6 +9,9 @@
 
 ## [Unreleased]
 
+### Changed
+- `eval/gendop_release_infer.py`: GenDoP 영상판 prefix 토큰 수를 `77 + 2·T·Q` 로 (video_cond 의 T 를 따름, 기본 49 → 예전 469 그대로). R996 dense 판 (T13·Q16 = 493) 추론 대비.
+
 ### Added
 - **SiF mesh visible** (R994, 사용자 11-12): `fit/ingest/blender_raycast_server.py` screen 이 프레임별 `inscreen` (사람 mesh 정점 중 카메라 앞·화면 안 비율) 을 같이 돌려주고, `lbm/blender_raycast.mesh_screen_series` (`n_occ` 인자, 기본 24 = 예전) · `eval/eval_subject_in_frame.py` (`--mesh_n_occ`, 행 `sif_visible_mesh` = 프레임 평균 inscreen × visible) · `eval/scene_score.py` frac_rate 에 `sif_visible_mesh` 추가. 기존 열·값은 그대로.
 - **`dataset/fit/bank/sample_camera_bank.py` · `fit_hole_ladder.py` `--dyn_mask_dir`** (R990, 기본 None = 예전): 뱅크 tau·fit 이 recon 의 dynamic mask 대신 지정 폴더 mask 로 점군을 굽는다 (soapbox cart 앞 프레임 보강 mask). `configs/bank/r990_soapbox_tor.json` (soapbox track_orbit_right · cart dyn_0 GT fit).

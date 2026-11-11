@@ -298,7 +298,7 @@ def main(args):
     if args.video_cond_r945:   # [R975] 영상 조건판 (R945: 49 프레임 CLIP 8x8 캐시 → 프레임별 query 4 개) — 기본 "" = 예전 그대로
         import importlib.util as _iu
         _sp = _iu.spec_from_file_location("video_cond", args.video_cond_r945); VC = _iu.module_from_spec(_sp); _sp.loader.exec_module(VC)
-        opt.num_cond_tokens = 77 + 2 * 49 * VC.Q
+        opt.num_cond_tokens = 77 + 2 * getattr(VC, "T", 49) * VC.Q   # [R996] dense 판 env R945_T=13 R945_Q=16 → 493 (미지정 = 49·4 = 469 그대로)
 
     monkey_patch_transformers()
     # None = auto: 학습 길이(30) 그대로면 예전과 bit-identical, 넘겨 요구할 때만 EOS 를 막는다.

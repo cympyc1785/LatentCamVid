@@ -9,6 +9,9 @@
 
 ## [Unreleased]
 
+### Fixed
+- `utils/collision_guidance.py`: `mode=mpgd opt=norm` (one-step 정규화 경사) 가 λ_f·λ_vel·λ_rotvel 을 무시하던 것 — `collision_guidance_norm_reg` (기본 0 = 예전 그대로) 를 켜면 reg 경사를 정규화 보폭 안에서 더한다 (보정량 ≤ w). R1000.
+
 ### Added
 - `exec/prepare_et_d200.py --scene_scale`: E.T. 학습 데이터 translation·subject·OBB 를 S_scene (avg_scale_context_first_cam) 으로 나눔, evaldir 는 ×S 로 복원, 기존 데이터를 ÷S 로 바꾸는 `rescale` stage. 기본 꺼짐 (예전 그대로).
 

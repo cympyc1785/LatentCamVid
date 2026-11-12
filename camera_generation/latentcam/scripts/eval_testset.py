@@ -511,6 +511,7 @@ def main():
                       lam_vel=float(getattr(cfg, 'collision_guidance_lam_vel', 0.0)), struct=str(getattr(cfg, 'collision_guidance_struct', 'none')),
                       final_iters=int(getattr(cfg, 'collision_guidance_final_iters', 0)), lam_rot=float(getattr(cfg, 'collision_guidance_lam_rot', 0.0)),
                       lam_rotvel=float(getattr(cfg, 'collision_guidance_lam_rotvel', 0.0)),
+                      norm_reg=bool(int(getattr(cfg, 'collision_guidance_norm_reg', 0) or 0)),   # [R1000] mpgd opt=norm 에서 λ_f·λ_vel·λ_rotvel 적용 (기본 0 = 예전처럼 무시)
                       window=str(getattr(cfg, 'collision_guidance_window', 'last')))
         print(f"[R893 guidance] w={_cg_w} k={_cg_k} iters={_cg_it} terms={_cg_terms} unknown={_cg_unk} margins={_cg_kw} cache={cfg.collision_guidance_cache}", flush=True)
     for _seed in (_seeds or [_seed]):                                # [R867] --sample-seeds 면 시드마다, 아니면 한 번 (예전과 같음)

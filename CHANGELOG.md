@@ -9,6 +9,12 @@
 
 ## [Unreleased]
 
+### Fixed
+- `eval/gendop_release_infer.py`: GenDoP scale 토큰 디코드를 학습 인코딩 (log10) 과 맞춤 — `10**(tok/bins·4−2)` (`--scale_decode log10` 기본, 예전 `exp` 는 옵션). npz 에 `scale_decode` 기록. 기존 `--no_scale_token` 채점 결과는 동일.
+
+### Added
+- `eval/gendop_preds_to_eval_dir.py --scene_scale`: GenDoP 출력 = 단위 궤적 × 10^s_pred × S_scene (avg_scale_context_first_cam). 기본 꺼짐 (예전 그대로).
+
 ### Changed
 - `eval/gendop_release_infer.py`: GenDoP 영상판 prefix 토큰 수를 `77 + 2·T·Q` 로 (video_cond 의 T 를 따름, 기본 49 → 예전 469 그대로). R996 dense 판 (T13·Q16 = 493) 추론 대비.
 

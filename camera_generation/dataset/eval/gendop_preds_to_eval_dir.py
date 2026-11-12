@@ -129,7 +129,9 @@ def main(args):
                                  int(path.basename(p).split("_")[-3])))
     assert refs, f"{args.ref_eval_dir}/test 에 {pattern} ref 가 없다"
 
-    rows, n_ok, n_missing, n_degen = [], 0, 0, 0
+    rows, n_ok, n_missing, n_degen, n_noscale = [], 0, 0, 0, 0
+    if args.scene_scale:   # [gdscale] 크기는 모델 (s_pred) 과 S_scene 이 정한다 — GT rmax 차용·토큰 무시와 같이 쓰면 뜻이 없다
+        assert args.scale_token and not args.rescale, "--scene_scale 은 --no_scale_token / rescale 과 같이 못 쓴다 (--no_rescale 필요)"
     for ref_path in refs:
         name = path.basename(ref_path)[:-len("_transforms_ref.json")]
         entry = name.rsplit("_", 1)[1]
@@ -152,6 +154,19 @@ def main(args):
             # 우리 infer 는 `gendop_release_infer.py:247` 에서 곱해 npz 에 넣고 곱한 값을 `scale`
             # 로 같이 저장하므로, 여기서 되나누면 **정확히** 배포 JSON 과 같은 크기가 된다.
             pred_c2w[:, :3, 3] /= float(z["scale"])
+        if args.scene_scale:
+            # [gdscale] 단위 궤적 (c2w / 저장 scale) × s_pred (log10 디코드) × S_scene. npz 의 c2w 에는 이미
+            # 저장 scale 이 곱해져 있으므로 그걸 먼저 되나눈다 (이중 곱 방지). 예전 npz (scale_decode 필드 없음) 는
+            # exp 디코드라 토큰을 되살려 s_pred = 10**ln(s_exp) 로 바꾼다.
+            s_store = float(z["scale"])
+            dec = str(z["scale_decode"]) if "scale_decode" in z.files else "exp"
+            s_pred = s_store if dec == "log10" else float(10 ** np.log(s_store))
+            sp = path.join(args.scene_scale_root, scene, "da3", "avg_scale_context_first_cam", f"{entry}.json")
+            if not path.isfile(sp):
+                n_noscale += 1
+                continue
+            S_scene = float(json.load(open(sp)))
+            pred_c2w[:, :3, 3] *= s_pred / s_store * S_scene
         pred_rel = rel_anchor(pred_c2w @ GL2CV)
         pred_rel = (pred_rel[idx_pick] if args.resample == "index_pick"
                     else gendop_resample(pred_rel, args.n_poses, args.gendop_root))
@@ -187,6 +202,8 @@ def main(args):
     print(f"{'written':14s}{n_ok}")
     print(f"{'npz 없음':14s}{n_missing}")
     print(f"{'degenerate':14s}{n_degen}   (rmax 0 -> 스킵)")
+    if args.scene_scale:
+        print(f"{'S_scene 없음':14s}{n_noscale}   (--scene_scale_root 에 avg_scale_context_first_cam 없음 -> 스킵)")
     if rows:
         g = np.array([r[3] for r in rows if np.isfinite(r[3])] or [np.nan])
         print(f"\n{'rmax gain (GT/GenDoP)':24s}median {np.median(g):.4f}  "
@@ -229,6 +246,12 @@ if __name__ == "__main__":
     # 전용이며, `core/utils.py:206 token_to_camera` 도 token 7·8 만 fx,fy 로 쓴다).
     parser.add_argument("--scale_token", dest="scale_token", action="store_true", default=True)
     parser.add_argument("--no_scale_token", dest="scale_token", action="store_false")
+    # [gdscale] scene-scale 규약 (학습 = translation ÷S_scene → provider 첫캠·max 정규화·log10 토큰) 의 역:
+    # pred = 단위 궤적 × 10^s_pred × S_scene. S_scene = <root>/<scene>/da3/avg_scale_context_first_cam/<entry>.json
+    # (main 모델 avg_scale_ref=context_first_cam 과 같은 정의). --no_rescale 과 같이 쓴다. 기본 꺼짐 = 예전 그대로.
+    parser.add_argument("--scene_scale", action="store_true")
+    parser.add_argument("--scene_scale_root",
+                        default="/data1/cympyc1785/data/DynPose-LBM/latentcam_dynpose_v6_full/dynpose")
     # 3번 단계. index_pick = 예전 런과 비트동일(중복 pose 로 계단), gendop_slerp = GenDoP 원본
     # 보간기(회전 SLERP + 이동 LERP). src_poses == n_poses 면 둘 다 항등이다.
     parser.add_argument("--resample", choices=["index_pick", "gendop_slerp"],

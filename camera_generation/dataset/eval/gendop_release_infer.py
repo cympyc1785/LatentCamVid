@@ -225,7 +225,7 @@ def rgbd_paths(scene, name, args):
     return (rgb, depth) if path.exists(rgb) and path.exists(depth) else None
 
 
-def decode_tokens(token, opt, strict=True):
+def decode_tokens(token, opt, strict=True, scale_decode="log10"):
     """`eval.py:process_data` 의 토큰 -> c2w 디코드 (native 포즈, scale 적용).
 
     `strict=False` 면 길이가 `pose_length*10` 에 못 미쳐도 **10의 배수만큼은 살려서** 디코드한다.
@@ -234,6 +234,11 @@ def decode_tokens(token, opt, strict=True):
 
     반환 `n_zero_quat` 은 회전이 0 quaternion 으로 나와 직전 프레임 회전으로 때운 프레임 수다
     (§zero_quat). 0 이 아니면 그 엔트리는 "모델이 회전을 못 정한 프레임"을 가진 것이다.
+
+    [gdscale] `scale_decode`: 학습 인코드는 `provider.py:182` `(log10(scale)+2)/4*bins` 이므로 역은
+    `10**(tok/bins*4-2)` (기본 "log10"). GenDoP `eval.py:225` 는 `exp` 로 디코드해 s 대신 s^0.4343 을
+    낸다 — 예전 동작은 `"exp"` 로 남긴다. 저장 npz 의 `scale` 은 어느 쪽이든 **c2w 에 실제로 곱한 값**이라
+    `--no_scale_token` (c2w/scale) 경로의 결과는 두 판이 같다.
     """
     degenerate = token[:-1].shape[0] != opt.pose_length * 10
     usable = (token[:-1].shape[0] // 10) * 10
@@ -256,7 +261,8 @@ def decode_tokens(token, opt, strict=True):
         temp_traj[i, :4] = (temp_traj[i - 1, :4] if i else
                             torch.tensor([1.0, 0.0, 0.0, 0.0], dtype=temp_traj.dtype))
     temp_instri = coords[:, 7:] / (bins / 10)
-    scale = torch.exp(coords[:, 9] / bins * 4 - 2)
+    scale = (torch.exp(coords[:, 9] / bins * 4 - 2) if scale_decode == "exp"
+             else torch.pow(10.0, coords[:, 9] / bins * 4 - 2))
     camera_tokens = torch.cat([temp_traj, temp_instri], dim=1).unsqueeze(0)
     camera_pose = token_to_camera(camera_tokens, 512, 512)
     c2ws = np.asarray(camera_pose[0, :, :12].cpu(), dtype=np.float64).reshape(-1, 3, 4)
@@ -372,11 +378,12 @@ def main(args):
         for job, token in zip(pending, tokens):
             token = (torch.as_tensor(np.asarray(token)) if not torch.is_tensor(token)
                      else token.cpu())
-            c2w, scale, bad, n_zq = decode_tokens(token, opt, strict=args.strict_pose_length)
+            c2w, scale, bad, n_zq = decode_tokens(token, opt, strict=args.strict_pose_length,
+                                               scale_decode=args.scale_decode)
             if n_zq:
                 zero_quat.append(f"{job['scene']}/{job['name']}:{n_zq}")
             rgbd = job["rgbd"]
-            np.savez(job["out_path"], c2w=c2w, scale=scale, degenerate=bad,
+            np.savez(job["out_path"], c2w=c2w, scale=scale, scale_decode=np.array(args.scale_decode), degenerate=bad,
                      n_zero_quat=n_zq, n_poses=int(c2w.shape[0]),
                      text=np.array(job["text"]), caption_path=np.array(job["cap_path"]),
                      rgb_path=np.array("" if rgbd is None else rgbd[0]),
@@ -456,7 +463,8 @@ def main(args):
                    "missing_rgbd": no_rgbd,
                    # 0 quaternion 이 나와 직전 프레임 회전으로 때운 엔트리 "<scene>/<name>:<프레임수>"
                    "zero_quat_entries": zero_quat,
-                   "convention": "GenDoP c2w, translation *= exp-scale 토큰 (DataDoP 게이지)"},
+                   "convention": f"GenDoP c2w, translation *= {args.scale_decode}-decoded scale 토큰",
+                   "scale_decode": args.scale_decode},
                   file, ensure_ascii=False, indent=2)
     print(f"\n{'entries':<14}{len(rows)}")
     print(f"{'cond_mode':<14}{opt.cond_mode}  (num_cond_tokens={opt.num_cond_tokens})")
@@ -526,4 +534,6 @@ if __name__ == "__main__":
     parser.add_argument("--batch_size", type=int, default=1)
     # [R508] EOS 를 막지 않고 배치 (pipeline/GenDoP eval_batch.py 방식) — 길이 불일치 배치만 한 개씩 재생성. 기본 꺼짐 = 예전 (1 로 강등).
     parser.add_argument("--batch_eos_fallback", action="store_true")
+    # [gdscale] scale 토큰 디코드. log10 = provider.py 인코드의 역 (기본). exp = GenDoP eval.py:225 · 예전 우리 동작.
+    parser.add_argument("--scale_decode", default="log10", choices=["log10", "exp"])
     main(parser.parse_args())

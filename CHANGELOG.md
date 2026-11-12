@@ -9,6 +9,9 @@
 
 ## [Unreleased]
 
+### Fixed
+- `cache_molmo2_embeddings.py --free_from_override`: free 변이를 override 문장이 빈 것 (relabel 문장 파일의 aim) 으로 판정. prompts.json (옛 graph aim) 과 relabel aim 이 다른 CineScene relabel2 에서 assert 로 멈추던 문제. 기본 off = 예전 그대로.
+
 ### Added
 - `utils/collision_guidance.py` `collision_guidance_norm_reg=joint_acc`: normalized one-step 을 joint loss 한 번 갱신으로 — J = 충돌 + λ_f·framing + λ_vacc·Σ‖Δp_{t+1}−Δp_t‖²/S² + λ_wacc·Σ‖ΔR_{t+1}−ΔR_t‖² (절대 가속도, 충돌 표본만), x0 ← x0 − w·∇J/‖∇J‖. `eval_testset.py`·`config.yaml` 에 `collision_guidance_lam_vacc`·`lam_wacc` (기본 0). 기본 norm_reg=0 은 예전 그대로. R1003.
 

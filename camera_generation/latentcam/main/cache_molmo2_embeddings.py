@@ -562,6 +562,11 @@ def prepare_items(args):
         # [R723] 사용자 11-03 "free-moving 은 Molmo2 에도 빈 텍스트" — aim 대신 preset (route FREE_POOL) 으로 free 를 고른다. 비-look_at object-centric 은 Track 문장.
         fp = {x.strip() for x in args.free_presets.split(',') if x.strip()}
         free = {it['data_name'] for it in items if it.get('preset') in fp}
+    elif args.free_mode != 'off' and args.free_from_override:
+        # [CineScene relabel2] aim 이 prompts.json (옛 graph 규칙) 과 학습·평가가 읽는 문장 파일 (relabel) 에서 다를 때 —
+        # override 문장이 빈 변이 (= 문장 파일 기준 aim free) 를 free 로 본다.
+        assert args.text_override_json, '--free_from_override 는 --text_override_json 이 있어야 한다'
+        free = {it['data_name'] for it in items if not it['concise']}
     elif args.free_mode != 'off':
         free = {it['data_name'] for it in items if (it.get('aim') or '') == args.free_aim}
         assert free, (f"--free_mode {args.free_mode} 인데 aim=={args.free_aim!r} 인 변이가 0개다 "
@@ -1164,6 +1169,7 @@ if __name__ == '__main__':
     p.add_argument('--free_mode', choices=['off', 'zero'], default='off')
     p.add_argument('--free_aim', default='free')                      # prompts.json 의 aim 값
     p.add_argument('--free_presets', default='')                      # [R723] 주면 aim 대신 이 preset 들 (쉼표) 을 free 로 — 기본 '' = 예전 그대로
+    p.add_argument('--free_from_override', action='store_true')       # 주면 free = override 문장이 빈 변이 (relabel aim) — 기본 off = 예전 그대로
     p.add_argument('--num_shards', type=int, default=1)               # 씬을 i%n 으로 분할
     p.add_argument('--shard_id', type=int, default=0)
     p.add_argument('--merge_shards', action='store_true')             # 샤드 text 합치기 (GPU 불필요)

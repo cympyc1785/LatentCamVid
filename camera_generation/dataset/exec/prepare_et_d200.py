@@ -23,6 +23,14 @@ env: GenDoP (torch · evo · DIRECTOR import). 예: python exec/prepare_et_d200.
   evaldir : 역변환 c2w = [W·R' | W·t' + p0] (OpenCV) → OpenGL, ref/caption json 은 --ref_eval_dir (우리 eval_testset 산출) 에서 복사.
             arm 둘: <eval_out>_raw (예측 frame0 그대로) · <eval_out>_anc (P = ref0 · inv(P0) · P — 우리 모델처럼 GT 첫 카메라에 붙임).
   역변환은 GT traj 에 적용해 ref json 과 max|diff| 1.7e-07 (tmp/agent/reader-r314-et-eval.md).
+
+[etss] scene scale 규약 (--scene_scale, 기본 꺼짐 = 예전 그대로; 근거 tmp/agent/reader-et-scale.md):
+  S = <corpus>/dynpose/<v>/da3/<--scale_dir = avg_scale_context_first_cam>/<k>.json (main 모델 avg_scale_ref=context_first_cam 과 같은 정의).
+  convert : t' = W (c − p0) / S, char' = W (p − p0) / S (회전 그대로).
+  rescale : 이미 만든 E.T. 폴더 (--rescale_src, 예 val500_A_r938 · Abox_r944 12ch) 의 traj 이동·char 전 채널 (OBB 누적합 포함, 선형) 을 ÷S 해 --out 에 새로 쓴다.
+            cam_segments 는 속도 임계값 (0.02 · fps 25) 이 절대값이라 ÷S 궤적에서 다시 잰다. S 가 없는 세그는 split 에서 뺀다.
+  stats   : 바뀐 것 없음 (--out 의 데이터로 계산 → 새 --std_name 으로 쓴다). char 12ch 도 같은 식 ([x0; diff] 평균·표준편차).
+  evaldir : c = S · (W t'_pred) + p0 (anc 판은 그 뒤 강체 정렬 그대로).
 """
 import json
 import os
@@ -39,6 +47,14 @@ W = np.diag([1.0, -1.0, -1.0])
 PROMPTS = "prompts.json"      # [R476] --prompts_file (예 prompts_v2.json)
 STD = "d200s91"               # [R476] --std_name (DIRECTOR standardization yaml 이름 · infer 에서 같은 이름을 쓴다)
 TRACK = "target_track.npz"     # [R352] --track_file 로 바꾼다 (convert 의 char·p0 와 evaldir 의 p0 가 같은 파일을 써야 역변환이 맞다)
+SCENE_SCALE = False            # [etss] --scene_scale
+SCALE_DIR = "avg_scale_context_first_cam"   # [etss] --scale_dir
+
+
+def scene_S(scene, idx):
+    """[etss] S_scene (없으면 None)."""
+    f = f"{C}/dynpose/{scene}/da3/{SCALE_DIR}/{idx}.json"
+    return float(json.load(open(f))) if path.isfile(f) else None
 
 
 def convert_one(scene, idx, cache):
@@ -63,6 +79,11 @@ def convert_one(scene, idx, cache):
     R = np.einsum("ij,tjk->tik", W, c2w[:, :3, :3])
     t = (c2w[:, :3, 3] - p0) @ W.T
     ch = (p - p0) @ W.T
+    if SCENE_SCALE:                                                 # [etss] scene 단위 → ÷S
+        S = scene_S(scene, idx)
+        if S is None:
+            return None, "no_scene_scale"
+        t, ch = t / S, ch / S
     pose = np.concatenate([R, t[:, :, None]], -1)                  # (T,3,4)
     cap = d["prompts"][idx]["prompt_camera_with_scene_video"]
     cap = cap["concise"] if isinstance(cap, dict) and "concise" in cap else (list(cap.values())[0] if isinstance(cap, dict) else cap)
@@ -123,7 +144,8 @@ def stage_stats(a):
     f = lambda x: "[" + ", ".join(f"{v:.8g}" for v in x) + "]"
     y = (f"name: '{STD}'\nnum_interframes: 0\nnum_cams: 49\n"
          "num_total_frames: ${eval:'${dataset.standardization.num_interframes} * (${dataset.standardization.num_cams} - 1) + ${dataset.standardization.num_cams} '}\n\n"
-         f"# prepare_et_d200.py --stage stats (Dataset-v1 s91 train {len(names)} 샘플, E.T. 좌표 char0 원점 · y-up)\n"
+         f"# prepare_et_d200.py --stage stats ({a.out} train {len(names)} 샘플, E.T. 좌표 char0 원점 · y-up"
+         f"{' · translation·char ÷S_scene (' + SCALE_DIR + ')' if SCENE_SCALE else ''})\n"
          f"norm_mean: {f(nv.mean(0))}\nnorm_std: {f(nv.std(0))}\n\nshift_mean: {f(sh.mean(0))}\nshift_std: {f(sh.std(0))}\n\n"
          f"norm_mean_h: {f(nh.mean(0))}\nnorm_std_h: {f(nh.std(0))}\n\nvelocity: true\n")
     out = f"{DIRECTOR}/configs/dataset/standardization/{STD}.yaml"
@@ -171,7 +193,7 @@ def stage_evaldir(a):
     outs = {k: f"{a.eval_out}_{k}" for k in ("raw", "anc")}
     for o in outs.values():
         os.makedirs(f"{o}/test", exist_ok=True)
-    cache, n_ok = {}, 0
+    cache, n_ok, n_noS = {}, 0, 0
     for n, pe in zip(names, P):
         scene, idx = n.split("__")
         en = f"dynpose_{scene}_{idx}"
@@ -183,8 +205,14 @@ def stage_evaldir(a):
             tt = np.load(f"{sd}/{TRACK}", allow_pickle=True); cache.clear()
             cache[scene] = ({str(k): i for i, k in enumerate(tt["keys"].tolist())}, tt["track_world"])
         tk, tw = cache[scene]; p0 = tw[tk[idx]][0].astype(np.float64)
+        S = 1.0
+        if SCENE_SCALE:                                             # [etss] c = S · (W t') + p0
+            S = scene_S(scene, idx)
+            if S is None:
+                n_noS += 1
+                continue
         cv = np.tile(np.eye(4), (len(pe), 1, 1))
-        cv[:, :3, :3] = np.einsum("ij,tjk->tik", W, pe[:, :3, :3]); cv[:, :3, 3] = pe[:, :3, 3] @ W.T + p0
+        cv[:, :3, :3] = np.einsum("ij,tjk->tik", W, pe[:, :3, :3]); cv[:, :3, 3] = S * (pe[:, :3, 3] @ W.T) + p0
         ref = json.load(open(rj))
         ref_cv = np.array([f["transform_matrix"] for f in ref["frames"]], dtype=np.float64) @ GL2CV
         arms = {"raw": cv, "anc": ref_cv[0] @ np.linalg.inv(cv[0]) @ cv}
@@ -198,7 +226,64 @@ def stage_evaldir(a):
             if path.isfile(cj):
                 shutil.copy(cj, f"{outs[k]}/test/{en}_caption.json")
         n_ok += 1
-    print(f"[evaldir] {n_ok}/{len(names)} → {list(outs.values())}", flush=True)
+    print(f"[evaldir] {n_ok}/{len(names)} → {list(outs.values())}" + (f" · scene_scale (S 없음 {n_noS})" if SCENE_SCALE else ""), flush=True)
+
+
+def _rescale_one(arg):
+    """[etss] 세그 하나: traj 이동·char ÷S → out, cam_segments 재측정. 반환 (n, S 또는 None, rmax/S)."""
+    n, src, out = arg
+    sys.path.insert(0, DIRECTOR)
+    import torch
+    from src.metrics.modules.caption import CaptionMetrics
+    global _SEG
+    if "_SEG" not in globals():
+        _SEG = CaptionMetrics(num_classes=27)
+    scene, idx = n.split("__")
+    S = scene_S(scene, idx)
+    if S is None:
+        return n, None, None
+    P = np.loadtxt(f"{src}/traj/{n}.txt").reshape(-1, 3, 4)
+    P[:, :, 3] /= S
+    ch = np.load(f"{src}/char/{n}.npy").astype(np.float64) / S
+    np.savetxt(f"{out}/traj/{n}.txt", P.reshape(len(P), 12), fmt="%.8f")
+    np.save(f"{out}/char/{n}.npy", ch.astype(np.float32))
+    c2w4 = np.tile(np.eye(4), (len(P), 1, 1)); c2w4[:, :3] = P
+    s = _SEG.segment_camera_trajectories(torch.from_numpy(c2w4).float()).numpy()
+    np.save(f"{out}/cam_segments/{n}.npy", np.concatenate([s, s[-1:]]).astype(np.int64))
+    return n, S, float(np.linalg.norm(P[:, :, 3] - P[:1, :, 3], axis=1).max())
+
+
+def stage_rescale(a):
+    """[etss] --rescale_src 의 E.T. 폴더를 ÷S_scene 해서 --out 에 쓴다 (원본은 읽기만). 이름 = src/char 의 전부."""
+    from concurrent.futures import ProcessPoolExecutor
+    src, out = a.rescale_src, a.out
+    assert src and path.realpath(src) != path.realpath(out), "--rescale_src 와 --out 은 달라야 한다 (원본 보호)"
+    for sub in ("traj", "char", "cam_segments"):
+        os.makedirs(f"{out}/{sub}", exist_ok=True)
+    for sub in ("caption", "caption_clip", "intrinsics"):
+        if not path.lexists(f"{out}/{sub}"):
+            os.symlink(path.realpath(f"{src}/{sub}"), f"{out}/{sub}")
+    if not path.lexists(f"{out}/char_raw"):
+        os.symlink("char", f"{out}/char_raw")
+    names = sorted(f[:-4] for f in os.listdir(f"{src}/char") if f.endswith(".npy"))
+    if a.rescale_limit:
+        keep = set()
+        for sp in ("train", "test"):
+            keep |= set([x for x in open(f"{src}/mixed_{sp}_split.txt").read().split("\n") if x][:a.rescale_limit])
+        names = [n for n in names if n in keep]
+    with ProcessPoolExecutor(a.workers) as ex:
+        res = list(ex.map(_rescale_one, [(n, src, out) for n in names], chunksize=64))
+    ok = {n: (S, r) for n, S, r in res if S is not None}
+    for sp in ("train", "test"):
+        sn = [x for x in open(f"{src}/mixed_{sp}_split.txt").read().split("\n") if x]
+        kept = [x for x in sn if x in ok]
+        if a.rescale_limit:
+            kept = kept[:a.rescale_limit]
+        open(f"{out}/mixed_{sp}_split.txt", "w").write("\n".join(kept))     # 끝 개행 없음
+        print(f"[rescale] {sp}: {len(kept)}/{len(sn)} (S 없음 {sum(x not in ok and x in set(names) for x in sn)})", flush=True)
+    S = np.array([v[0] for v in ok.values()]); r = np.array([v[1] for v in ok.values()])
+    q = lambda x: " ".join(f"{v:.4g}" for v in np.percentile(x, [5, 25, 50, 75, 95]))
+    print(f"[rescale] {len(ok)}/{len(names)} → {out}\n  S p5..p95 {q(S)}\n  rmax/S (첫 카메라 기준) p5..p95 {q(r)}", flush=True)
 
 
 if __name__ == "__main__":
@@ -222,7 +307,13 @@ if __name__ == "__main__":
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--guidance_weight", type=float, default=1.4)
     ap.add_argument("--num_steps", type=int, default=10)
+    ap.add_argument("--scene_scale", action="store_true")   # [etss] translation·char ÷S_scene (convert) / ×S (evaldir). 기본 꺼짐 = 예전 그대로
+    ap.add_argument("--scale_dir", default=SCALE_DIR)       # [etss] <corpus>/dynpose/<v>/da3/<scale_dir>/<k>.json
+    ap.add_argument("--rescale_src", default="")            # [etss] --stage rescale 의 원천 E.T. 폴더 (읽기만)
+    ap.add_argument("--rescale_limit", type=int, default=0)  # [etss] smoke: split 당 앞 N 개만
+    ap.add_argument("--workers", type=int, default=16)
     a = ap.parse_args()
     C, TRACK, PROMPTS, STD, CLIP_SEQ = a.corpus, a.track_file, a.prompts_file, a.std_name, a.clip_seq_root   # [R352·R476] 모듈 전역
+    SCENE_SCALE, SCALE_DIR = a.scene_scale or "rescale" in a.stage.split(","), a.scale_dir   # [etss]
     for st in a.stage.split(","):
         globals()[f"stage_{st}"](a)

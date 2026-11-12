@@ -9,6 +9,9 @@
 
 ## [Unreleased]
 
+### Added
+- `exec/prepare_et_d200.py --scene_scale`: E.T. 학습 데이터 translation·subject·OBB 를 S_scene (avg_scale_context_first_cam) 으로 나눔, evaldir 는 ×S 로 복원, 기존 데이터를 ÷S 로 바꾸는 `rescale` stage. 기본 꺼짐 (예전 그대로).
+
 ### Fixed
 - `eval/gendop_release_infer.py`: GenDoP scale 토큰 디코드를 학습 인코딩 (log10) 과 맞춤 — `10**(tok/bins·4−2)` (`--scale_decode log10` 기본, 예전 `exp` 는 옵션). npz 에 `scale_decode` 기록. 기존 `--no_scale_token` 채점 결과는 동일.
 

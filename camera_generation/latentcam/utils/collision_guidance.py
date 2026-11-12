@@ -186,7 +186,7 @@ def subject_tracks(root, names, prompts_name="prompts.json"):
 
 
 def make_guide(bank, names, decode_fn, w, k_last, iters, terms, unknown=False, stats=None, stop=0, smooth=0.0, mode="mpgd", sched="const",
-               lam_z=0.0, lam_p=0.0, lam_f=0.0, frame_box=0.8, track_root=None, opt="norm", lam_vel=0.0, struct="none", final_iters=0, lam_rot=0.0, lam_rotvel=0.0, window="last", norm_reg=False, **kw):
+               lam_z=0.0, lam_p=0.0, lam_f=0.0, frame_box=0.8, track_root=None, opt="norm", lam_vel=0.0, struct="none", final_iters=0, lam_rot=0.0, lam_rotvel=0.0, window="last", norm_reg=False, lam_vacc=0.0, lam_wacc=0.0, **kw):
     """sample(guide=...) 용 guidance. decode_fn(x0) → dict(C (B,Tp,3) world 카메라 중심, w2c (B,Tp,4,4), fx·fy (B,Tp) px, W·H (B,)).
     energy E(x0) = 표본별 scene_loss 합 (S 단위 hinge²). 적용 구간 = 마지막 k_last 스텝 중 마지막 stop 스텝 제외. sched=ramp 면 구간 안에서
     세기를 1/k → 1 로 선형 증가 (const = 일정). 손대는 표본 = 그 스텝에 들어온 x0 의 E > 0 인 표본뿐.
@@ -196,6 +196,9 @@ def make_guide(bank, names, decode_fn, w, k_last, iters, terms, unknown=False, s
                                             [R1000] norm_reg=True 이면 J 에 λ_f·F 를 더하고 (정규화 전), 그 걸음 뒤 x1 에서 energy 와 같은
                                             속도·회전 속도 reg 보정 한 걸음 x1 −= η·e0·∇(λ_vel·Σ((Δp−Δp_in)/S)²/e0 + λ_rotvel·Σ‖ΔR−ΔR_in‖²),
                                             η = w/‖∇J‖ (충돌 걸음과 같은 보폭), 보정량 노름 ≤ w 로 자름. 기본 False = λ 들 무시 (예전 그대로).
+                                            [R1003] norm_reg="joint_acc" 이면 joint J = E + λ_f·F + λ_vacc·Σ‖Δp_{t+1}−Δp_t‖²/S² + λ_wacc·Σ‖ΔR_{t+1}−ΔR_t‖_F²
+                                            (ΔR_t = R_{t+1}R_tᵀ, 절대 가속도 — 입력 대비 아님; 충돌 표본만) 로 x0 ← x0 − w·∇J/‖∇J‖ 한 번 (보정 걸음·자르기 없음).
+                                            stats 에 항별 단위 기울기 노름 (ja_gc 충돌 · ja_gf framing · ja_gv 위치 가속 · ja_gw 회전 가속, 충돌 표본별 목록) 을 남긴다.
                           opt=prox        : Adam (lr w) iters 번으로 J = E/e0 + λ_z‖x−x_in‖² + λ_p(‖x‖²−‖x_in‖²) + smooth·Σ((acc−acc_in)/S)²/e0 + λ_f·F/e0
                                             + λ_vel·Σ((Δp−Δp_in)/S)²/e0  (e0 = 0.02² = 프레임 하나가 0.02 S 파고든 hinge²; F = subject 중심 투영 framing hinge).
                           struct (prox 전용, 충돌 항을 바꾼다; 기본 none = E/e0):
@@ -217,6 +220,8 @@ def make_guide(bank, names, decode_fn, w, k_last, iters, terms, unknown=False, s
     acc = lambda C: C[:, 2:] - 2 * C[:, 1:-1] + C[:, :-2]
     bshape = lambda g: (-1, *[1] * (g.dim() - 1))
     E0 = 0.02 ** 2
+    nr1 = norm_reg is True or str(norm_reg) in ("1", "r1000")   # [R1000] 보정 걸음 판
+    ja = str(norm_reg) == "joint_acc"                            # [R1003] joint 한 걸음 판
     subj = None
     if lam_f > 0 and track_root:
         subj = subject_tracks(track_root, names)
@@ -380,13 +385,27 @@ def make_guide(bank, names, decode_fn, w, k_last, iters, terms, unknown=False, s
                     Lt = Lv.sum()
                     if A0 is not None:
                         Lt = Lt + smooth * (((acc(d["C"]) - A0) / Sv) ** 2).sum()
-                    if norm_reg and subj is not None:   # [R1000] framing 을 정규화 전 J 에 (충돌 표본만)
+                    if nr1 and subj is not None:   # [R1000] framing 을 정규화 전 J 에 (충돌 표본만)
                         Lt = Lt + (lam_f * framing(d) * (Lv.detach() > 0).float()).sum()
+                    if ja:   # [R1003] joint J: 충돌 + framing + 절대 위치·회전 가속도 (충돌 표본만)
+                        mk = (Lv.detach() > 0).float(); Cc = d["C"]; Vp = Cc[:, 1:] - Cc[:, :-1]
+                        ap = (((Vp[:, 1:] - Vp[:, :-1]) / Sv) ** 2).flatten(1).sum(1)
+                        Rw = d["w2c"][..., :3, :3]; dR = Rw[:, 1:] @ Rw[:, :-1].transpose(-1, -2)
+                        aw = ((dR[:, 1:] - dR[:, :-1]) ** 2).flatten(1).sum(1)
+                        fr = framing(d) if subj is not None else None
+                        if stats is not None:   # 항별 단위 기울기 노름 (λ 보정 근거)
+                            idx = mk.bool()
+                            for key, term in (("ja_gc", Lv), ("ja_gv", ap), ("ja_gw", aw), ("ja_gf", fr)):
+                                if term is None:
+                                    continue
+                                gg, = torch.autograd.grad(term.sum(), xr, retain_graph=True)
+                                stats.setdefault(key, []).extend(gg.flatten(1).norm(dim=1)[idx].tolist())
+                        Lt = Lt + (mk * (lam_vacc * ap + lam_wacc * aw + (lam_f * fr if fr is not None else 0))).sum()
                     gr, = torch.autograd.grad(Lt, xr)
                 nrm = gr.flatten(1).norm(dim=1).clamp(min=1e-12).view(bshape(gr))
                 act = (Lv.detach() > 0).float().view(bshape(gr))
                 x = (x - ww * act * gr / nrm).detach()
-                if norm_reg and (lam_vel > 0 or lam_rotvel > 0):   # [R1000] energy 와 같은 속도 reg 보정 한 걸음, 보폭 η = w/‖∇J‖
+                if nr1 and (lam_vel > 0 or lam_rotvel > 0):   # [R1000] energy 와 같은 속도 reg 보정 한 걸음, 보폭 η = w/‖∇J‖
                     C_in = d["C"].detach(); R_in_ = d["w2c"][..., :3, :3].detach()
                     with torch.enable_grad():
                         xr = x.clone().requires_grad_(True); d1 = decode_fn(xr); Rg = 0

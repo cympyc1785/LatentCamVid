@@ -9,6 +9,9 @@
 
 ## [Unreleased]
 
+### Added
+- `utils/collision_guidance.py` `collision_guidance_norm_reg=joint_acc`: normalized one-step 을 joint loss 한 번 갱신으로 — J = 충돌 + λ_f·framing + λ_vacc·Σ‖Δp_{t+1}−Δp_t‖²/S² + λ_wacc·Σ‖ΔR_{t+1}−ΔR_t‖² (절대 가속도, 충돌 표본만), x0 ← x0 − w·∇J/‖∇J‖. `eval_testset.py`·`config.yaml` 에 `collision_guidance_lam_vacc`·`lam_wacc` (기본 0). 기본 norm_reg=0 은 예전 그대로. R1003.
+
 ### Fixed
 - `utils/collision_guidance.py`: `mode=mpgd opt=norm` (one-step 정규화 경사) 가 λ_f·λ_vel·λ_rotvel 을 무시하던 것 — `collision_guidance_norm_reg` (기본 0 = 예전 그대로) 를 켜면 reg 경사를 정규화 보폭 안에서 더한다 (보정량 ≤ w). R1000.
 

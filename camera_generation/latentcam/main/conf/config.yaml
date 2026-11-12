@@ -950,4 +950,6 @@ collision_guidance_final_iters: 0
 collision_guidance_lam_rot: 0.0
 collision_guidance_window: last   # [R917] last = 마지막 k 스텝 (예전 그대로) · first = 초반 k 스텝
 collision_guidance_lam_rotvel: 0.0   # [R916] prox: 프레임 간 상대 회전 유지 (Σ‖R_{t+1}R_tᵀ − 입력의 것‖²), 0 = 끔
-collision_guidance_norm_reg: 0   # [R1000] 1 = mpgd opt=norm 에서도 λ_f (정규화 전 J 에) · λ_vel·λ_rotvel (같은 보폭 보정 한 걸음) 적용, 0 = 예전처럼 무시
+collision_guidance_norm_reg: 0   # [R1000] 1 = mpgd opt=norm 에서도 λ_f (정규화 전 J 에) · λ_vel·λ_rotvel (같은 보폭 보정 한 걸음) 적용, 0 = 예전처럼 무시; joint_acc = [R1003] joint J 한 걸음 (아래 λ_vacc·λ_wacc)
+collision_guidance_lam_vacc: 0.0   # [R1003] joint_acc: 절대 위치 가속도 Σ‖Δp_{t+1}−Δp_t‖²/S² 가중
+collision_guidance_lam_wacc: 0.0   # [R1003] joint_acc: 절대 회전 가속도 Σ‖ΔR_{t+1}−ΔR_t‖_F² 가중

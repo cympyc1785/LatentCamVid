@@ -118,6 +118,7 @@ class Phases:
 
 
 def main():
+    _pt_t_main = time.perf_counter()   # [timing-bench] LCV_PURE_TIMING 용 (끄면 안 쓰인다)
     ap = argparse.ArgumentParser()
     ap.add_argument('--run', required=True, help='results/<run_dir> (must contain config.yaml + ckpts/)')
     ap.add_argument('--ckpt', default='best.pth', help='file under <run>/ckpts (best.pth | last.pth)')
@@ -497,7 +498,9 @@ def main():
     _cg_stats = {}
     if _cg_w > 0:
         from utils import collision_guidance as _CG
-        _cg_bank = _CG.SceneBank(cfg.collision_guidance_cache, device)
+        # [timing-bench] LCV_PURE_TIMING 이면 장면을 내리지 않는다 (keep 무한) — sample() 구간에 장면 로딩이 섞이지 않게. 끄면 예전 keep=4
+        _cg_bank = (_CG.SceneBank(cfg.collision_guidance_cache, device, keep=10 ** 9) if os.environ.get('LCV_PURE_TIMING')
+                    else _CG.SceneBank(cfg.collision_guidance_cache, device))
         _cg_k = int(getattr(cfg, 'collision_guidance_k', 10)); _cg_it = int(getattr(cfg, 'collision_guidance_iters', 5))
         _cg_terms = str(getattr(cfg, 'collision_guidance_terms', 'esdf,knn,dyn,shell')).replace('+', ',').split(',')   # --set 은 쉼표를 못 받아 '+' 로도
         _cg_unk = bool(getattr(cfg, 'collision_guidance_unknown', False))
@@ -559,6 +562,9 @@ def main():
                     break
         ph = Phases(args.timing)
         step_times = []                     # --timing: denoising 스텝 1회 벽시계 (워밍업 제외분만)
+        # [timing-bench] LCV_PURE_TIMING=N (N>=1): 배치마다 sample() 을 1+N 번 부른다 (첫 호출 = 결과로 쓰는 것·워밍업, 뒤 N 번 = 같은 x_T 로 재호출해
+        # synchronize 로 감싼 sample() 구간만 잰다). 모델 로드·데이터로더·조건 GPU 전송·저장은 구간 밖. 미설정 = 예전 그대로.
+        _pt_n = int(os.environ.get('LCV_PURE_TIMING') or 0); _pt_rec = []; _pt_t_loop = time.perf_counter()
         t0 = time.time()
         _t_data = time.time()
         with torch.no_grad():
@@ -656,17 +662,39 @@ def main():
                             _Kp = make_intrinsics(_tr[..., -2:].float(), _W.float(), _H.float(), _K.float())   # 예측 초점 (pred json 과 같은 식)
                             return {'C': -torch.einsum('btji,btj->bti', _w2c[..., :3, :3], _w2c[..., :3, 3]), 'w2c': _w2c,
                                     'fx': _Kp[..., 0, 0], 'fy': _Kp[..., 1, 1], 'W': _W[:, 0].float(), 'H': _H[:, 0].float()}
+                        if _pt_n:
+                            _CG._TIM_ON = bool(os.environ.get('LCV_CG_TIMING'))   # 장면 로딩 구간 계측
+                            torch.cuda.synchronize(); _pt_g0 = time.perf_counter(); _CG.timing_reset()
                         _guide = _CG.make_guide(_cg_bank, list(data_name), _dec_c, _cg_w, _cg_k, _cg_it, _cg_terms,
                                                 unknown=_cg_unk, stats=_cg_stats, **_cg_kw)
+                        if _pt_n:   # [timing-bench] 장면 로딩 (SceneBank.get · subject track 읽기) = make_guide 구간, sample() 과 분리
+                            torch.cuda.synchronize(); _pt_setup = {'make_guide_sec': time.perf_counter() - _pt_g0, **_CG.timing_get()}
                     with ph('decode/denoise'):
                         if args.timing:
                             torch.cuda.synchronize()
                             _st[0] = time.time()
-                        out = T.sample(model, noise_scheduler, traj_len, text_embeds, text_masks,
-                                       pc_embeds, pc_masks, generator=_g, cond=_cond, video_kw=_vkw,
-                                       step_cb=_sc,
-                                       x_init=(traj_latents if args.init_gt_t is not None else None),
-                                       t_start=args.init_gt_t, **({'guide': _guide} if _guide is not None else {}))
+                        for _pt_r in range(1 + _pt_n):   # [timing-bench] _pt_n = 0 이면 한 번 = 예전 그대로
+                            if _pt_r > 0:   # 같은 x_T 를 다시 만든다 (generator 는 소비되므로) — guidance 발동 여부가 첫 호출과 같게
+                                _g = (torch.Generator().manual_seed(_seed + step) if _seed is not None else None)
+                                if args.noise_per_entry and _seed is not None:
+                                    _g = [torch.Generator().manual_seed((_seed * 1000003 + _zl.crc32(str(_n).encode())) % (2 ** 63)) for _n in data_name]
+                            if _pt_n:
+                                if _guide is not None:   # guidance 내부 구간 계측 (sync 가 끼어 느려진다) 은 마지막 반복에서만 — 앞 반복 = 순수 시간
+                                    _CG._TIM_ON = bool(os.environ.get('LCV_CG_TIMING')) and _pt_r == _pt_n
+                                    _CG.timing_reset()
+                                torch.cuda.synchronize(); _pt_s0 = time.perf_counter()
+                            _out = T.sample(model, noise_scheduler, traj_len, text_embeds, text_masks,
+                                            pc_embeds, pc_masks, generator=_g, cond=_cond, video_kw=_vkw,
+                                            step_cb=_sc,
+                                            x_init=(traj_latents if args.init_gt_t is not None else None),
+                                            t_start=args.init_gt_t, **({'guide': _guide} if _guide is not None else {}))
+                            if _pt_n:
+                                torch.cuda.synchronize()
+                                _pt_rec.append({'step': step, 'rep': _pt_r, 'B': int(B), 'names': list(data_name), 'sample_sec': time.perf_counter() - _pt_s0,
+                                                'guide': (_CG.timing_get() if _guide is not None else None),
+                                                'setup': (_pt_setup if (_guide is not None and _pt_r == 0) else None)})
+                            if _pt_r == 0:
+                                out = _out
                     if args.dump_readout:
                         # [R297] readout 이 Molmo2 video 토큰 어디를 보나 — soft-argmax 가중치 (B,49,64) 와 3D 예측, GT track 을 남긴다.
                         # readout 은 x_t·t 와 무관 (학습된 query × 캐시 토큰) 이라 마지막 denoise 스텝의 값이 곧 그 표본의 값이다.
@@ -804,6 +832,10 @@ def main():
             _cg_stats.clear()
         with open(osp.join(out_dir, 'losses.json'), 'w') as f:
             json.dump(losses, f, indent=2)
+        if _pt_n:   # [timing-bench]
+            with open(osp.join(out_dir, 'pure_timing.json'), 'w') as f:
+                json.dump({'repeats': _pt_n, 'setup_to_loop_sec': _pt_t_loop - _pt_t_main, 'loop_sec': time.perf_counter() - _pt_t_loop,
+                           'gpu': os.environ.get('CUDA_VISIBLE_DEVICES'), 'records': _pt_rec}, f)
         print(f"[losses] {losses}")
 
         if args.timing and ph.batches:

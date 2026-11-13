@@ -189,13 +189,15 @@ def main(args):
                        else (motion if len(motion) <= 90 else motion[:87] + "..."))
             columns.append((f"{label}  {entry['preset']}" if entry else label, caption, pred_c2w))
 
-        rendered, stats = [], {}
+        rendered, stats, stats_pf = [], {}, {}
         for label, caption, c2w in columns:
             picks, frames = render_variant(renderer, c2w, json_h, json_w, args.stride,
                                            temporal_persistence=persist)
             rendered.append((label, caption, frames))
             hole = float(np.mean([(np.all(f == (255, 0, 255), axis=-1)).mean() for f in frames]))
             stats[label] = round(hole, 4)
+            if args.hole_per_frame:   # [guidbaab] 프레임별 hole 비율 (기본 끔 = index 예전과 같음)
+                stats_pf[label] = [round(float((np.all(f == (255, 0, 255), axis=-1)).mean()), 4) for f in frames]
 
         idx = int(name.rsplit("_", 1)[1])
         fscore = scores.get(idx)
@@ -232,6 +234,8 @@ def main(args):
         out_path = path.join(args.out_dir, f"{name}__warp.mp4")
         write_video(out_path, sheet_frames, args.fps)
         index[name] = {"hole_magenta_frac": stats, **(entry or {})}
+        if args.hole_per_frame:
+            index[name]["hole_magenta_frac_per_frame"] = stats_pf
         if fscore is not None:
             index[name]["caption_fscore"] = round(fscore, 4)
         # WHY 조건부: reel 이 꺼져 있으면 프레임을 쌓지 않는다. 689 entry x 49프레임 x 1.0 MB
@@ -332,6 +336,7 @@ def build_parser():
     # 49장 겹쳐 그린다 (`render_variant` docstring 실측). 그런 점군에서 TP 는 선택지가 아니라
     # 버그다. seg 가 있는 기존 릴은 auto 가 TP 로 떨어져 비트 동일.
     parser.add_argument("--temporal_persistence", choices=["auto", "on", "off"], default="auto")
+    parser.add_argument("--hole_per_frame", action="store_true")   # [guidbaab 11-13] index.json 에 프레임별 hole 비율 (기본 끔)
     # caption F1 band 분리. 없으면 라벨·reel·index 전부 기존과 동일하게 나온다.
     parser.add_argument("--scores_csv", default=None)        # eval 의 preds_scores.csv
     parser.add_argument("--f1_high", type=float, default=0.8)   # 이 이상 -> reel_f1_high.mp4

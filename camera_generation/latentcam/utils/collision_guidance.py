@@ -17,6 +17,35 @@ PARTS = {"v6": (f"{DS}/out_dynpose_v5nd", "/data1/cympyc1785/data/DynPose-100K-n
          "tru": (f"{DS}/out_trumans", "/data1/cympyc1785/data/TRUMANS-Lite")}
 
 
+# [timing-bench] 구간별 벽시계 (env LCV_CG_TIMING=1 일 때만, 구간 양끝 cuda.synchronize). 미설정이면 _tm 은 아무것도 안 한다 = 예전 동작.
+_TIM_ON = bool(os.environ.get("LCV_CG_TIMING")); _TIM = {}
+
+
+class _tm:
+    def __init__(self, key):
+        self.key = key
+
+    def __enter__(self):
+        if _TIM_ON:
+            import time, torch
+            torch.cuda.synchronize(); self.t0 = time.perf_counter()
+
+    def __exit__(self, *exc):
+        if _TIM_ON:
+            import time, torch
+            torch.cuda.synchronize(); _TIM[self.key] = _TIM.get(self.key, 0.0) + time.perf_counter() - self.t0
+            _TIM[self.key + "_n"] = _TIM.get(self.key + "_n", 0) + 1
+        return False
+
+
+def timing_reset():
+    _TIM.clear()
+
+
+def timing_get():
+    return dict(_TIM)
+
+
 def video_of(name):   # dynpose_<video>_<k>
     return name[len("dynpose_"):name.rfind("_")]
 
@@ -88,6 +117,10 @@ class SceneBank:
         self.root, self.device, self.keep, self.c = root, device, keep, {}
 
     def get(self, video):
+        with _tm("scene_get"):
+            return self._get(video)
+
+    def _get(self, video):
         import torch
         if video in self.c:
             self.c[video] = self.c.pop(video); return self.c[video]
@@ -224,7 +257,8 @@ def make_guide(bank, names, decode_fn, w, k_last, iters, terms, unknown=False, s
     ja = str(norm_reg) == "joint_acc"                            # [R1003] joint 한 걸음 판
     subj = None
     if lam_f > 0 and track_root:
-        subj = subject_tracks(track_root, names)
+        with _tm("subject_tracks"):
+            subj = subject_tracks(track_root, names)
 
     def coll(d):
         C = d["C"]
@@ -295,6 +329,10 @@ def make_guide(bank, names, decode_fn, w, k_last, iters, terms, unknown=False, s
         def __call__(self, x0, i, n, x_t=None, v=None, tau=None):
             if not active(i, n):
                 return None
+            with _tm("guide_total"):
+                return self._call(x0, i, n, x_t=x_t, v=v, tau=tau)
+
+        def _call(self, x0, i, n, x_t=None, v=None, tau=None):
             ww = w * scale(i, n)
             if mode == "energy":
                 with torch.enable_grad():
@@ -342,7 +380,8 @@ def make_guide(bank, names, decode_fn, w, k_last, iters, terms, unknown=False, s
                 for it_ in range(n_it):
                     with torch.enable_grad():
                         xm = x_in + (xv - x_in) * m                       # 충돌 없는 표본은 그대로
-                        d = decode_fn(xm)
+                        with _tm("decode"):
+                            d = decode_fn(xm)
                         if it_ >= iters and tgt is None and struct != "antimotion" and not bool((coll(d).detach()[act] > 0).any()):
                             break
                         if tgt is not None:
@@ -370,18 +409,24 @@ def make_guide(bank, names, decode_fn, w, k_last, iters, terms, unknown=False, s
                             J = J + smooth * (((acc(d["C"]) - A0) / Sv) ** 2).flatten(1).sum(1) / E0
                         if subj is not None:
                             J = J + lam_f * framing(d) / E0
-                        o_.zero_grad(); J.sum().backward()
+                        with _tm("backward"):
+                            o_.zero_grad(); J.sum().backward()
                         if it_ == 0:   # 첫 반복의 기울기 노름 (충돌 표본 합) — 계측용
                             st("gnorm_sum", float(xv.grad.flatten(1).norm(dim=1)[act].sum()))
-                        o_.step()
+                        with _tm("update"):
+                            o_.step()
                 st("steps", int(act.sum()) * (it_ + 1))
                 return (x_in + (xv.detach() - x_in) * m).detach()
             for _ in range(iters):
                 with torch.enable_grad():
                     xr = x.requires_grad_(True)
-                    d = decode_fn(xr); Lv = coll(d)
+                    with _tm("decode"):
+                        d = decode_fn(xr)
+                    with _tm("loss_coll"):
+                        Lv = coll(d)
                     if not (Lv.detach() > 0).any():
                         break
+                    _lt = _tm("loss_reg"); _lt.__enter__()
                     Lt = Lv.sum()
                     if A0 is not None:
                         Lt = Lt + smooth * (((acc(d["C"]) - A0) / Sv) ** 2).sum()
@@ -393,18 +438,24 @@ def make_guide(bank, names, decode_fn, w, k_last, iters, terms, unknown=False, s
                         Rw = d["w2c"][..., :3, :3]; dR = Rw[:, 1:] @ Rw[:, :-1].transpose(-1, -2)
                         aw = ((dR[:, 1:] - dR[:, :-1]) ** 2).flatten(1).sum(1)
                         fr = framing(d) if subj is not None else None
+                        _lt.__exit__(); _lt = _tm("loss_reg")
                         if stats is not None:   # 항별 단위 기울기 노름 (λ 보정 근거)
+                          with _tm("stats_grad"):
                             idx = mk.bool()
                             for key, term in (("ja_gc", Lv), ("ja_gv", ap), ("ja_gw", aw), ("ja_gf", fr)):
                                 if term is None:
                                     continue
                                 gg, = torch.autograd.grad(term.sum(), xr, retain_graph=True)
                                 stats.setdefault(key, []).extend(gg.flatten(1).norm(dim=1)[idx].tolist())
+                        _lt.__enter__()
                         Lt = Lt + (mk * (lam_vacc * ap + lam_wacc * aw + (lam_f * fr if fr is not None else 0))).sum()
-                    gr, = torch.autograd.grad(Lt, xr)
-                nrm = gr.flatten(1).norm(dim=1).clamp(min=1e-12).view(bshape(gr))
-                act = (Lv.detach() > 0).float().view(bshape(gr))
-                x = (x - ww * act * gr / nrm).detach()
+                    _lt.__exit__()
+                    with _tm("backward"):
+                        gr, = torch.autograd.grad(Lt, xr)
+                with _tm("update"):
+                    nrm = gr.flatten(1).norm(dim=1).clamp(min=1e-12).view(bshape(gr))
+                    act = (Lv.detach() > 0).float().view(bshape(gr))
+                    x = (x - ww * act * gr / nrm).detach()
                 if nr1 and (lam_vel > 0 or lam_rotvel > 0):   # [R1000] energy 와 같은 속도 reg 보정 한 걸음, 보폭 η = w/‖∇J‖
                     C_in = d["C"].detach(); R_in_ = d["w2c"][..., :3, :3].detach()
                     with torch.enable_grad():

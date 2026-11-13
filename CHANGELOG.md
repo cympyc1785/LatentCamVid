@@ -9,6 +9,10 @@
 
 ## [Unreleased]
 
+### Added
+- `eval_testset.py` / `collision_guidance.py`: 순수 계산 시간 계측 (env `LCV_PURE_TIMING=N` · `LCV_CG_TIMING`, 기본 꺼짐 = 기존 동작 동일) — sample() 반복·SceneBank 미리 올림·guidance 구간별 (decode·loss·stats_grad·backward·update) 시간 → pure_timing.json.
+- `render_pred_depth_warp.py --hole_per_frame`: index.json 에 프레임별 hole 비율 (기본 꺼짐).
+
 ### Changed
 - CLAUDE.md: GPU 4·5 임시 허용 (11-13 사용자 "그만 쓰라고 할 때까지"), 허용 목록 단일 출처 = tmp/gpuq/allowed.
 

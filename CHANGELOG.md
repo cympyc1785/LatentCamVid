@@ -10,6 +10,9 @@
 ## [Unreleased]
 
 ### Added
+- `camera_generation/dataset/cinesync/newsubj.py`: 기존 영상 subject 바꿔 돌리기 (text = v6 train VLM 문장 템플릿에 새 지칭구, 대명사 계열 일치 · staging 코퍼스 복사 · Ours/E.T. A+OBB/GenDoP 영상 한 번씩 로드 · depth warp).
+
+### Added
 - `camera_generation/registry/` (models.json · results.json · README): SOTA 표 행 → ckpt·설정, 세트×행 칸 → 예측·채점·표 출처와 최신 판정 (표준화 6·7번).
 
 ### Fixed

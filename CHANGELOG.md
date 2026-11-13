@@ -10,6 +10,12 @@
 ## [Unreleased]
 
 ### Added
+- `camera_generation/registry/` (models.json · results.json · README): SOTA 표 행 → ckpt·설정, 세트×행 칸 → 예측·채점·표 출처와 최신 판정 (표준화 6·7번).
+
+### Fixed
+- `cinesync/keeper.py`: 목록에 Ours 예측이 없는 세그 (test 밖 key) 가 섞이면 영상 전체를 건너뛰던 것 → 그 세그만 빼고 렌더.
+
+### Added
 - `cinesync/prep.py --stage anchors`: scene graph 모든 노드의 track·OBB (export_target_track 식 그대로) + VLM 지칭구 (instance_desc_r739) → subjects_all.npz/json (subject 바꾸기용). 기존 코퍼스 subject 와 track 0 · OBB 2e-5 일치.
 
 ### Added

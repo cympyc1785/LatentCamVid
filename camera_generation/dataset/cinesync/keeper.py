@@ -47,10 +47,12 @@ def load_list(p, only=None):
 def render_video(ds, v, keys, out, gpu, logf):
     m = json.load(open(f"{ROOT}/{ds}/{v}/meta.json")); segs = {s["key"]: s for s in json.load(open(f"{ROOT}/{ds}/{v}/segments.json"))["segments"]}
     name = lambda k: f"dynpose_{v}_{k}"
-    arms = [(l, d) for l, d in ARMS_V6 if all(os.path.isfile(f"{d}/test/{name(k)}_transforms_pred.json") for k in keys)]
+    no_pred = [k for k in keys if not os.path.isfile(f"{ARMS_V6[0][1]}/test/{name(k)}_transforms_pred.json")]   # Ours 예측이 없는 세그 (test 밖 key 등) 는 빼고 진행
+    keys = [k for k in keys if k not in no_pred]
+    arms = [(l, d) for l, d in ARMS_V6 if keys and all(os.path.isfile(f"{d}/test/{name(k)}_transforms_pred.json") for k in keys)]
     miss = [l for l, d in ARMS_V6 if (l, d) not in arms]
     if not arms or arms[0][0] != "Ours":
-        return dict(status="skip_no_ours", missing=miss)
+        return dict(status="skip_no_ours", missing=miss, no_pred_keys=no_pred)
     od = f"{out}/{v}"; os.makedirs(od, exist_ok=True)
     if glob.glob(f"{od}/*__warp.mp4") and len(glob.glob(f"{od}/*__warp.mp4")) >= len(keys):
         return dict(status="exists", missing=miss)
@@ -63,7 +65,7 @@ def render_video(ds, v, keys, out, gpu, logf):
         rc = subprocess.call(cmd, cwd=DS, env={**os.environ, "CUDA_VISIBLE_DEVICES": str(gpu), "OMP_NUM_THREADS": "4", "LCV_NOLINK": "1"},
                              stdout=open(f"{od}/warp_{k}.log", "w"), stderr=subprocess.STDOUT)
         log(f"{ds}/{v}/{k} rc={rc}", logf)
-    return dict(status="ok", arms=[l for l, _ in arms], missing=miss, mp4=sorted(glob.glob(f"{od}/*__warp.mp4")))
+    return dict(status="ok", arms=[l for l, _ in arms], missing=miss, no_pred_keys=no_pred, mp4=sorted(glob.glob(f"{od}/*__warp.mp4")))
 
 
 def main():

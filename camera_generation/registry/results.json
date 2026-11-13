@@ -1,0 +1,367 @@
+{
+ "generated": "2026-11-14T04:13+09:00",
+ "note": "경로는 이 시점 ls/glob 으로 확인. inview 컬럼 매핑 원본 = tmp/sota4/run.py REG. status 'started' = gpuq/started 에 있고 done 마커 없음 (멈춘 job 일 수 있음).",
+ "sif_visible_sc_lookat": "/data1/cympyc1785/LatentCamVid/results/20261113_sota4_sifvis/sif_visible_sc_lookat.csv (아직 없음; fg_sifvis_a/b started)",
+ "sets": {
+  "v6": {
+   "n": "6,027 (oc 3,515 · inview 3,510 · esdf 6,020)",
+   "ours": {
+    "eval": "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/eval_my/20261109_223712_dsv6only_vlm_nodyn_nodrop_TSG_molmo2_l21_noprobe_fm_vaeCrepenclin_zstd_track3d_box3d_mmdit_dense_dp_trackxattn_oc__last__seed42__v6full_vlm (7,392 중 v6 6,027)",
+    "score": "/data1/cympyc1785/LatentCamVid/tmp/r878/res_nd3/table.tsv (arm ndTSG)",
+    "inview": "/data1/cympyc1785/LatentCamVid/tmp/r948/inview_sota_[AB]/rows.csv (Ours_TSG)",
+    "tag": "/data1/cympyc1785/LatentCamVid/tmp/r931/clatr/tag__ndTSG@tag.json",
+    "table": "/data1/cympyc1785/LatentCamVid/results/20261108_main_table/sota_compare_v6test_v9_tagllm_pct.csv :: 'Ours (T+S+G)' FD 4.3255",
+    "status": "있음"
+   },
+   "ours_j3": {
+    "eval": "/data1/cympyc1785/LatentCamVid/tmp/gj3/eval/gj3_J3_v6 (6,027)",
+    "score": "/data1/cympyc1785/LatentCamVid/tmp/gj3/res_v6/table.tsv",
+    "inview": "/data1/cympyc1785/LatentCamVid/tmp/gj3/inv_v6 (없음)",
+    "tag": "/data1/cympyc1785/LatentCamVid/tmp/r931/clatr/tag__gj3_J3_v6@tag.json (72.9531)",
+    "table": "/data1/cympyc1785/LatentCamVid/results/20261113_guidance_j3_official/v6_pct.csv (아직 없음); 시험판 /data1/cympyc1785/LatentCamVid/tmp/gj3/tabletest/v6_pct.csv",
+    "status": "진행 중: gj3_table_v6 started · gj3_inv_v6_0..2 queued"
+   },
+   "et_rel": {
+    "eval": "/data1/cympyc1785/LatentCamVid/tmp/r960/eval/et_rel_tagllm (6,027)",
+    "score": "/data1/cympyc1785/LatentCamVid/tmp/r960/resllm/table.tsv",
+    "inview": "/data1/cympyc1785/LatentCamVid/tmp/r960/inviewllm/rows.csv",
+    "tag": "/data1/cympyc1785/LatentCamVid/tmp/r931/clatr/tag__et_rel_tagllm@tag.json",
+    "table": "/data1/cympyc1785/LatentCamVid/results/20261108_main_table/sota_compare_v6test_v9_tagllm_pct.csv :: 'E.T. release' FD 1007.864",
+    "status": "있음"
+   },
+   "et_ss300": {
+    "eval": "/data1/cympyc1785/LatentCamVid/tmp/etss300/v6/eval/et_ft_raw (6,027)",
+    "score": "/data1/cympyc1785/LatentCamVid/tmp/etss300/v6/res/table.tsv",
+    "inview": "/data1/cympyc1785/LatentCamVid/tmp/etss300/v6/inv/c*/rows.csv",
+    "tag": "/data1/cympyc1785/LatentCamVid/tmp/r931/clatr/tag__etss300_v6@tag.json",
+    "table": "/data1/cympyc1785/LatentCamVid/results/20261113_etAbox_ss300_4set/v6test_row_pct.csv :: FD 46.2996",
+    "status": "있음"
+   },
+   "gd_rel": {
+    "eval": "/data1/cympyc1785/LatentCamVid/tmp/r960/eval/gendop_rel_tagllm (6,027)",
+    "score": "/data1/cympyc1785/LatentCamVid/tmp/r960/resllm/table.tsv",
+    "inview": "/data1/cympyc1785/LatentCamVid/tmp/r960/inviewllm/rows.csv",
+    "tag": "/data1/cympyc1785/LatentCamVid/tmp/r931/clatr/tag__gendop_rel_tagllm@tag.json",
+    "table": "/data1/cympyc1785/LatentCamVid/results/20261108_main_table/sota_compare_v6test_v9_tagllm_pct.csv :: 'GenDoP release' FD 181.1943",
+    "status": "있음"
+   },
+   "gdv54": {
+    "eval": "/data1/cympyc1785/LatentCamVid/tmp/gdv54/v6/eval/gdv54 (6,027)",
+    "score": "/data1/cympyc1785/LatentCamVid/tmp/gdv54/v6/res/table.tsv",
+    "inview": "/data1/cympyc1785/LatentCamVid/tmp/gdv54/v6/inv/c*/rows.csv",
+    "tag": "/data1/cympyc1785/LatentCamVid/tmp/r931/clatr/tag__gdv54_v6@tag.json",
+    "table": "/data1/cympyc1785/LatentCamVid/results/20261113_gdv54_4set/v6test_row_pct.csv :: FD 6.8730",
+    "status": "있음"
+   },
+   "gdv57": {
+    "eval": "/data1/cympyc1785/LatentCamVid/tmp/gdv57/v6/eval/gdv57 (6,027)",
+    "score": "/data1/cympyc1785/LatentCamVid/tmp/gdv57/v6/res/table.tsv",
+    "tag": "/data1/cympyc1785/LatentCamVid/tmp/r931/clatr/tag__gdv57_v6@tag.json",
+    "table": "/data1/cympyc1785/LatentCamVid/results/20261113_gdv57_v6/v6test_row_pct.csv :: FD 6.7729",
+    "status": "있음 (v6 만)"
+   },
+   "pm3": {
+    "eval": "/data1/cympyc1785/LatentCamVid/tmp/r943/eval/PresetMath3_vlm (6,027)",
+    "score": "/data1/cympyc1785/LatentCamVid/tmp/r1002/res_pm3c/table.tsv (FD 12.8747; 원 res_pm3 는 VLMFit 채점에 덮임)",
+    "inview": "/data1/cympyc1785/LatentCamVid/tmp/r1002/inviewq_vlm_pm3/c*/rows.csv",
+    "tag": "/data1/cympyc1785/LatentCamVid/tmp/r931/clatr/tag__PresetMath3_vlm@tag.json",
+    "table": "/data1/cympyc1785/LatentCamVid/results/20261108_main_table/baselines_vlm_mathpreset_v6_lf2.csv :: 'VLM+MathPreset (knob 평균, subject 거리 정규화)' FD 12.8747",
+    "status": "있음 (r1002m_v6_score_pm3b · v6b_inv started — 재채점 중일 수 있음)"
+   },
+   "pm_oracle": {
+    "eval": "/data1/cympyc1785/LatentCamVid/tmp/r943/eval/PresetMath3_oracle (6,027)",
+    "score": "/data1/cympyc1785/LatentCamVid/tmp/mpo/res/table.tsv (FD 9.7192)",
+    "inview": "/data1/cympyc1785/LatentCamVid/tmp/mpo/inv",
+    "tag": "/data1/cympyc1785/LatentCamVid/tmp/r931/clatr/tag__PresetMath3_oracle@tag.json",
+    "table": "results/ 에서 찾지 못했다",
+    "status": "채점 있음 · 표 없음"
+   },
+   "vlmfit": {
+    "eval": "/data1/cympyc1785/LatentCamVid/tmp/r1002/eval/VLMFit_r1002 (6,027)",
+    "score": "/data1/cympyc1785/LatentCamVid/tmp/r1002/res_vlmlf2/table.tsv",
+    "inview": "/data1/cympyc1785/LatentCamVid/tmp/r1002/inviewq_vlm_lf/c*/rows.csv",
+    "tag": "/data1/cympyc1785/LatentCamVid/tmp/r931/clatr/tag__VLMFit_r1002_lf2@tag.json",
+    "table": "/data1/cympyc1785/LatentCamVid/results/20261108_main_table/baselines_vlm_mathpreset_v6_lf2.csv :: 'VLM+fitting' FD 5.9591",
+    "status": "있음"
+   },
+   "static": {
+    "score": "찾지 못했다 (tmp res 표에 1556.976 없음)",
+    "inview": "/data1/cympyc1785/LatentCamVid/tmp/r948/inview_sota_[AB]/rows.csv (Static)",
+    "tag": "/data1/cympyc1785/LatentCamVid/tmp/r931/clatr/tag__static@tag.json",
+    "table": "/data1/cympyc1785/LatentCamVid/results/20261108_main_table/sota_ref_rows_v6test.csv → v9 :: 'Static' FD 1556.976",
+    "status": "있음 (원 채점 폴더 미확인)"
+   },
+   "srccam": {
+    "eval": "/data1/cympyc1785/LatentCamVid/tmp/camsteer/srccam_full/eval (6,027)",
+    "inview": "/data1/cympyc1785/LatentCamVid/tmp/camsteer/srccam_full/inv/c*/rows.csv (1/3 조각만)",
+    "table": "/data1/cympyc1785/LatentCamVid/results/20261113_camsteer_v6full/table.csv :: 'Source camera (참고)' FD 423.9574; /data1/cympyc1785/LatentCamVid/results/20261108_main_table/source_camera_v6test_row_pct.csv 아직 없음",
+    "status": "진행 중: camsteer_srccam_table started · srccam_inv_1,2 queued"
+   },
+   "gt": {
+    "inview": "/data1/cympyc1785/LatentCamVid/tmp/r948/inview_sota_[AB]/rows.csv (GT)",
+    "tag": "/data1/cympyc1785/LatentCamVid/tmp/r931/clatr/tag__gt@tag.json",
+    "table": "/data1/cympyc1785/LatentCamVid/results/20261108_main_table/sota_compare_v6test_v9_tagllm_pct.csv :: 'GT' FD 3.1104",
+    "status": "있음 (원 채점 폴더 미확인)"
+   }
+  },
+  "tru": {
+   "n": "10,914 trackh01 (box/vis 6,726), GT=ptworld",
+   "ours": {
+    "eval": "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/eval_my/20261109_223712_dsv6only_vlm_nodyn_nodrop_TSG_molmo2_l21_noprobe_fm_vaeCrepenclin_zstd_track3d_box3d_mmdit_dense_dp_trackxattn_oc__last__seed42__truall_vlm (11,331 중 10,914)",
+    "score": "/data1/cympyc1785/LatentCamVid/tmp/trupt/rescore_th01 (ptworld CLaTr)",
+    "inview": "/data1/cympyc1785/LatentCamVid/tmp/r970/inview_tru_0[01]/rows.csv",
+    "tag": "/data1/cympyc1785/LatentCamVid/tmp/r931/clatr/tag__tru_ours@tag.json",
+    "table": "/data1/cympyc1785/LatentCamVid/results/20261108_main_table/sota_compare_TRUMANS_ptworld_trackh01_pct.tsv :: 'Ours (T+S+G)' FD 6.1853",
+    "status": "있음"
+   },
+   "ours_j3": {
+    "eval": "/data1/cympyc1785/LatentCamVid/tmp/gj3/eval/gj3_J3_tru (10,914)",
+    "score": "/data1/cympyc1785/LatentCamVid/tmp/gj3/tscore_tru",
+    "inview": "/data1/cympyc1785/LatentCamVid/tmp/gj3/inv_tru (없음)",
+    "table": "/data1/cympyc1785/LatentCamVid/results/20261113_guidance_j3_official/TRUMANS_pct.csv (아직 없음)",
+    "status": "진행 중: gj3_table_tru started · gj3_inv_tru_0..2 queued"
+   },
+   "et_rel": {
+    "eval": "/data1/cympyc1785/LatentCamVid/tmp/r970/eval/etrel_tagllm_raw",
+    "score": "/data1/cympyc1785/LatentCamVid/tmp/r970/score_tagllm · /data1/cympyc1785/LatentCamVid/tmp/trupt/rescore_th01",
+    "inview": "/data1/cympyc1785/LatentCamVid/tmp/r970/inview_tru_tagllm/rows.csv",
+    "tag": "/data1/cympyc1785/LatentCamVid/tmp/r931/clatr/tag__tru_etrel_tagllm@tag.json",
+    "table": "/data1/cympyc1785/LatentCamVid/results/20261108_main_table/sota_compare_TRUMANS_ptworld_trackh01_pct.tsv :: 'E.T. release' FD 962.5217",
+    "status": "있음"
+   },
+   "et_ss300": {
+    "eval": "/data1/cympyc1785/LatentCamVid/tmp/etss300/tru/eval/et_ft_raw (11,331)",
+    "score": "/data1/cympyc1785/LatentCamVid/tmp/etss300/tru/score · /data1/cympyc1785/LatentCamVid/tmp/trupt/rescore_etss300",
+    "inview": "/data1/cympyc1785/LatentCamVid/tmp/etss300/tru/inv/c*/rows.csv",
+    "tag": "/data1/cympyc1785/LatentCamVid/tmp/r931/clatr/tag__tru_etss300@tag.json",
+    "table": "/data1/cympyc1785/LatentCamVid/results/20261113_etAbox_ss300_4set/TRUMANS_trackh01_ptworld_row_pct.csv :: FD 66.4051",
+    "status": "있음"
+   },
+   "gd_rel": {
+    "eval": "/data1/cympyc1785/LatentCamVid/tmp/r970/eval/gdrel_tagllm_raw",
+    "score": "/data1/cympyc1785/LatentCamVid/tmp/r970/score_tagllm",
+    "inview": "/data1/cympyc1785/LatentCamVid/tmp/r970/inview_tru_tagllm/rows.csv",
+    "tag": "/data1/cympyc1785/LatentCamVid/tmp/r931/clatr/tag__tru_gdrel_tagllm@tag.json",
+    "table": "/data1/cympyc1785/LatentCamVid/results/20261108_main_table/sota_compare_TRUMANS_ptworld_trackh01_pct.tsv :: 'GenDoP release' FD 174.3437",
+    "status": "있음"
+   },
+   "gdv54": {
+    "eval": "/data1/cympyc1785/LatentCamVid/tmp/gdv54/tru/eval/gdv54 (10,914)",
+    "score": "/data1/cympyc1785/LatentCamVid/tmp/gdv54/tru/score · /data1/cympyc1785/LatentCamVid/tmp/trupt/rescore_gdv54",
+    "inview": "/data1/cympyc1785/LatentCamVid/tmp/gdv54/tru/inv/c*/rows.csv",
+    "tag": "/data1/cympyc1785/LatentCamVid/tmp/r931/clatr/tag__tru_gdv54@tag.json",
+    "table": "/data1/cympyc1785/LatentCamVid/results/20261113_gdv54_4set/TRUMANS_trackh01_ptworld_row_pct.csv :: FD 31.4476",
+    "status": "있음"
+   },
+   "pm3": {
+    "eval": "/data1/cympyc1785/LatentCamVid/tmp/r943/eval/PresetMath3_vlm_tru (10,914)",
+    "inview": "/data1/cympyc1785/LatentCamVid/tmp/r1002/inviewq_tru_vlm_pm3/c*/rows.csv",
+    "tag": "/data1/cympyc1785/LatentCamVid/tmp/r931/clatr/tag__tru_PresetMath3_vlm_tru@tag.json",
+    "table": "/data1/cympyc1785/LatentCamVid/results/20261108_main_table/baselines_vlm_mathpreset_vlmfit2_TRUMANS_trackh01.tsv :: 'VLM+MathPreset' FD 27.2220",
+    "status": "있음"
+   },
+   "vlmfit": {
+    "eval": "/data1/cympyc1785/LatentCamVid/tmp/r1002/eval/VLMFit_tru_r1002 (10,914)",
+    "inview": "/data1/cympyc1785/LatentCamVid/tmp/r1002/inviewq_tru_vlm_lf/c*/rows.csv",
+    "tag": "/data1/cympyc1785/LatentCamVid/tmp/r931/clatr/tag__tru_VLMFit_tru_r1002_lf2@tag.json",
+    "table": "/data1/cympyc1785/LatentCamVid/results/20261108_main_table/baselines_vlm_mathpreset_vlmfit2_TRUMANS_trackh01.tsv :: 'VLM+fitting' FD 10.1246",
+    "status": "있음"
+   },
+   "static": {
+    "eval": "/data1/cympyc1785/LatentCamVid/tmp/trugs/static/eval",
+    "inview": "/data1/cympyc1785/LatentCamVid/tmp/trugs/static/inv/c*/rows.csv",
+    "tag": "/data1/cympyc1785/LatentCamVid/tmp/r931/clatr/tag__tru_trugs_static@tag.json",
+    "table": "/data1/cympyc1785/LatentCamVid/results/20261113_tru_gt_srccam/TRUMANS_trackh01_ptworld_static_row_pct.csv :: FD 1623.172",
+    "status": "있음"
+   },
+   "srccam": {
+    "eval": "/data1/cympyc1785/LatentCamVid/tmp/trugs/src/eval",
+    "inview": "/data1/cympyc1785/LatentCamVid/tmp/trugs/src/inv/c*/rows.csv",
+    "tag": "/data1/cympyc1785/LatentCamVid/tmp/r931/clatr/tag__tru_trugs_src@tag.json",
+    "table": "/data1/cympyc1785/LatentCamVid/results/20261113_tru_gt_srccam/TRUMANS_trackh01_ptworld_src_row_pct.csv :: FD 68.4016",
+    "status": "있음"
+   },
+   "gt": {
+    "eval": "/data1/cympyc1785/LatentCamVid/tmp/trugs/gt/eval",
+    "inview": "/data1/cympyc1785/LatentCamVid/tmp/trugs/gt/inv/c*/rows.csv",
+    "tag": "/data1/cympyc1785/LatentCamVid/tmp/r931/clatr/tag__tru_trugs_gt@tag.json",
+    "table": "/data1/cympyc1785/LatentCamVid/results/20261113_tru_gt_srccam/TRUMANS_trackh01_ptworld_gt_row_pct.csv :: FD 1.6993 (ptworld tsv 의 GT 행은 FD '-')",
+    "status": "있음"
+   },
+   "pm_oracle": {
+    "status": "찾지 못했다"
+   },
+   "gdv57": {
+    "status": "없음 (v6 만)"
+   }
+  },
+  "rc": {
+   "n": "600 (sif/inview 470), relab 라벨",
+   "ours": {
+    "eval": "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/eval_my/r998_rc_first49_x600_relab/ours_s42",
+    "score": "/data1/cympyc1785/LatentCamVid/tmp/r998/sota_r998_rc_first49_x600_relab/score",
+    "inview": "/data1/cympyc1785/LatentCamVid/tmp/r998/sota_r998_rc_first49_x600_relab/score/inview/rows.csv",
+    "tag": "/data1/cympyc1785/LatentCamVid/tmp/r931/clatr/tag__rx6r_ours_s42@tag.json",
+    "table": "/data1/cympyc1785/LatentCamVid/results/20261112_recam_r998_rc_first49_x600/recam_sota_compare_pct.csv :: 'Ours (T+S+G)' FD 209.0887",
+    "status": "있음"
+   },
+   "ours_j3": {
+    "table": "/data1/cympyc1785/LatentCamVid/results/20261112_recam_r998_rc_first49_x600/recam_sota_compare_pct.csv 에 행 추가 예정 (gj3/run.py:341 XTAB)",
+    "status": "진행 중: gj3x_infer_rc_all queued · gj3x_comb/score/table_rc started"
+   },
+   "et_rel": {
+    "eval": "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/eval_my/r998_rc_first49_x600/etrel_tag (예전 라벨)",
+    "inview": "/data1/cympyc1785/LatentCamVid/tmp/r998/sota_r998_rc_first49_x600/score/inview/rows.csv",
+    "tag": "/data1/cympyc1785/LatentCamVid/tmp/r931/clatr/tag__rx6_etrel_tag@tag.json",
+    "table": "/data1/cympyc1785/LatentCamVid/results/20261112_recam_r998_rc_first49_x600/recam_sota_compare_pct.csv :: 'E.T. release' FD 1481.883 (row_source = oldlabel 표 그대로)",
+    "status": "있음 (예전 라벨로 채점)"
+   },
+   "et_ss300": {
+    "eval": "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/eval_my/r998_rc_first49_x600_relab/etAbox_ss300",
+    "score": "/data1/cympyc1785/LatentCamVid/tmp/etss300/rc (clatr.json · scene · boxsif)",
+    "inview": "/data1/cympyc1785/LatentCamVid/tmp/etss300/rc/inv/c*/rows.csv",
+    "tag": "/data1/cympyc1785/LatentCamVid/tmp/r931/clatr/tag__rx6r_etAbox_ss300@tag.json",
+    "table": "/data1/cympyc1785/LatentCamVid/results/20261113_etAbox_ss300_4set/recam_x600_relab_row_pct.csv :: FD 270.3376",
+    "status": "있음"
+   },
+   "gd_rel": {
+    "eval": "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/eval_my/r998_rc_first49_x600/gdrel_tag (예전 라벨)",
+    "inview": "/data1/cympyc1785/LatentCamVid/tmp/r998/sota_r998_rc_first49_x600/score/inview/rows.csv",
+    "tag": "/data1/cympyc1785/LatentCamVid/tmp/r931/clatr/tag__rx6_gdrel_tag@tag.json",
+    "table": "/data1/cympyc1785/LatentCamVid/results/20261112_recam_r998_rc_first49_x600/recam_sota_compare_pct.csv :: 'GenDoP release' FD 184.7138 (oldlabel)",
+    "status": "있음 (예전 라벨)"
+   },
+   "gdv54": {
+    "eval": "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/eval_my/r998_rc_first49_x600_relab/gdv54",
+    "score": "/data1/cympyc1785/LatentCamVid/tmp/gdv54/rc",
+    "inview": "/data1/cympyc1785/LatentCamVid/tmp/gdv54/rc/inv/c*/rows.csv",
+    "tag": "/data1/cympyc1785/LatentCamVid/tmp/r931/clatr/tag__rx6r_gdv54@tag.json",
+    "table": "/data1/cympyc1785/LatentCamVid/results/20261113_gdv54_4set/recam_x600_relab_row_pct.csv :: FD 231.6641",
+    "status": "있음"
+   },
+   "pm3": {
+    "eval": "/data1/cympyc1785/LatentCamVid/tmp/r943/eval/PresetMath3_vlm_rc (600)",
+    "score": "/data1/cympyc1785/LatentCamVid/tmp/r1002 (rc pm3)",
+    "inview": "/data1/cympyc1785/LatentCamVid/tmp/r1002/inviewq_rc_vlm_pm3/c*/rows.csv",
+    "tag": "/data1/cympyc1785/LatentCamVid/tmp/r931/clatr/tag__rx6r_PresetMath3_vlm_rc@tag.json",
+    "table": "/data1/cympyc1785/LatentCamVid/results/20261112_recam_r998_rc_first49_x600/recam_sota_compare_pct_vlm_mathpreset_fit.csv :: 'VLM+MathPreset' FD 240.8474",
+    "status": "있음"
+   },
+   "vlmfit": {
+    "eval": "/data1/cympyc1785/LatentCamVid/tmp/r1002/eval/VLMFit_rc_r1002 (600)",
+    "inview": "/data1/cympyc1785/LatentCamVid/tmp/r1002/inviewq_rc_vlm_lf/c*/rows.csv",
+    "tag": "/data1/cympyc1785/LatentCamVid/tmp/r931/clatr/tag__rx6r_VLMFit_rc_r1002@tag.json",
+    "table": "/data1/cympyc1785/LatentCamVid/results/20261112_recam_r998_rc_first49_x600/recam_sota_compare_pct_vlm_mathpreset_fit.csv :: 'VLM+fitting' FD 30.1797",
+    "status": "있음"
+   },
+   "static": {
+    "eval": "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/eval_my/r998_rc_first49_x600_relab/static",
+    "inview": "/data1/cympyc1785/LatentCamVid/tmp/r998/sota_r998_rc_first49_x600_relab/score/inview_static/rows.csv",
+    "tag": "/data1/cympyc1785/LatentCamVid/tmp/r931/clatr/tag__rx6r_static@tag.json",
+    "table": "/data1/cympyc1785/LatentCamVid/results/20261112_recam_r998_rc_first49_x600/recam_sota_compare_pct.csv :: 'Static' FD 1872.384",
+    "status": "있음"
+   },
+   "srccam": {
+    "eval": "/data1/cympyc1785/LatentCamVid/tmp/r1002/eval/SrcCam_rc_r1002 (600)",
+    "inview": "/data1/cympyc1785/LatentCamVid/tmp/r1002/inviewq_rc_vlm_srccam/c*/rows.csv",
+    "tag": "/data1/cympyc1785/LatentCamVid/tmp/r931/clatr/tag__rx6r_SrcCam_rc_r1002@tag.json",
+    "table": "/data1/cympyc1785/LatentCamVid/results/20261113_rccs_srccam/recam_x600_relab_srccam_pct.csv :: 'Source camera' FD 456.3039",
+    "status": "있음"
+   },
+   "gt": {
+    "eval": "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/eval_my/r998_rc_first49_x600_relab/gt",
+    "inview": "/data1/cympyc1785/LatentCamVid/tmp/r998/sota_r998_rc_first49_x600_relab/score/inview_gt/rows.csv",
+    "tag": "/data1/cympyc1785/LatentCamVid/tmp/r931/clatr/tag__rx6r_gt@tag.json",
+    "table": "/data1/cympyc1785/LatentCamVid/results/20261112_recam_r998_rc_first49_x600/recam_sota_compare_pct.csv :: 'GT' FD 30.2431",
+    "status": "있음"
+   },
+   "pm_oracle": {
+    "status": "찾지 못했다"
+   },
+   "gdv57": {
+    "status": "없음"
+   }
+  },
+  "cs": {
+   "n": "현재 541 (sif/inview 424); n600 재실행 진행 중 → results/20261113_recam_cs_first49_x600_n600 (아직 없음)",
+   "ours": {
+    "eval": "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/eval_my/cs_first49_x600/ours_s42 (541)",
+    "score": "/data1/cympyc1785/LatentCamVid/tmp/r998/sota_cs_first49_x600/score",
+    "inview": "/data1/cympyc1785/LatentCamVid/tmp/r998/sota_cs_first49_x600/score/inview/rows.csv",
+    "tag": "/data1/cympyc1785/LatentCamVid/tmp/r931/clatr/tag__cs6_ours_s42@tag.json",
+    "table": "/data1/cympyc1785/LatentCamVid/results/20261113_recam_cs_first49_x600/recam_sota_compare_pct.csv :: 'Ours (T+S+G)' FD 144.7592 (n541)",
+    "status": "있음 n541 · 600 판 진행 중 (cs600_sota queued · cs600_table started)"
+   },
+   "ours_j3": {
+    "status": "진행 중: gj3x_infer_cs_541·fill queued · gj3x_table_cs started"
+   },
+   "et_rel": {
+    "eval": "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/eval_my/cs_first49_x600/etrel_tag (541)",
+    "inview": "/data1/cympyc1785/LatentCamVid/tmp/r998/sota_cs_first49_x600/score/inview/rows.csv",
+    "tag": "/data1/cympyc1785/LatentCamVid/tmp/r931/clatr/tag__cs6_etrel_tag@tag.json",
+    "table": "/data1/cympyc1785/LatentCamVid/results/20261113_recam_cs_first49_x600/recam_sota_compare_pct.csv :: 'E.T. release' FD 1707.949 (n541)",
+    "status": "있음 n541 · 600 진행 중"
+   },
+   "et_ss300": {
+    "eval": "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/eval_my/cs_first49_x600/etAbox_ss300 (541)",
+    "score": "/data1/cympyc1785/LatentCamVid/tmp/etss300/cs",
+    "inview": "/data1/cympyc1785/LatentCamVid/tmp/etss300/cs/inv/c*/rows.csv",
+    "tag": "/data1/cympyc1785/LatentCamVid/tmp/r931/clatr/tag__cs6_etAbox_ss300@tag.json",
+    "table": "/data1/cympyc1785/LatentCamVid/results/20261113_etAbox_ss300_4set/cinescene_x600_relabel2_row_pct.csv :: FD 220.7640 (n541)",
+    "status": "있음 n541 · cs600_etss300_cs_infer started"
+   },
+   "gd_rel": {
+    "eval": "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/eval_my/cs_first49_x600/gdrel_tag (541)",
+    "inview": "/data1/cympyc1785/LatentCamVid/tmp/r998/sota_cs_first49_x600/score/inview/rows.csv",
+    "tag": "/data1/cympyc1785/LatentCamVid/tmp/r931/clatr/tag__cs6_gdrel_tag@tag.json",
+    "table": "/data1/cympyc1785/LatentCamVid/results/20261113_recam_cs_first49_x600/recam_sota_compare_pct.csv :: 'GenDoP release' FD 239.3398 (n541)",
+    "status": "있음 n541 · 600 진행 중"
+   },
+   "gdv54": {
+    "eval": "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/eval_my/cs_first49_x600/gdv54 (541)",
+    "score": "/data1/cympyc1785/LatentCamVid/tmp/gdv54/cs",
+    "inview": "/data1/cympyc1785/LatentCamVid/tmp/gdv54/cs/inv/c*/rows.csv",
+    "tag": "/data1/cympyc1785/LatentCamVid/tmp/r931/clatr/tag__cs6_gdv54@tag.json",
+    "table": "/data1/cympyc1785/LatentCamVid/results/20261113_gdv54_4set/cinescene_x600_relabel2_row_pct.csv :: FD 159.4170 (n541)",
+    "status": "있음 n541 · cs600_gdv54_* 진행 중"
+   },
+   "pm3": {
+    "eval": "/data1/cympyc1785/LatentCamVid/tmp/r943/eval/PresetMath3ss_vlm_cs (541, ss 판)",
+    "inview": "/data1/cympyc1785/LatentCamVid/tmp/r1002/inviewq_cs_vlm_pm3s (rows 없음)",
+    "table": "찾지 못했다",
+    "status": "진행 중: r1002m_cs_score_pm3s · cs_inv_pm3s started"
+   },
+   "vlmfit": {
+    "eval": "/data1/cympyc1785/LatentCamVid/tmp/r1002/eval/VLMFit_cs_r1002 (541)",
+    "inview": "/data1/cympyc1785/LatentCamVid/tmp/r1002/inviewq_cs_vlm_lf_old541",
+    "table": "/data1/cympyc1785/LatentCamVid/results/20261113_recam_cs_first49_x600/recam_sota_compare_pct_trackhold_vlmfit.csv :: 'VLM+fitting' 전부 '-'",
+    "status": "진행 중: r1002_cs_score_lf_b started (CLATR 상수 오타 재실행)"
+   },
+   "static": {
+    "eval": "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/eval_my/cs_first49_x600/static (541)",
+    "inview": "/data1/cympyc1785/LatentCamVid/tmp/r998/sota_cs_first49_x600/score/inview/rows.csv",
+    "tag": "/data1/cympyc1785/LatentCamVid/tmp/r931/clatr/tag__cs6_static@tag.json",
+    "table": "/data1/cympyc1785/LatentCamVid/results/20261113_recam_cs_first49_x600/recam_sota_compare_pct.csv :: 'Static' FD 1841.630 (n541)",
+    "status": "있음 n541"
+   },
+   "srccam": {
+    "eval": "/data1/cympyc1785/LatentCamVid/tmp/r1002/eval/SrcCam_cs_r1002 (0 파일)",
+    "table": "없음",
+    "status": "진행 중: fg_cs_srccam_prep/score/table started"
+   },
+   "gt": {
+    "eval": "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/eval_my/cs_first49_x600/gt (541)",
+    "inview": "/data1/cympyc1785/LatentCamVid/tmp/r998/sota_cs_first49_x600/score/inview/rows.csv",
+    "tag": "/data1/cympyc1785/LatentCamVid/tmp/r931/clatr/tag__cs6_gt@tag.json",
+    "table": "/data1/cympyc1785/LatentCamVid/results/20261113_recam_cs_first49_x600/recam_sota_compare_pct.csv :: 'GT' FD 32.0919 (n541)",
+    "status": "있음 n541"
+   },
+   "pm_oracle": {
+    "status": "찾지 못했다"
+   },
+   "gdv57": {
+    "status": "없음"
+   }
+  }
+ }
+}

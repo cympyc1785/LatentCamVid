@@ -1,0 +1,211 @@
+{
+ "generated": "2026-11-14T04:13+09:00",
+ "source": "SPECS.md§2@289f328 · tmp drivers · results/*/config.json · EXPERIMENTS.log:3809-3815",
+ "models": [
+  {
+   "id": "ours",
+   "table_name": "Ours (T+S+G)",
+   "kind": "ours",
+   "ckpt": "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/results/20261109_223712_dsv6only_vlm_nodyn_nodrop_TSG_molmo2_l21_noprobe_fm_vaeCrepenclin_zstd_track3d_box3d_mmdit_dense_dp_trackxattn_oc/ckpts/last.pth",
+   "train_config": "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/results/20261109_223712_dsv6only_vlm_nodyn_nodrop_TSG_molmo2_l21_noprobe_fm_vaeCrepenclin_zstd_track3d_box3d_mmdit_dense_dp_trackxattn_oc/config.yaml",
+   "train_data": "v6 train 54,606 (seg_list_dynpose_train_v6.txt, SPECS §2.1) · 50ep lr1e-4 bs8 seed42 (SPECS §2.2); wandb so7zkih2 (eval_meta.json resume)",
+   "infer": {
+    "driver": "scripts/eval_testset.py --run <RUN> --ckpt last.pth --sample-seed 42",
+    "seed": 42,
+    "cfg": "없음 (cfg_dropout 0)",
+    "steps": "ddim 50",
+    "batch": 8,
+    "src": "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/eval_my/20261109_223712_dsv6only_vlm_nodyn_nodrop_TSG_molmo2_l21_noprobe_fm_vaeCrepenclin_zstd_track3d_box3d_mmdit_dense_dp_trackxattn_oc__last__seed42__v6full_vlm/eval_meta.json"
+   },
+   "text": "vlm (prompts_vlmfin concise)",
+   "specs": "§2.2"
+  },
+  {
+   "id": "ours_j3",
+   "table_name": "Ours + guidance J3 (J3_3x_w31_v18)",
+   "kind": "ours",
+   "ckpt": "= ours",
+   "train_config": "= ours; guidance cfg tmp/r1003b/C/J3_3x_w31_v18__oc/seed42/config.yaml",
+   "train_data": "= ours",
+   "infer": {
+    "driver": "tmp/gj3/run.py (생성 = tmp/r893/infer.sh)",
+    "seed": 42,
+    "cfg": "w 2.4267 k 25 iters 1 joint_acc λ_wacc 3.1 λ_vacc 1.8 oc λ_f 0.1",
+    "steps": "ddim 50 (ours 와 같다고 가정, 미확인)",
+    "batch": "미확인",
+    "noise_per_entry": true
+   },
+   "text": "vlm",
+   "specs": "§2.2 (guidance J3 행)"
+  },
+  {
+   "id": "et_rel",
+   "table_name": "E.T. release",
+   "kind": "baseline",
+   "ckpt": "/data1/cympyc1785/LatentCamVid/camera_generation/models/DIRECTOR/checkpoints/director/ca-mixed-e449.ckpt",
+   "train_config": "원저자",
+   "train_data": "원저자 (미터)",
+   "infer": {
+    "driver": "tmp/r960/run.py (run_director_batch --et_frame cam0 --scale_mode raw)",
+    "seed": 42,
+    "cfg": 1.4,
+    "steps": 10,
+    "batch": "미확인"
+   },
+   "text": "tag (v6 = tagllm 판 et_rel_tagllm)",
+   "specs": "§2.1"
+  },
+  {
+   "id": "et_ss300",
+   "table_name": "E.T. CineSync A+OBB (scene-scale, ep300 last)",
+   "kind": "baseline",
+   "ckpt": "/data1/cympyc1785/LatentCamVid/camera_generation/models/DIRECTOR/results/et_v6only_staticA_obb12_ss_e300/2026-11-12-16-37-29/checkpoints_r938/last.ckpt",
+   "train_config": "/data1/cympyc1785/LatentCamVid/camera_generation/models/DIRECTOR/results/et_v6only_staticA_obb12_ss_e300/2026-11-12-16-37-29/.hydra/{config,overrides}.yaml",
+   "train_data": "v6 train 54,606 (seg_list_dynpose_train_v6.txt, SPECS §2.1) · std v6onlyvlm_Abox_ss · scratch 300ep bs64×acc2 · screen train56 (EXPERIMENTS.log:3810)",
+   "infer": {
+    "driver": "tmp/etss300/run.py (prepare_et_d200 --scene_scale)",
+    "seed": 42,
+    "cfg": 1.4,
+    "steps": 10,
+    "batch": "미확인"
+   },
+   "text": "vlm (CLIP B/32)",
+   "specs": "§2.1",
+   "superseded": "r944 A+OBB (non-ss, ep279) = 예전 'E.T. CineSync A+OBB' 행"
+  },
+  {
+   "id": "gd_rel",
+   "table_name": "GenDoP release",
+   "kind": "baseline",
+   "ckpt": "/data1/cympyc1785/pipeline/GenDoP/checkpoints/text_rgbd.safetensors",
+   "train_config": "원저자 DataDoP",
+   "train_data": "원저자 DataDoP",
+   "infer": {
+    "driver": "tmp/r960/run.py (no_scale_token·no_rescale)",
+    "seed": "0 (SPECS §4)",
+    "cfg": "top_k 10",
+    "steps": "AR",
+    "batch": "미확인"
+   },
+   "text": "tag (v6 = gendop_rel_tagllm)",
+   "specs": "§2.1"
+  },
+  {
+   "id": "gdv54",
+   "table_name": "GenDoP 영상 CineSync (scene-scale, ep50 last)",
+   "kind": "baseline",
+   "ckpt": "/data1/cympyc1785/LatentCamVid/camera_generation/dataset/results/20261112_gdscale_gendop_ss/text_rgbdvideo_v6only_vlm_ss_e50/ep0049/model.safetensors",
+   "train_config": "/data1/cympyc1785/LatentCamVid/tmp/gdscale/train_video.sh",
+   "train_data": "gendop_dynpose_v6_full_vlm_ss · scratch 50ep bs16 · screen train54 (EXPERIMENTS.log:3809,3814)",
+   "infer": {
+    "driver": "tmp/gdv54/run.py gd() (--scale_decode log10 --video_cond_r945 --batch_size 16)",
+    "seed": 0,
+    "cfg": "top_k 미확인",
+    "steps": "AR",
+    "batch": 16
+   },
+   "text": "vlm",
+   "specs": "§2.1",
+   "superseded": "r945 영상판 ep50 (non-ss) = 예전 'GenDoP 영상 CineSync ep50' 행"
+  },
+  {
+   "id": "gdv57",
+   "table_name": "(참고) GenDoP 영상 CineSync (scene-scale, depth ÷S, ep50 last)",
+   "kind": "reference",
+   "ckpt": "/data1/cympyc1785/LatentCamVid/camera_generation/dataset/results/20261112_gdscale_gendop_ss/text_rgbdvideo_v6only_vlm_ss_dss_e50/ep0049/model.safetensors",
+   "train_config": "/data1/cympyc1785/LatentCamVid/tmp/gdscale/train_video_dss.sh",
+   "train_data": "= gdv54 + CLIP 캐시 clip8x8_depthss_r1004 · screen train57 (EXPERIMENTS.log:3813)",
+   "infer": {
+    "driver": "tmp/gdv54/run.py (arm gdv57)",
+    "seed": 0,
+    "batch": 16
+   },
+   "text": "vlm",
+   "specs": "§2.1 (알려진 특성 열)"
+  },
+  {
+   "id": "pm3",
+   "table_name": "VLM+MathPreset (혼합판: knob 평균, subject 거리 정규화)",
+   "kind": "baseline",
+   "ckpt": "없음 (학습 없음)",
+   "train_config": "tmp/r943/math_knobs*.json (train knob 평균)",
+   "train_data": "v6 train knob 통계",
+   "infer": {
+    "driver": "tmp/r1002/run.py mathgen --mpm pm3 (tmp/r943 preset_baseline.py)",
+    "seed": "VLM 예측 1회 (r981 pred_vlmvid_r3_once)",
+    "eval_arm": "PresetMath3_vlm"
+   },
+   "text": "vlm (VLM 이 preset 고름)",
+   "specs": "§2 에 절 없음",
+   "note": "cs 세트는 PresetMath3ss_vlm_cs (ss 판) 만 있음"
+  },
+  {
+   "id": "pm_oracle",
+   "table_name": "(oracle) MathPreset GT preset",
+   "kind": "reference",
+   "ckpt": "없음",
+   "train_config": "= pm3",
+   "train_data": "= pm3",
+   "infer": {
+    "driver": "tmp/r943 (PresetMath3_oracle) · 채점 tmp/mpo",
+    "eval_arm": "PresetMath3_oracle"
+   },
+   "text": "GT preset (문장 안 씀)",
+   "specs": "§2 에 절 없음",
+   "note": "옛 판 PresetMath2 (GT preset) = preset_baseline_v6.csv 11-10"
+  },
+  {
+   "id": "vlmfit",
+   "table_name": "VLM+fitting (참고, 재fit 판 lf2)",
+   "kind": "reference",
+   "ckpt": "없음",
+   "train_config": "뱅크 v5f_ra 체인 (tmp/r1002 bankprep)",
+   "train_data": "-",
+   "infer": {
+    "driver": "tmp/r1002/run.py --src vlm (prov,bankprep,bank,llmfit)",
+    "eval_arm": "VLMFit_r1002 (재fit 판이 같은 폴더를 덮음, 채점 res_vlmlf2 · tag VLMFit_r1002_lf2)"
+   },
+   "text": "vlm",
+   "specs": "§2 에 절 없음"
+  },
+  {
+   "id": "static",
+   "table_name": "Static",
+   "kind": "reference",
+   "ckpt": "-",
+   "train_config": "-",
+   "train_data": "-",
+   "infer": {
+    "driver": "v6: r948/r878 static arm · tru: tmp/trugs/run.py static · rc/cs: r998 static"
+   },
+   "text": "-",
+   "specs": "-"
+  },
+  {
+   "id": "srccam",
+   "table_name": "Source camera (참고)",
+   "kind": "reference",
+   "ckpt": "-",
+   "train_config": "-",
+   "train_data": "-",
+   "infer": {
+    "driver": "v6: tmp/camsteer/run.py srccam · tru: tmp/trugs/run.py src · rc/cs: tmp/r1002 SrcCam_*"
+   },
+   "text": "-",
+   "specs": "-"
+  },
+  {
+   "id": "gt",
+   "table_name": "GT",
+   "kind": "reference",
+   "ckpt": "-",
+   "train_config": "-",
+   "train_data": "-",
+   "infer": {
+    "driver": "v6: ref · tru: ptworld ref 751 (tmp/trupt/ref_ptworld) · rc/cs: gt"
+   },
+   "text": "-",
+   "specs": "-"
+  }
+ ]
+}

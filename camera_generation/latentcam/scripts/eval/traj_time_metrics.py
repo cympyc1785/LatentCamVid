@@ -45,8 +45,12 @@ import json
 import os
 import os.path as osp
 from glob import glob
+import sys
 
 import numpy as np
+
+sys.path.insert(0, osp.dirname(osp.abspath(__file__)))
+import evsrc   # [11-14 nolink] <d>/evsrc.json 이 있으면 pred·ref 를 다른 폴더에서 (없으면 예전 그대로)
 
 
 def load(p):
@@ -170,11 +174,10 @@ def main():
     a = ap.parse_args()
     arms = [s.split("=", 1) for s in a.arm]
     os.makedirs(a.out, exist_ok=True)
-    names = a.entries or sorted(osp.basename(p)[:-len("_transforms_pred.json")]
-                                for p in glob(osp.join(arms[0][1], "test", "*_transforms_pred.json")))
+    names = a.entries or evsrc.names(arms[0][1], "pred")   # 매니페스트 없으면 = sorted(glob(test/*_transforms_pred.json)) 그대로
     reach0 = {}
     for n in names:
-        rf = osp.join(arms[0][1], "test", f"{n}_transforms_ref.json")
+        rf = evsrc.path(arms[0][1], n, "ref")
         if osp.isfile(rf):
             r = load(rf)
             reach0[n] = float(np.linalg.norm(r[:, :3, 3] - r[0, :3, 3], axis=1).max())
@@ -187,7 +190,7 @@ def main():
     for label, d in arms:
         cs = []
         for n in names:
-            pr, rf = osp.join(d, "test", f"{n}_transforms_pred.json"), osp.join(d, "test", f"{n}_transforms_ref.json")
+            pr, rf = evsrc.path(d, n, "pred"), evsrc.path(d, n, "ref")
             if not (osp.isfile(pr) and osp.isfile(rf)):
                 continue
             R_, P_ = load(rf), load(pr)
@@ -266,9 +269,9 @@ def main():
     # 정지 궤적은 reach 가 없으니 world 단위 절대 오차로만 따로 낸다.
     if static:
         for label, d in arms:
-            e = [np.linalg.norm(load(osp.join(d, "test", f"{n}_transforms_pred.json"))[:, :3, 3]
-                                - load(osp.join(d, "test", f"{n}_transforms_ref.json"))[:, :3, 3], axis=1)
-                 for n in sorted(static) if osp.isfile(osp.join(d, "test", f"{n}_transforms_pred.json"))]
+            e = [np.linalg.norm(load(evsrc.path(d, n, "pred"))[:, :3, 3]
+                                - load(evsrc.path(d, n, "ref"))[:, :3, 3], axis=1)
+                 for n in sorted(static) if osp.isfile(evsrc.path(d, n, "pred"))]
             e = np.stack(e)
             print(f"[static {label}] n {len(e)}  pos err world early {e[:, :16].mean():.4f} late {e[:, -16:].mean():.4f}")
 

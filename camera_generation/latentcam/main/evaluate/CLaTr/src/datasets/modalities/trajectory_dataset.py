@@ -12,6 +12,11 @@ from typing import Tuple
 from utils.file_utils import load_txt
 from utils.rotation_utils import compute_rotation_matrix_from_ortho6d
 
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.join(_os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))))))), "scripts", "eval"))
+import evsrc as _evsrc   # [11-14 nolink] data_dir/evsrc.json 이 있으면 pred·ref·caption 을 다른 폴더에서 (없으면 예전 그대로)
+
+
 num_cams = None
 
 # ------------------------------------------------------------------------------------- #
@@ -346,7 +351,7 @@ class TrajectoryEvalDataset(Dataset):
         filename = self.filenames[index]
         '''ref'''
         traj_ref_filename = filename + "_transforms_ref.json"
-        traj_ref_path = self.data_dir / traj_ref_filename
+        traj_ref_path = _evsrc.relpath(self.data_dir, traj_ref_filename)
         matrix_traj_ref = self.get_traj(traj_ref_path)
         traj_ref_feature = self.get_feature(matrix_traj_ref)
         
@@ -359,7 +364,7 @@ class TrajectoryEvalDataset(Dataset):
         
         '''pred'''
         traj_pred_filename = filename + "_transforms_pred.json"
-        traj_pred_path = self.data_dir / traj_pred_filename
+        traj_pred_path = _evsrc.relpath(self.data_dir, traj_pred_filename)
         matrix_traj_pred = self.get_traj(traj_pred_path)
         traj_pred_feature = self.get_feature(matrix_traj_pred)
         

@@ -9,6 +9,13 @@
 
 ## [Unreleased]
 
+### Added
+- `latentcam/scripts/eval/evsrc.py`: 채점용 eval 폴더를 symlink 대신 `evsrc.json` 매니페스트 (pred·ref·caption 출처 폴더 + 이름 목록) 로 표현 (2026-11-14, 파일 수 한도 대응). env `LCV_NOLINK=1` 일 때만 만들고, 매니페스트가 없으면 모든 채점기는 예전 경로 그대로.
+- CLaTr `extraction.py`: env `CLATR_SEED` 가 있으면 잠재 샘플링 seed 고정 (검증용, 기본은 예전처럼 seed 없음).
+
+### Changed
+- 채점기 매니페스트 지원 (옵션 분기, 기본 동작 불변): `clatr_score_dir.py` · `traj_time_metrics.py` · CLaTr `caption_dataset.py` · `trajectory_dataset.py` · `dataset/eval/{pred_collision_rate,eval_subject_in_frame,box_sif,subject_inview}.py`. v6 30 + TRUMANS 10 세그에서 CLaTr(seed 42)·ESDF·traj·box SiF 결과가 예전 symlink 방식과 동일.
+
 ### Changed
 - CLAUDE.md: GPU 4·5 임시 허용 종료 (2026-11-14 사용자), `tmp/gpuq/allowed` 를 `0123` 으로 되돌림.
 

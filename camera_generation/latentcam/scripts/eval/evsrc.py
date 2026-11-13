@@ -1,0 +1,135 @@
+"""이 코드가 답하는 질문: eval 폴더 d 의 세그 n 의 pred / ref / caption json (과 CLIP caption feature) 은 실제로 어느 파일인가?
+— symlink 없이 (evsrc.json 매니페스트) 다른 폴더에서 찾기.
+
+배경 (11-14, project 1002 파일 수 한도): 채점기는 "eval 폴더 하나에 test/<n>_transforms_pred.json · _transforms_ref.json ·
+_caption.json" 을 요구해서, 채점마다 부분집합·조합 폴더를 symlink 수만 개로 만들었다. 이 모듈은 그 폴더를
+**파일 두 개** (test_valid.txt + evsrc.json) 로 대신한다.
+
+    evsrc.json = {"pred": SRC, "ref": SRC, "caption": SRC,     # SRC = eval 폴더 경로 | [경로, …] (앞에서부터 파일이 있는 첫 곳) | "." (이 폴더 자신)
+                  "feat": <seq/·token/ 를 둘 폴더, 생략 = 이 폴더>,
+                  "names": [이 폴더에 '있는' 것으로 볼 세그 이름 전부],   # 예전 glob(test/*_<kind>.json) 대신
+                  "files": {name: {kind: 절대 경로}}}                  # (선택) 세그별 예외 — 예 TRUMANS ptworld ref
+
+매니페스트가 **없으면 전부 예전 그대로** (`<d>/test/<n><suffix>`, glob). 출처 폴더가 다시 매니페스트 폴더여도 따라간다.
+쓰는 쪽은 `write(...)` 하나, 끄고 켜는 스위치는 env `LCV_NOLINK=1` (`nolink()`).
+"""
+import glob as _glob
+import json
+import os
+import os.path as osp
+
+MANIFEST = "evsrc.json"
+SUF = {"pred": "_transforms_pred.json", "ref": "_transforms_ref.json", "caption": "_caption.json"}
+_cache = {}
+
+
+def nolink():
+    """드라이버가 symlink 대신 매니페스트를 쓸지 (env LCV_NOLINK=1). 기본 = 예전처럼 symlink."""
+    return os.environ.get("LCV_NOLINK", "0") not in ("", "0")
+
+
+def load(d):
+    d = osp.abspath(str(d))
+    if d not in _cache:
+        p = osp.join(d, MANIFEST)
+        _cache[d] = json.load(open(p)) if osp.isfile(p) else None
+    return _cache[d]
+
+
+def is_view(d):
+    return load(d) is not None
+
+
+def _srcs(d, m, kind):
+    s = m.get(kind)
+    if s is None:
+        return [d]
+    return [d if x == "." else x for x in ([s] if isinstance(s, str) else s)]
+
+
+def path(d, name, kind):
+    """세그 name 의 kind (pred | ref | caption) 파일 경로. 매니페스트 없으면 <d>/test/<name><suffix> (예전 그대로)."""
+    d = osp.abspath(str(d)); m = load(d); own = osp.join(d, "test", name + SUF[kind])
+    if m is None:
+        return own
+    f = m.get("files", {}).get(name, {}).get(kind)
+    if f:
+        return f
+    cands = _srcs(d, m, kind); first = None
+    for c in cands:
+        p = own if osp.abspath(c) == d else path(c, name, kind)
+        if first is None:
+            first = p
+        if len(cands) == 1 or osp.isfile(p):
+            return p
+    return first
+
+
+def relpath(d, rel):
+    """`test/<name><suffix>` 꼴 상대 경로 → 실제 경로 (CLaTr dataset 용). suffix 를 모르면 <d>/<rel>."""
+    rel = str(rel)
+    if load(d) is not None and rel.startswith("test/"):
+        b = rel[len("test/"):]
+        for k, s in SUF.items():
+            if b.endswith(s):
+                return path(d, b[:-len(s)], k)
+    return osp.join(str(d), rel)
+
+
+def feat_dir(d):
+    """CLIP caption feature (seq/ · token/) 를 읽고 쓸 폴더. 기본 = d (예전 그대로)."""
+    m = load(d)
+    return (m.get("feat") or str(d)) if m else str(d)
+
+
+def all_names(d):
+    """이 폴더에 있는 세그 이름 전부 (예전 = test/ 안 파일 이름에서 세 suffix 를 뗀 것)."""
+    m = load(d)
+    if m is not None:
+        return list(m["names"])
+    out = set()
+    for f in os.listdir(osp.join(str(d), "test")) if osp.isdir(osp.join(str(d), "test")) else []:
+        for s in SUF.values():
+            if f.endswith(s):
+                out.add(f[:-len(s)])
+    return sorted(out)
+
+
+def names(d, kind, prefix=""):
+    """glob(<d>/test/<prefix>*<suffix>) 의 세그 이름 (매니페스트면 names 중 그 파일이 실제로 있는 것, 정렬)."""
+    m = load(d)
+    if m is None:
+        return sorted(osp.basename(p)[:-len(SUF[kind])] for p in _glob.glob(osp.join(str(d), "test", f"{prefix}*{SUF[kind]}")))
+    return sorted(n for n in m["names"] if n.startswith(prefix) and osp.isfile(path(d, n, kind)))
+
+
+def write(d, names_, pred, ref=None, caption=None, feat=None, valid=None, files=None):
+    """매니페스트 폴더 만들기 (symlink 대신). names_ = 있는 것으로 볼 세그, valid = test_valid.txt (None = 안 씀), files = 세그별 예외 경로."""
+    os.makedirs(d, exist_ok=True)
+    m = {"pred": pred, "ref": ref if ref is not None else pred, "caption": caption if caption is not None else pred, "names": sorted(set(names_))}
+    if feat:
+        m["feat"] = feat
+    if files:
+        m["files"] = files
+    tmp = osp.join(d, MANIFEST + ".tmp"); json.dump(m, open(tmp, "w")); os.replace(tmp, osp.join(d, MANIFEST))
+    _cache.pop(osp.abspath(d), None)
+    if valid is not None:
+        open(osp.join(d, "test_valid.txt"), "w").write("\n".join(valid) + ("\n" if valid else ""))
+    return d
+
+
+def write_paths(d, names_, srcmap, pred=".", valid=None):
+    """세그별 실제 경로 {kind: {name: path}} 로 매니페스트 쓰기 — kind 마다 가장 많은 eval 폴더 (path = <dir>/test/<n><suffix>) 를
+    기본값으로, 나머지는 files 예외로 (예전 `os.symlink(realpath(path), <d>/test/<n><suffix>)` 와 같은 대상). 경로가 없는 세그는 빼면 된다."""
+    from collections import Counter
+    out, files = {}, {}
+    for kind, mp in srcmap.items():
+        def evdir(n, p):
+            return osp.dirname(osp.dirname(p)) if osp.basename(p) == n + SUF[kind] and osp.basename(osp.dirname(p)) == "test" else None
+        c = Counter(x for x in (evdir(n, p) for n, p in mp.items()) if x)
+        base = c.most_common(1)[0][0] if c else None
+        out[kind] = base or "."
+        for n, p in mp.items():
+            if evdir(n, p) != base:
+                files.setdefault(n, {})[kind] = p
+    return write(d, names_, pred=out.get("pred", pred), ref=out.get("ref", "."), caption=out.get("caption", "."), valid=valid, files=files)

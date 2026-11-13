@@ -65,6 +65,8 @@ import numpy as np
 CINEMATRAJ_ROOT = path.dirname(path.dirname(path.abspath(__file__)))
 if CINEMATRAJ_ROOT not in sys.path:
     sys.path.insert(0, CINEMATRAJ_ROOT)
+sys.path.insert(0, path.join(path.dirname(CINEMATRAJ_ROOT), "latentcam", "scripts", "eval"))
+import evsrc  # noqa: E402  [11-14 nolink] <d>/evsrc.json 이 있으면 pred·ref·caption 을 다른 폴더에서 (없으면 예전 그대로)
 
 from lbm.cloud import EVAL_DATA_DEFAULT, VISTA4D_ROOT_DEFAULT, subject_point_mask  # noqa: E402
 from lbm.render import add_cloud_source_args, open_renderer                        # noqa: E402
@@ -103,7 +105,7 @@ def assert_corpus_matches(prompts: dict, ref_eval_dir: str, name: str, entry: st
     재굽기된 `latentcam_da3` 로 재서 그렇게 됐다). eval 폴더의 `<name>_caption.json` 과
     코퍼스 캡션을 대조하면 이 클래스의 버그가 첫 entry 에서 죽는다.
     """
-    cap_path = path.join(ref_eval_dir, "test", f"{name}_caption.json")
+    cap_path = evsrc.path(ref_eval_dir, name, "caption")
     if not path.isfile(cap_path):
         return
     with open(cap_path, encoding="utf-8") as file:
@@ -305,8 +307,8 @@ def score_fast(renderer, cams, args, scene, entry, name, subject_id, subject_gpu
 def ref_entries(args):
     """`--ref_eval_dir` 의 entry 를 씬별로 모으고 `--scenes` / `--entries` 로 거른다 -> (refs, {scene: [(name, entry)]}).
     [R879] main 에서 떼어냄 (eval/scene_score.py 가 같은 선택 규칙을 쓴다)."""
-    refs = sorted(glob(path.join(args.ref_eval_dir, "test",
-                                 f"{args.name_prefix}_*_transforms_ref.json")))
+    refs = [evsrc.path(args.ref_eval_dir, n, "ref") for n in evsrc.names(args.ref_eval_dir, "ref", prefix=f"{args.name_prefix}_")] \
+        if evsrc.is_view(args.ref_eval_dir) else sorted(glob(path.join(args.ref_eval_dir, "test", f"{args.name_prefix}_*_transforms_ref.json")))   # [11-14 nolink]
     assert refs, f"{args.ref_eval_dir}/test 에 {args.name_prefix}_* ref 가 없다"
     by_scene = defaultdict(list)
     for ref_path in refs:
@@ -396,13 +398,13 @@ def score_scene(args, arms, scene, graph, renderer, recon, entries, ray=None, sp
             assert split_mesh and ray is not None, "mesh_only 는 split_mesh + ray 와 같이"
             cams = []
             for label, folder in arms.items():
-                pred_path = path.join(folder, "test", f"{name}_transforms_pred.json")
+                pred_path = evsrc.path(folder, name, "pred")
                 if not path.isfile(pred_path):
                     skipped.append(f"{name}/{label}: pred 없음")
                     continue
                 cams.append((label, load_c2w(pred_path)))
             if args.include_gt:
-                cams.append(("gt", load_c2w(path.join(args.ref_eval_dir, "test", f"{name}_transforms_ref.json"))))
+                cams.append(("gt", load_c2w(evsrc.path(args.ref_eval_dir, name, "ref"))))
             for label, poses in cams:
                 assert len(poses) == renderer.num_frames, f"{name}/{label}: {len(poses)} pose vs cloud {renderer.num_frames} 프레임"
                 row = {"scene": scene, "entry": entry, "name": name, "arm": label, "subject_id": subject_id,
@@ -416,7 +418,7 @@ def score_scene(args, arms, scene, graph, renderer, recon, entries, ray=None, sp
             renderer.set_subject(subject_gpu)       # GPU 상주 (프레임마다 numpy 업로드 없음)
             cams = []
             for label, folder in arms.items():
-                pred_path = path.join(folder, "test", f"{name}_transforms_pred.json")
+                pred_path = evsrc.path(folder, name, "pred")
                 if not path.isfile(pred_path):
                     skipped.append(f"{name}/{label}: pred 없음")
                     continue
@@ -425,7 +427,7 @@ def score_scene(args, arms, scene, graph, renderer, recon, entries, ray=None, sp
                     f"{pred_path}: {len(poses)} pose vs cloud {renderer.num_frames} 프레임"
                 cams.append((label, poses))
             if args.include_gt:
-                cams.append(("gt", load_c2w(path.join(args.ref_eval_dir, "test", f"{name}_transforms_ref.json"))))
+                cams.append(("gt", load_c2w(evsrc.path(args.ref_eval_dir, name, "ref"))))
             new, frames = score_fast(renderer, cams, args, scene, entry, name, subject_id,
                                      subject_gpu=subject_gpu if args.subject_occlusion else None, scale=scene_scale)
             for row, (_, poses) in zip(new, cams):
@@ -456,7 +458,7 @@ def score_scene(args, arms, scene, graph, renderer, recon, entries, ray=None, sp
                                   ray=ray))
 
         for label, folder in arms.items():
-            pred_path = path.join(folder, "test", f"{name}_transforms_pred.json")
+            pred_path = evsrc.path(folder, name, "pred")
             if not path.isfile(pred_path):
                 skipped.append(f"{name}/{label}: pred 없음")
                 continue
@@ -466,8 +468,7 @@ def score_scene(args, arms, scene, graph, renderer, recon, entries, ray=None, sp
             _score(poses, label)
         # GT(ref)는 천장. arm 과 같은 렌더 경로로 재서 비교 가능하게 둔다.
         if args.include_gt:
-            poses = load_c2w(path.join(args.ref_eval_dir, "test",
-                                       f"{name}_transforms_ref.json"))
+            poses = load_c2w(evsrc.path(args.ref_eval_dir, name, "ref"))
             _score(poses, "gt")
         print(f"  {name:<48} {subject_id:<8} "
               + "  ".join(f"{r['arm']} {r['subject_in_frame']:.3f}"

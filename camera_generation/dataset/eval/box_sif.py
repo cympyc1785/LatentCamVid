@@ -37,6 +37,7 @@ for p in (osp.dirname(HERE), HERE):
     if p not in sys.path:
         sys.path.insert(0, p)
 from eval_subject_in_frame import in_frame_at, load_c2w  # noqa: E402
+import evsrc  # noqa: E402  [11-14 nolink] (eval_subject_in_frame 가 sys.path 에 넣음) <d>/evsrc.json 이 있으면 다른 폴더에서
 
 A = None
 SIGNS = np.array([[sx, sy, sz] for sx in (-1, 1) for sy in (-1, 1) for sz in (-1, 1)], dtype=np.float64)   # (8,3)
@@ -120,7 +121,7 @@ def do_scene(job):
         center = tr["track_world"][i].astype(np.float64)                 # (T,3)
         axes = bx["axes_world"][j].astype(np.float64)                    # (T,3,3) 열 = 반축
         corners = center[:, None] + np.einsum("tij,kj->tki", axes, SIGNS)  # (T,8,3)
-        ref_p = osp.join(a.ref_eval_dir, "test", f"{name}_transforms_ref.json")
+        ref_p = evsrc.path(a.ref_eval_dir, name, "ref")
         if not osp.isfile(ref_p):
             log.append(f"{name}: ref 없음"); continue
         rj = json.load(open(ref_p))
@@ -132,14 +133,14 @@ def do_scene(job):
                 "aim": str(prompts.get(idx, {}).get("aim", "")), "scene_dyn_frac": dfrac}
         cams = [("gt", ref, 0.0)] if a.include_gt else []
         for lab, d in a.arm_dirs.items():
-            pp = osp.join(d, "test", f"{name}_transforms_pred.json")
+            pp = evsrc.path(d, name, "pred")
             if not osp.isfile(pp):
                 log.append(f"{name}/{lab}: pred 없음"); continue
             pred = load_c2w(pp)
             assert len(pred) == len(center), f"{pp}: {len(pred)} vs {len(center)}"
             dref = float("nan")
             if a.check_ref:                       # 이 arm 폴더의 ref 가 공통 ref 와 같은 world 인가 (위치 최대 차)
-                rp = osp.join(d, "test", f"{name}_transforms_ref.json")
+                rp = evsrc.path(d, name, "ref")
                 if osp.isfile(rp):
                     dref = float(np.abs(load_c2w(rp)[:, :3, 3] - ref[:, :3, 3]).max())
             cams.append((lab, pred, dref))

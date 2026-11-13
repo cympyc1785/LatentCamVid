@@ -29,6 +29,8 @@ import numpy as np
 
 HERE = osp.dirname(osp.dirname(osp.abspath(__file__)))
 sys.path.insert(0, HERE)
+sys.path.insert(0, osp.join(osp.dirname(osp.dirname(osp.dirname(osp.abspath(__file__)))), "latentcam", "scripts", "eval"))
+import evsrc  # noqa: E402  [11-14 nolink] <d>/evsrc.json 이 있으면 pred·ref·caption 을 다른 폴더에서 (없으면 예전 그대로)
 EVAL_DATA = "/data1/cympyc1785/LatentCamVid/DATA/DynPose-100K"
 GRAPH = osp.join(HERE, "out_dynpose")
 GL2CV = np.diag([1.0, -1.0, -1.0, 1.0])
@@ -716,14 +718,15 @@ def collect_items(args):
     keep = set(open(args.entries).read().split()) if args.entries else None
     by_scene = defaultdict(list)
     for label, d in arms:
-        for p in glob(osp.join(d, "test", "*_transforms_pred.json")):
+        view = evsrc.is_view(d)   # [11-14 nolink] 매니페스트 폴더면 names·경로를 evsrc 로 (아니면 예전 glob 그대로)
+        for p in ([evsrc.path(d, n, "pred") for n in evsrc.names(d, "pred")] if view else glob(osp.join(d, "test", "*_transforms_pred.json"))):
             name = osp.basename(p)[:-len("_transforms_pred.json")]
             if keep and name not in keep:
                 continue
             video = name[len(args.name_prefix) + 1:].rsplit("_", 1)[0]
             by_scene[video].append((label, name, p))
             if label == gt_arm:
-                by_scene[video].append(("GT", name, p.replace("_pred.json", "_ref.json")))
+                by_scene[video].append(("GT", name, evsrc.path(d, name, "ref") if view else p.replace("_pred.json", "_ref.json")))
     if args.corpus_segs:
         for l in open(args.corpus_segs):
             if not l.strip():

@@ -7,6 +7,11 @@ import torch
 from torch.utils.data import Dataset
 import torch.nn.functional as F
 
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.join(_os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))))))), "scripts", "eval"))
+import evsrc as _evsrc   # [11-14 nolink] data_dir/evsrc.json 이 있으면 pred·ref·caption 을 다른 폴더에서 (없으면 예전 그대로)
+
+
 def load_config(config_path):
     with open(config_path, 'r') as file:
         config = yaml.safe_load(file)
@@ -68,10 +73,10 @@ class CaptionDataset(Dataset):
                 filename = f"{filename}__{v}"
 
         if hasattr(self, "raw_caption_dir"):
-            raw_caption = load_caption(self.raw_caption_dir / (filename + "_caption.json"))
+            raw_caption = load_caption(_evsrc.relpath(self.raw_caption_dir, filename + "_caption.json"))
         if hasattr(self, "feat_caption_dir"):
             feat_caption = torch.from_numpy(
-                np.load((self.feat_caption_dir / "seq" / (filename + "_caption.npy")))
+                np.load((Path(_evsrc.feat_dir(self.feat_caption_dir)) / "seq" / (filename + "_caption.npy")))
             )
             padded_feat_caption = F.pad(
                 feat_caption.to(torch.float32),
@@ -81,7 +86,7 @@ class CaptionDataset(Dataset):
             feat_mask[feat_caption.shape[0] :] = 0
 
             token_caption = torch.from_numpy(
-                np.load((self.feat_caption_dir / "token" / (filename + "_caption.npy")))
+                np.load((Path(_evsrc.feat_dir(self.feat_caption_dir)) / "token" / (filename + "_caption.npy")))
             )
             
         if self.modality == "caption":

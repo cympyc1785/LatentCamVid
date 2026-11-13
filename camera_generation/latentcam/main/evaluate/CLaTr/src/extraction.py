@@ -1,3 +1,4 @@
+import os
 from collections import defaultdict
 from copy import deepcopy
 from pathlib import Path
@@ -33,6 +34,8 @@ def main(config: DictConfig) -> Optional[float]:
     OmegaConf.register_new_resolver("eval", eval)
 
     assert config.checkpoint_path is not None, "Checkpoint path must be provided."
+    if os.environ.get("CLATR_SEED"):   # [11-14] 잠재 샘플링 seed 고정 (검증용). 기본 = 예전처럼 seed 없음
+        L.seed_everything(int(os.environ["CLATR_SEED"]), workers=True)
 
     trainer = L.Trainer(
         accelerator="cuda",

@@ -32,6 +32,9 @@ import subprocess
 import sys
 import glob
 
+sys.path.insert(0, osp.dirname(osp.abspath(__file__)))
+import evsrc   # [11-14 nolink] <d>/evsrc.json 이 있으면 pred·ref·caption 을 다른 폴더에서 (없으면 예전 그대로)
+
 LATENTCAM = osp.dirname(osp.dirname(osp.dirname(osp.abspath(__file__))))
 MAIN = osp.join(LATENTCAM, "main")
 DEFAULT_CKPT = osp.join(LATENTCAM, "checkpoints",
@@ -46,8 +49,7 @@ def ensure_split(d):
     p = osp.join(d, "test_valid.txt")
     if osp.isfile(p):
         return len(open(p, encoding="utf-8").read().split())
-    names = sorted(osp.basename(f)[: -len("_transforms_ref.json")]
-                   for f in glob.glob(osp.join(d, "test", "*_transforms_ref.json")))
+    names = evsrc.names(d, "ref")   # 매니페스트 없으면 = sorted(glob(test/*_transforms_ref.json)) 그대로
     if not names:
         raise SystemExit(f"{d}: test/*_transforms_ref.json 이 없다")
     with open(p, "w", encoding="utf-8") as fh:
@@ -71,20 +73,21 @@ def ensure_caption_feats(d, clip_version, key):
     import clip_extraction as CE
 
     names = open(osp.join(d, "test_valid.txt"), encoding="utf-8").read().split()
+    fd = evsrc.feat_dir(d)   # 매니페스트 없으면 = d
     todo = [n for n in names
-            if not osp.isfile(osp.join(d, "seq", "test", f"{n}_caption.npy"))]
+            if not osp.isfile(osp.join(fd, "seq", "test", f"{n}_caption.npy"))]
     if not todo:
         return 0
     caps = []
     for n in todo:
-        with open(osp.join(d, "test", f"{n}_caption.json"), encoding="utf-8") as fh:
+        with open(evsrc.path(d, n, "caption"), encoding="utf-8") as fh:
             caps.append(json.load(fh)[key])
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     m = CE.load_clip_model(clip_version, device=dev)
     seq, tok = CE.encode_text(caps, m, max_token_length=None, device=dev)
-    CE.save_feats_custom(seq, todo, Path(osp.join(d, "seq")))
-    CE.save_feats_custom(tok, todo, Path(osp.join(d, "token")))
-    print(f"[caption] {len(todo)} encoded ({clip_version}) -> {d}/seq,token")
+    CE.save_feats_custom(seq, todo, Path(osp.join(fd, "seq")))
+    CE.save_feats_custom(tok, todo, Path(osp.join(fd, "token")))
+    print(f"[caption] {len(todo)} encoded ({clip_version}) -> {fd}/seq,token")
     return len(todo)
 
 

@@ -72,7 +72,7 @@ def scene_rows(item):
             skipped.append(f"{name}: 노드 {sid} 없음"); continue
         sub = subject_point_mask(renderer.indices, subject_track_volume(recon, node))
         for label, folder in A.arms.items():
-            p = osp.join(folder, "test", f"{name}_transforms_{'ref' if label.startswith('GT') else 'pred'}.json")   # [R986] GT 로 시작하는 arm = ref json (GT 카메라)
+            p = E.evsrc.path(folder, name, 'ref' if label.startswith('GT') else 'pred')   # [11-14 nolink] 매니페스트 없으면 = <folder>/test/<name>_transforms_*.json   # [R986] GT 로 시작하는 arm = ref json (GT 카메라)
             if not osp.isfile(p):
                 continue
             poses = E.load_c2w(p); fr = sorted(set(range(0, len(poses), A.frame_stride)) | {len(poses) - 1}) if A.frame_stride > 1 else None

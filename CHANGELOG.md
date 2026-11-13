@@ -9,6 +9,9 @@
 
 ## [Unreleased]
 
+### Added
+- `camera_generation/dataset/cinesync/keeper.py`: CineSync 목록 (`<dataset>/<video>/<key>`) → 모델 열 depth warp 비교 영상. 예측이 이미 있는 세그는 추론 없이 렌더만, 영상 단위·이어하기·shard. 출력 results/keeper/<tag>/.
+
 ### Changed
 - `cinesync/prep.py`: dataset `trumans` 추가 (v6_full/dynpose/tru_* 1,223 편 = TRUMANS test, v6 split 에는 없음) · splits trumans_trackh01 (10,914) · trumans_all. CineSync v6 폴더의 tru_* 를 trumans/ 로 이동.
 

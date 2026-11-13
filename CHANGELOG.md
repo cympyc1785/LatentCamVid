@@ -10,6 +10,9 @@
 ## [Unreleased]
 
 ### Added
+- `SPECS.md` 신설: Scene Store v1 데이터 표준 저장소 규약 (위치 `data/scenes/<dataset>/<video>`, split 은 목록 파일, 영상당 파일 형식·좌표 규약, prep/run 분리, 이전 절차, 알려진 위험). CLAUDE.md 가 가리키던 SPECS.md 가 없던 것을 채움.
+
+### Added
 - `latentcam/scripts/eval/evsrc.py`: 채점용 eval 폴더를 symlink 대신 `evsrc.json` 매니페스트 (pred·ref·caption 출처 폴더 + 이름 목록) 로 표현 (2026-11-14, 파일 수 한도 대응). env `LCV_NOLINK=1` 일 때만 만들고, 매니페스트가 없으면 모든 채점기는 예전 경로 그대로.
 - CLaTr `extraction.py`: env `CLATR_SEED` 가 있으면 잠재 샘플링 seed 고정 (검증용, 기본은 예전처럼 seed 없음).
 

@@ -10,6 +10,9 @@
 ## [Unreleased]
 
 ### Added
+- `cinesync/prep.py`: dataset `recam` (168 영상, prompts_vlm_relab · *_oc_relab) · `cinescene` (188 영상, prompts_vlm · *_oc) — 데이터셋별 문장 파일·subject 접미사·split 설정. CineSync 변환 + splits (recam_test 600 · cinescene_test 600).
+
+### Added
 - SPECS.md §5 GPU 대기열 규칙 (등록 형식·GPU 범위·우선순위 대역·의존·재시도·NOLINK·파일 수 가드·학습 분리). registry README 에 MathPreset oracle v6 행 경로.
 
 ### Added

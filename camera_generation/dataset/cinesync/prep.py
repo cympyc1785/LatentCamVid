@@ -33,6 +33,10 @@ SRC = {   # dataset → 원본 위치 (읽기만)
 }
 SRC["trumans"] = dict(SRC["v6"], seg="/data1/cympyc1785/data/TRUMANS-Lite/eval_data/seg_instances", recon="/data1/cympyc1785/data/TRUMANS-Lite/eval_data/recon_and_seg",
                       scene=f"{REPO}/camera_generation/dataset/out_trumans")   # [11-14] TRUMANS test 1,223 편은 v6_full/dynpose/tru_* 에 같은 da3 형식으로 있다 (v6 split 에는 없음)
+for _ds, _root, _pr, _sfx in (("recam", "/data1/cympyc1785/data/r998_rc_first49_x600", "prompts_vlm_relab.json", "_oc_relab"),
+                              ("cinescene", "/data1/cympyc1785/data/cs_first49_x600", "prompts_vlm.json", "_oc")):   # [11-14] 평가 전용 세트 (SOTA 표와 같은 문장·subject 판, scale05 보고서 규약)
+    SRC[_ds] = dict(corpus=f"{_root}/corpus", seg=None, recon=None, scene=f"{_root}/graph", scene_fallback=f"{_root}/graph", clip=None, rgbd=None, tagtext=None,
+                    prompts=_pr, track_sfx=(_sfx, "_oc", ""), splits={f"{_ds}_test": "seg_list_dynpose_test.txt", f"{_ds}_test_new": "seg_list_dynpose_test_new.txt"})
 SPLITS_TRU = {"trumans_trackh01": "seg_list_dynpose_test_truall_trackh01.txt", "trumans_all": "seg_list_dynpose_test_truall.txt"}
 SPLITS_V6 = {   # splits/<name>.txt ← 원 seg list (줄 = dynpose/<video>/<key>)
     "v6_train": "seg_list_dynpose_train_v6.txt", "v6_test": "seg_list_dynpose_test_v6.txt",
@@ -115,11 +119,11 @@ def st_ingest(ds, v, force=False):
     Sv = float(np.median(list(Sk.values()))) if Sk else float("nan")
     save_npz(f"{vdir(ds, v)}/camera.npz", c2w=C2W.astype(np.float32), K=p["intrinsics"].astype(np.float32), S=np.float32(Sv))
     img = f"{S['corpus']}/dynpose/{v}/images_4"; n = len([f for f in os.listdir(img) if f.endswith(".png")]) if os.path.isdir(img) else 0
-    src = {"frames": img if n else None, "depth": f"{da3}/dense_depth378.npz", "masks": f"{S['seg']}/{v}" if os.path.isdir(f"{S['seg']}/{v}") else None,
-           "recon": f"{S['recon']}/{v}" if os.path.isdir(f"{S['recon']}/{v}") else None,
+    src = {"frames": img if n else None, "depth": f"{da3}/dense_depth378.npz", "masks": f"{S['seg']}/{v}" if S.get("seg") and os.path.isdir(f"{S['seg']}/{v}") else None,
+           "recon": f"{S['recon']}/{v}" if S.get("recon") and os.path.isdir(f"{S['recon']}/{v}") else None,
            "cloud": f"{S['scene']}/{v}/cloud.npz", "esdf": f"{S['scene']}/{v}/esdf_cache.npz",
            "graph": next((x for x in (f"{S['scene']}/{v}/scene_graph.json", f"{S['scene_fallback']}/{v}/scene_graph.json") if os.path.exists(x)), None),
-           "gravity": f"{S['scene']}/{v}/geocalib_gravity.json", "gendop_clip8x8": f"{S['clip']}/{v}.npz", "gendop_rgbd": f"{S['rgbd']}/{v}",
+           "gravity": f"{S['scene']}/{v}/geocalib_gravity.json", "gendop_clip8x8": f"{S['clip']}/{v}.npz" if S.get("clip") else None, "gendop_rgbd": f"{S['rgbd']}/{v}" if S.get("rgbd") else None,
            "corpus_da3": da3}
     src = {k: (os.path.realpath(x) if (x and os.path.exists(x)) else None) for k, x in src.items()}   # 실경로 (v6 폴더는 여러 세대를 가리키는 symlink 묶음, SPECS §1.8)
     h, w = (int(2 * p["intrinsics"][0, 1, 2]), int(2 * p["intrinsics"][0, 0, 2]))
@@ -133,12 +137,12 @@ def st_ingest(ds, v, force=False):
 def st_subjects(ds, v, force=False):
     """subjects.json/npz ← target_track(_oc)·subject_box(_oc)·subject_text_fin (세그 key → anchor). 같은 anchor 는 한 번만."""
     m = get_meta(ds, v); da3 = f"{SRC[ds]['corpus']}/dynpose/{v}/da3"
-    IN = [f"{da3}/{x}" for x in ("target_track_oc.npz", "subject_box_oc.npz", "target_track.npz", "subject_box.npz", "subject_text_fin.json", "subject_text.json")]
+    IN = [f"{da3}/target_track{x}.npz" for x in SRC[ds].get("track_sfx", ("_oc", ""))] + [f"{da3}/{x}" for x in ("subject_text_fin.json", "subject_text.json")]
     if up_to_date(m, "subjects", IN) and not force:
         return "skip"
     arrs, subj = {}, {}
     txt = jload(f"{da3}/subject_text_fin.json", {}) or jload(f"{da3}/subject_text.json", {})
-    for sfx in ("_oc", ""):   # _oc 판 (학습 config 가 쓰는 것) 우선
+    for sfx in SRC[ds].get("track_sfx", ("_oc", "")):   # _oc 판 (학습 config 가 쓰는 것) 우선 (recam = _oc_relab)
         tf, bf = f"{da3}/target_track{sfx}.npz", f"{da3}/subject_box{sfx}.npz"
         if not (os.path.exists(tf) and os.path.exists(bf)):
             continue
@@ -164,11 +168,12 @@ def st_subjects(ds, v, force=False):
 def st_segments(ds, v, force=False):
     """segments.json (preset·aim·anchor·문장) + segments_gt.npz (GT c2w)."""
     m = get_meta(ds, v); da3 = f"{SRC[ds]['corpus']}/dynpose/{v}/da3"
-    TT = f"{SRC[ds]['tagtext']}/{v}/da3/prompts_tagtext.json"
-    IN = [f"{da3}/{x}" for x in ("prompts_vlmfin.json", "target_poses.npz")] + [TT]
+    TT = f"{SRC[ds]['tagtext']}/{v}/da3/prompts_tagtext.json" if SRC[ds].get("tagtext") else None
+    PF = SRC[ds].get("prompts", "prompts_vlmfin.json")
+    IN = [f"{da3}/{x}" for x in (PF, "target_poses.npz")] + ([TT] if TT else [])
     if up_to_date(m, "segments", IN) and not force:
         return "skip"
-    P = jload(f"{da3}/prompts_vlmfin.json", {}); TG = jload(TT, {}) or {}   # tag 정본 = tagtext_r10m (SPECS §1.8)
+    P = jload(f"{da3}/{PF}", {}); TG = jload(TT, {}) or {} if TT else {}   # tag 정본 = tagtext_r10m (SPECS §1.8)
     tp = np.load(f"{da3}/target_poses.npz", allow_pickle=True); keys = [str(k) for k in tp["keys"]]
     gt = {f"c2w__{k}": np.linalg.inv(tp["extrinsics"][i].astype(np.float64)).astype(np.float32) for i, k in enumerate(keys)}
     segs = []
@@ -240,7 +245,7 @@ def run_one(args):
 
 def st_splits(ds):
     os.makedirs(f"{ROOT}/splits", exist_ok=True); n = {}
-    for name, f in (SPLITS_TRU if ds == "trumans" else SPLITS_V6).items():
+    for name, f in (SRC[ds].get("splits") or (SPLITS_TRU if ds == "trumans" else SPLITS_V6)).items():
         L = [l.strip() for l in open(f"{SRC[ds]['corpus']}/{f}") if l.strip()]
         write_lines = [f"{ds}/{x.split('/')[1]}/{x.split('/')[2]}" for x in L]
         p = f"{ROOT}/splits/{name}.txt"; tmp = _tmp(p); open(tmp, "w").write("\n".join(write_lines) + "\n"); os.replace(tmp, p); n[name] = len(write_lines)

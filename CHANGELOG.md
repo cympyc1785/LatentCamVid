@@ -9,6 +9,9 @@
 
 ## [Unreleased]
 
+### Fixed
+- `cinesync/prep.py`: tag 문장을 release baseline 정본 (tagtext_r10m `prompts_tagtext.json` concise) 으로 연결 (예전 prompts_tagpl 은 1,175 편·세대별 필드 달라 555 편만 잡힘), scene graph 는 out_dynpose_v5nd 없으면 out_dynpose_v5 로, src 는 실경로 (realpath) 기록.
+
 ### Added
 - SPECS.md §2 모델 규약: Ours · E.T. (release / CineSync A+OBB ss) · GenDoP (release / 영상 CineSync) 의 ckpt·학습 변형·입력 변환·출력 역변환·좌표 변환표·알려진 문제 (근거 경로:줄).
 

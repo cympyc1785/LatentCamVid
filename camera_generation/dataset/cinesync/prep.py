@@ -27,7 +27,9 @@ SRC = {   # dataset → 원본 위치 (읽기만)
                recon="/data1/cympyc1785/data/DynPose-100K/eval_data/recon_and_seg",
                scene=f"{REPO}/camera_generation/dataset/out_dynpose_v5nd",
                clip="/data1/cympyc1785/data/DynPose-LBM/gendop_dynpose_v6_full_vlm/clip8x8_r945",
-               rgbd=f"{REPO}/tmp/r820/out/gendop/rgbd"),
+               rgbd=f"{REPO}/tmp/r820/out/gendop/rgbd",
+               scene_fallback=f"{REPO}/camera_generation/dataset/out_dynpose_v5",   # graph 만 있는 옛 세대 (v5nd 에 없는 4,529 편 중 비 TRUMANS)
+               tagtext="/data1/cympyc1785/data/DynPose-LBM/tagtext_r10m/dynpose"),   # release baseline 이 쓴 tag 문장 정본 (prompts_tagtext.json concise)
 }
 SPLITS_V6 = {   # splits/<name>.txt ← 원 seg list (줄 = dynpose/<video>/<key>)
     "v6_train": "seg_list_dynpose_train_v6.txt", "v6_test": "seg_list_dynpose_test_v6.txt",
@@ -112,10 +114,11 @@ def st_ingest(ds, v, force=False):
     img = f"{S['corpus']}/dynpose/{v}/images_4"; n = len([f for f in os.listdir(img) if f.endswith(".png")]) if os.path.isdir(img) else 0
     src = {"frames": img if n else None, "depth": f"{da3}/dense_depth378.npz", "masks": f"{S['seg']}/{v}" if os.path.isdir(f"{S['seg']}/{v}") else None,
            "recon": f"{S['recon']}/{v}" if os.path.isdir(f"{S['recon']}/{v}") else None,
-           "cloud": f"{S['scene']}/{v}/cloud.npz", "esdf": f"{S['scene']}/{v}/esdf_cache.npz", "graph": f"{S['scene']}/{v}/scene_graph.json",
+           "cloud": f"{S['scene']}/{v}/cloud.npz", "esdf": f"{S['scene']}/{v}/esdf_cache.npz",
+           "graph": next((x for x in (f"{S['scene']}/{v}/scene_graph.json", f"{S['scene_fallback']}/{v}/scene_graph.json") if os.path.exists(x)), None),
            "gravity": f"{S['scene']}/{v}/geocalib_gravity.json", "gendop_clip8x8": f"{S['clip']}/{v}.npz", "gendop_rgbd": f"{S['rgbd']}/{v}",
            "corpus_da3": da3}
-    src = {k: (x if (x and os.path.exists(x)) else None) for k, x in src.items()}
+    src = {k: (os.path.realpath(x) if (x and os.path.exists(x)) else None) for k, x in src.items()}   # 실경로 (v6 폴더는 여러 세대를 가리키는 symlink 묶음, SPECS §1.8)
     h, w = (int(2 * p["intrinsics"][0, 1, 2]), int(2 * p["intrinsics"][0, 0, 2]))
     m.update(n_frames=int(len(E)), hw=[h, w], S=Sv, S_per_key=Sk, src=src)
     m.setdefault("inputs", {})["camera"] = fingerprint(IN)
@@ -158,19 +161,20 @@ def st_subjects(ds, v, force=False):
 def st_segments(ds, v, force=False):
     """segments.json (preset·aim·anchor·문장) + segments_gt.npz (GT c2w)."""
     m = get_meta(ds, v); da3 = f"{SRC[ds]['corpus']}/dynpose/{v}/da3"
-    IN = [f"{da3}/{x}" for x in ("prompts_vlmfin.json", "prompts_tagpl.json", "target_poses.npz")]
+    TT = f"{SRC[ds]['tagtext']}/{v}/da3/prompts_tagtext.json"
+    IN = [f"{da3}/{x}" for x in ("prompts_vlmfin.json", "target_poses.npz")] + [TT]
     if up_to_date(m, "segments", IN) and not force:
         return "skip"
-    P = jload(f"{da3}/prompts_vlmfin.json", {}); TG = jload(f"{da3}/prompts_tagpl.json", {}) or {}
+    P = jload(f"{da3}/prompts_vlmfin.json", {}); TG = jload(TT, {}) or {}   # tag 정본 = tagtext_r10m (SPECS §1.8)
     tp = np.load(f"{da3}/target_poses.npz", allow_pickle=True); keys = [str(k) for k in tp["keys"]]
     gt = {f"c2w__{k}": np.linalg.inv(tp["extrinsics"][i].astype(np.float64)).astype(np.float32) for i, k in enumerate(keys)}
     segs = []
     for k in keys:
         p = P.get(k, {}); vid = str(tp["variant_id"][keys.index(k)]); tg = TG.get(k, {}) if isinstance(TG, dict) else {}
-        tag = tg.get("prompt_camera_with_scene_video", {}).get("concise") if isinstance(tg, dict) else None
+        tag = (tg.get("prompt_camera_with_scene_video") or {}).get("concise") if isinstance(tg, dict) else None
         segs.append(dict(key=k, frame_idx=p.get("frame_idx"), preset=p.get("preset"), aim=p.get("aim"), anchor=vid.split("__")[0],
                          anchor_label=p.get("anchor_label"), variant_id=vid, text_vlm=(p.get("prompt_camera_with_scene_video") or {}).get("concise"),
-                         text_tag=tag or (tg.get("concise") if isinstance(tg, dict) else None), S=m.get("S_per_key", {}).get(k),
+                         text_tag=tag, text_tag_src="tagtext_r10m" if tag else None, S=m.get("S_per_key", {}).get(k),
                          gt_src="target_poses.npz", hole_fraction=p.get("hole_fraction"), subject_visible_frac=p.get("subject_visible_frac")))
     save_npz(f"{vdir(ds, v)}/segments_gt.npz", **gt); write_json(f"{vdir(ds, v)}/segments.json", {"segments": segs})
     m.setdefault("inputs", {})["segments"] = fingerprint(IN)

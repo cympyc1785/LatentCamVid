@@ -4,7 +4,7 @@
 
 ---
 
-## 1. Scene Store v1 — 데이터 표준 저장소
+## 1. CineSync v1 — 데이터 표준 저장소 (우리 데이터셋 이름 = CineSync)
 
 > 이 섹션이 답하는 질문: "실험·평가·keeper·user study 에 쓰는 장면 데이터는 어디에, 어떤 형식으로 있고, 지금 바로 돌릴 수 있는가?"
 
@@ -14,7 +14,7 @@
 ### 1.1 위치와 분류
 
 ```
-/data1/cympyc1785/data/scenes/
+/data1/cympyc1785/data/CineSync/
   <dataset>/<video_id>/        # 데이터는 데이터셋 단위로만 나눈다 (split 폴더 없음)
   splits/<name>.txt            # split·부분집합은 목록 파일 (줄 = <dataset>/<video_id>/<seg_key>)
   index.tsv                    # 전 장면 × anchor 의 준비 상태 (prep 가 갱신)

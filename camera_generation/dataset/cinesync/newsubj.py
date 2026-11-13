@@ -52,9 +52,20 @@ def items():
     return out
 
 
+BUILD = f"{ROOT}/_build"   # v6 밖 영상 (build_extra.py 산출): graph = _build/out/<v>, recon = _build/data/eval_data/recon_and_seg/<v>
+
+
+def ds(it):
+    return it.get("dataset", "v6")
+
+
+def subj_dir(it):
+    return f"{ROOT}/{ds(it)}/{it['video']}"
+
+
 def subj_text(it):
     if it.get("text"): return it["text"]
-    for r in json.load(open(f"{ROOT}/v6/{it['video']}/subjects_all.json"))["anchors"]:
+    for r in json.load(open(f"{subj_dir(it)}/subjects_all.json"))["anchors"]:
         if r["anchor"] == it["anchor"]: return r.get("text") or ""
     return ""
 
@@ -106,6 +117,63 @@ def st_text():
 
 
 # ------------------------------------------------------------------ corpus (staging, 복사)
+def init_entry(v, dst, w_out=640):
+    """v6 밖 영상의 빈 코퍼스 항목 — vista4d_bank_to_dl3dv.export 의 소스 쪽 (images_4 · pose.npz · avg_scale) 과 같은 식.
+    target 쪽은 key 하나짜리 자리채움 (key '0' = 소스 카메라 그대로) 으로 두고, 새 key 는 st_corpus 가 덧붙인다."""
+    import imageio.v3 as iio
+    from PIL import Image
+    G = json.load(open(f"{BUILD}/out/{v}/scene_graph.json")); c2w = np.asarray(G["cameras"]["cam_c2w_world"], float); n = len(c2w)
+    K0 = np.asarray(G["cameras"]["K"], float)[0]; s = w_out / (2 * K0[0, 2]); K = K0.copy(); K[:2] *= s; w, h = int(round(K[0, 2] * 2)), int(round(K[1, 2] * 2))
+    d, img = f"{dst}/da3", f"{dst}/images_4"; os.makedirs(d, exist_ok=True); os.makedirs(img, exist_ok=True)
+    fr = iio.imread(f"{BUILD}/data/eval_data/recon_and_seg/{v}/video.mp4", plugin="FFMPEG")
+    assert len(fr) == n, f"{v}: video {len(fr)} != pose {n}"
+    for i, f in enumerate(fr): iio.imwrite(f"{img}/{i:05d}.png", np.asarray(Image.fromarray(f).resize((w, h), Image.BICUBIC)))
+    w2c = np.linalg.inv(c2w); Kn = np.repeat(K[None], n, 0).astype(np.float32)
+    np.savez(f"{d}/pose.npz", extrinsics=w2c[:, :3, :4].astype(np.float32), intrinsics=Kn)
+    np.savez(f"{d}/target_poses.npz", extrinsics=w2c[None].astype(np.float32), intrinsics=Kn[None], keys=np.array(["0"]), variant_id=np.array(["source__placeholder"]))
+    nd = next((x for x in G["nodes"] if x.get("kind") == "dyn"), G["nodes"][0])
+    sys.path.insert(0, DS); from fit.bank.export_target_track import node_track_world, node_box_axes_world
+    T_wg = np.asarray(G["frames"]["T_wg"], float); tr = node_track_world(nd, T_wg, n, fill="interp")[None].astype(np.float32); ax = node_box_axes_world(nd, T_wg, n)[None].astype(np.float32)
+    for f in ("target_track_oc.npz", "target_track.npz"):
+        np.savez(f"{d}/{f}", track_world=tr, valid=np.ones(1, bool), keys=np.array(["0"]), anchor_id=np.array([nd["id"]]))
+    for f in ("subject_box_oc.npz", "subject_box.npz"):
+        np.savez(f"{d}/{f}", axes_world=ax, valid=np.ones(1, bool), keys=np.array(["0"]), anchor_id=np.array([nd["id"]]))
+    base = {"frame_idx": [0, n], "prompt_camera_with_scene_video": {"concise": ""}, "variant_id": "source__placeholder", "preset": "static", "preset_raw": "static",
+            "aim": "free", "anchor_label": nd.get("label"), "caption_fields": {}, "source": "cinesync/newsubj init_entry (뱅크 없음)"}
+    for f in ("prompts.json", "prompts_vlmfin.json"): json.dump({"0": base}, open(f"{d}/{f}", "w"), indent=1)
+    json.dump({"0": {"text": "", "anchor": nd["id"], "layer": "placeholder"}}, open(f"{d}/subject_text_fin.json", "w"), indent=1)
+    for sd in ("avg_scale", "avg_scale_context_first_cam"):
+        os.makedirs(f"{d}/{sd}", exist_ok=True); json.dump(float(G["scale"]["S"]), open(f"{d}/{sd}/0.json", "w"))
+    log(f"init_entry {v} n={n} {w}x{h} S={G['scale']['S']:.3f}")
+
+
+def st_depth():
+    """v6 밖 영상의 depth 캐시 2 종 (depth_vid36x64 · dense_depth378) — v6 코퍼스와 같은 스크립트."""
+    vs = sorted({it["video"] for it in items() if ds(it) != "v6"})
+    if not vs: return
+    lst = W("extra_videos.txt"); open(lst, "w").write("\n".join(vs) + "\n"); er = f"{BUILD}/data/eval_data/recon_and_seg"
+    sh("depth_vid", [PV, "fit/bank/depth_vid_cache.py", "--corpus", W("corpus"), "--eval_data", er, "--videos", lst], cwd=DS)
+    sh("depth_dense", [PV, "fit/bank/depth_vid_cache.py", "--corpus", W("corpus"), "--eval_data", er, "--videos", lst, "--mode", "dense", "--name", "dense_depth378.npz"], cwd=DS)
+
+
+def st_gdinputs():
+    """v6 밖 영상의 GenDoP 영상판 입력: rgbd (frame0 png + depths/00000.exr 그대로, dynpose_gendop_inputs ① 규약) · CLIP 8x8 캐시 (r945 custom 모드, depth 원값)."""
+    vs = sorted({it["video"] for it in items() if ds(it) != "v6"})
+    if not vs: return
+    if os.path.realpath(sys.executable) != os.path.realpath(PG):   # vista4d 의 cv2 는 exr 을 못 읽는다
+        return sh("gdinputs", [PG, "-u", __file__, "--stage", "gdinputs", "--items", a.items, "--tag", a.tag, "--gpu", a.gpu], cwd=REPO)
+    os.environ["OPENCV_IO_ENABLE_OPENEXR"] = "1"; import cv2, imageio
+    er = f"{BUILD}/data/eval_data/recon_and_seg"
+    for v in vs:
+        q = W("gd", "rgbd_src", v);
+        if os.path.isfile(f"{q}/frame_depth_0000.npy"): continue
+        os.makedirs(q, exist_ok=True); r = imageio.get_reader(f"{er}/{v}/video.mp4"); f0 = np.asarray(r.get_data(0)); r.close()
+        imageio.imwrite(f"{q}/frame_0000.png", f0); d = cv2.imread(f"{er}/{v}/depths/00000.exr", cv2.IMREAD_UNCHANGED)
+        np.save(f"{q}/frame_depth_0000.npy", (d[..., 0] if d.ndim == 3 else d).astype(np.float32))
+    lst = W("extra_videos.txt"); open(lst, "w").write("\n".join(vs) + "\n")
+    sh("clip8x8", [PG, "-u", f"{REPO}/tmp/r945/cache_clip.py", a.gpu, "0", "1", "custom", er, lst, W("gd", "clip8x8")], cwd=REPO)
+
+
 def st_corpus():
     T = json.load(open(W("text.json"))); C = W("corpus"); os.makedirs(f"{C}/dynpose", exist_ok=True); by = {}
     for it in items():
@@ -113,9 +181,12 @@ def st_corpus():
     rows, segs = [], []
     for v, its in by.items():
         src, dst = f"{C6}/dynpose/{v}", f"{C}/dynpose/{v}"
-        if not os.path.isdir(dst):
+        if ds(its[0]) != "v6":   # v6 밖: 코퍼스 항목이 없다 → graph·recon 에서 바로 만든다 (뱅크 없음)
+            if not os.path.isfile(f"{dst}/da3/target_poses.npz"):
+                init_entry(v, dst)
+        elif not os.path.isdir(dst):
             shutil.copytree(src, dst, symlinks=False)   # 실파일 복사 (원본 symlink 를 따라감)
-        d = f"{dst}/da3"; A = np.load(f"{ROOT}/v6/{v}/subjects_all.npz")
+        d = f"{dst}/da3"; A = np.load(f"{subj_dir(its[0])}/subjects_all.npz")
         tp = np.load(f"{d}/target_poses.npz", allow_pickle=True); E0, K0 = tp["extrinsics"][0], tp["intrinsics"][0]
         P = json.load(open(f"{d}/prompts_vlmfin.json")); ST = json.load(open(f"{d}/subject_text_fin.json")); base = P[sorted(P)[0]]
         keys = [str(x) for x in tp["keys"]] + [it["key"] for it in its]
@@ -171,7 +242,7 @@ def st_etss():
     for it in items():
         n = it["name"]; d = W("corpus", "dynpose", it["video"], "da3")
         if not T.get(n, {}).get("text") or os.path.isfile(W("eval", "etAbox_ss300", "test", f"{n}_transforms_pred.json")): continue
-        S = float(json.load(open(f"{d}/avg_scale_context_first_cam/{it['key']}.json"))); A = np.load(f"{ROOT}/v6/{it['video']}/subjects_all.npz")
+        S = float(json.load(open(f"{d}/avg_scale_context_first_cam/{it['key']}.json"))); A = np.load(f"{subj_dir(it)}/subjects_all.npz")
         p = A[f"track__{it['anchor']}"].astype(np.float64)[:nc]; p0 = p[0]; c = ((p - p0) @ W3.T).astype(np.float32)
         bx = (A[f"axes__{it['anchor']}"].astype(np.float64)[:nc] @ W3.T).reshape(nc, 9).astype(np.float32)
         ch = build_char_feat((np.concatenate([c, np.cumsum(bx, 0)], 1) / S).astype(np.float32), nc, std, device)
@@ -181,6 +252,17 @@ def st_etss():
         pe = get_matrix(gen[0]).cpu().numpy()[:nc]; cv = np.tile(np.eye(4), (nc, 1, 1))
         cv[:, :3, :3] = np.einsum("ij,tjk->tik", W3, pe[:, :3, :3]); cv[:, :3, 3] = S * (pe[:, :3, 3] @ W3.T) + p0
         write_pred(n, "etAbox_ss300", cv); log(f"etss {n}")
+
+
+def clip_dir():
+    """v6 만이면 v6 캐시, v6 밖이 섞이면 run 폴더에 v6 캐시 링크 + 새 캐시를 합친 폴더 (영상당 파일 1 개)."""
+    its = items()
+    if all(ds(it) == "v6" for it in its): return CLIP0
+    d = W("gd", "clip8x8_all"); os.makedirs(d, exist_ok=True)
+    for it in its:
+        o = f"{d}/{it['video']}.npz"; s = f"{CLIP0}/{it['video']}.npz" if ds(it) == "v6" else W("gd", "clip8x8", f"{it['video']}.npz")
+        if not os.path.lexists(o): os.symlink(s, o)
+    return d
 
 
 def st_gdv54():
@@ -195,7 +277,7 @@ def st_gdv54():
     for s in seg:
         _, v, k = s.split("/"); q = f"{rg}/{v}/{k}/rgbd"
         if not os.path.isdir(q):
-            src = f"{REPO}/tmp/r820/out/gendop/rgbd/_scene/{v}"; os.makedirs(q, exist_ok=True)
+            src = f"{REPO}/tmp/r820/out/gendop/rgbd/_scene/{v}" if os.path.isdir(f"{REPO}/tmp/r820/out/gendop/rgbd/_scene/{v}") else W("gd", "rgbd_src", v); os.makedirs(q, exist_ok=True)
             for f in os.listdir(src): shutil.copy(f"{src}/{f}", f"{q}/{f}")
     tm = W("gd", "text_motion")   # caption 경로 (gendop_release_infer 가 root 아래 captions_gendop 을 본다)
     for s in seg:
@@ -204,7 +286,7 @@ def st_gdv54():
     sh("gdv54_infer", [PG, "-u", "eval/gendop_release_infer.py", "--resume", CK_GDV54, "--cond_mode", "depth+image+text", "--text_key", "Concise Interaction", "--root", tm,
                        "--split", W("gd", "segs.txt"), "--text_from_eval_dir", W("gd", "text"), "--eval_dir_prefix", "dynpose", "--gen_root", rg, "--monst3r_sub", "rgbd",
                        "--rgbd_fit", "letterbox", "--depth_norm", "median", "--seed", "0", "--batch_size", "16", "--batch_eos_fallback", "--video_cond_r945", VC945,
-                       "--scale_decode", "log10", "--out", W("gd", "pred"), "--overwrite"], cwd=DS, env={"R945_CLIP_CACHE": CLIP0, "OMP_NUM_THREADS": "8"})
+                       "--scale_decode", "log10", "--out", W("gd", "pred"), "--overwrite"], cwd=DS, env={"R945_CLIP_CACHE": clip_dir(), "OMP_NUM_THREADS": "8"})
     sh("gdv54_adapt", [PG, "-u", "eval/gendop_preds_to_eval_dir.py", "--pred_dir", W("gd", "pred"), "--ref_eval_dir", W("gd", "text"), "--out_dir", W("eval", "gdv54"), "--prefix", "dynpose",
                        "--npz_kind", "latentcam", "--src_poses", "30", "--n_poses", "49", "--resample", "gendop_slerp", "--caption_from", "ref", "--no_rescale", "--keep_static",
                        "--scene_scale", "--scene_scale_root", W("corpus", "dynpose")], cwd=DS, env={"CUDA_VISIBLE_DEVICES": ""})
@@ -217,11 +299,12 @@ def st_render():
         n = it["name"]; arms = [(l, d) for l, d in cols if os.path.isfile(f"{d}/test/{n}_transforms_pred.json")]
         od = f"{out}/{it['video']}"; os.makedirs(od, exist_ok=True)
         if not arms or glob.glob(f"{od}/{n}__warp.mp4"): continue
-        m = json.load(open(f"{ROOT}/v6/{it['video']}/meta.json")); cloud = (m.get("src") or {}).get("cloud")
+        m = json.load(open(f"{subj_dir(it)}/meta.json")); cloud = (m.get("src") or {}).get("cloud"); extra = ds(it) != "v6"
+        croot = f"{BUILD}/out" if extra else (os.path.dirname(os.path.dirname(cloud)) if cloud else f"{DS}/out_dynpose_v5nd")
         try:
             sh(f"warp_{n}", [PV, f"{REPO}/tmp/r992/warp_lowmem.py", "--video", it["video"], "--no_gt", *sum([["--eval_dir", f"{l}={d}"] for l, d in arms], []),
-                             "--corpus_root", W("corpus"), "--cloud_root", os.path.dirname(os.path.dirname(cloud)) if cloud else f"{DS}/out_dynpose_v5nd",
-                             "--entries", it["key"], "--name_prefix", "dynpose", "--eval_data", "/data1/cympyc1785/data/DynPose-100K",
+                             "--corpus_root", W("corpus"), "--cloud_root", croot,
+                             "--entries", it["key"], "--name_prefix", "dynpose", "--eval_data", f"{BUILD}/data" if extra else "/data1/cympyc1785/data/DynPose-100K",
                              "--cloud_source", "npz" if cloud else "memory", "--no_reel", "--out_dir", od, "--footer", f"{it['preset']}  |  {T[n]['text'][:90]}"], cwd=DS)
         except RuntimeError as ex:
             log(f"!! {ex}")

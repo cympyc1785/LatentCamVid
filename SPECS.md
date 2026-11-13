@@ -159,3 +159,21 @@
 - E.T. W 축은 source 첫 카메라 기준이다 (y=−cam_y, 중력 정렬 아님). docstring 의 "y-up" 은 근사로 읽었다. release cam0 축이 맞는지는 각도 실측 (run_director_batch.py:23-27) 에 의존한다.
 - graph S (scene_graph scale) 와 S_scene 의 관계는 확인하지 못했다. TRUMANS·ReCam·CineScene 판 차이 (relab 파일, ptworld GT) 는 생략했다.
 - 잘랐다: 학습 log 경로, std 수치, R938 B 원점, CamxTime 판, r878 채점 열 정의.
+
+---
+
+## 3. 산출물 보존·정리 규칙 (2026-11-14 사용자)
+
+> 이 섹션이 답하는 질문: "tmp 나 실험 폴더를 정리할 때 무엇을 남기고 무엇을 지워도 되나?"
+
+| 종류 | 처리 |
+|---|---|
+| **생성된 카메라 (예측)** | **절대 버리지 않는다.** 세그별 `*_transforms_pred.json` 은 run 단위로 묶어 `results/preds/<run_id>/` (카메라 c2w · 세그 이름 · 모델·ckpt·seed·설정 · 원 경로) 에 보존하고, 묶음 ↔ 원본 대조가 끝난 뒤에만 원본 json 을 지운다 |
+| **세그·카메라별 지표 수치** | **버리지 않는다.** per-entry 표 (ESDF `per_entry.csv` · box SiF `rows.csv` · SiF visible/inview `rows.csv` · traj · mesh) 와 CLaTr 세그별 특징·점수 (`preds.npy` 의 latent·score, tag CLaTr 포함) 를 run 단위로 묶어 `results/metrics/<run_id>/` 에 보존 — 부분집합 재집계 (look_at 열 등) · diversity · 유의성 계산에 필요 |
+| 표·요약 json · 최종 영상·이미지 | `results/` 로 옮긴다 |
+| 채점용 symlink · 채점 입력 조각 (parts 의 입력 링크) | 다시 만들 수 있으므로 삭제 (출력인 preds.npy·metrics 는 위 규칙대로 보존) |
+| smoke 산출물 | 삭제 |
+| 중간 캐시 (CLIP feature · 렌더 캐시 등) | tar 로 묶고, 삭제는 목록·근거 보고 후 승인 |
+
+- 묶음 형식은 §1.7 (run_id · 조각 + 합치기) 과 같은 규칙을 따른다. 새 실행은 처음부터 이 형식으로 쓴다 (세그별 json 대신).
+- 정리 전에 폴더마다 "예측 카메라 / 세그별 지표가 들어 있는지" 를 먼저 검사하고, 있으면 보존 묶음을 만든 뒤 대조 결과를 남긴다.

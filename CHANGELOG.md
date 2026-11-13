@@ -9,6 +9,9 @@
 
 ## [Unreleased]
 
+### Added
+- SPECS.md §3 산출물 보존·정리 규칙: 생성 카메라와 세그·카메라별 지표 (per-entry 표 · CLaTr 세그별 latent·점수) 는 run 단위로 묶어 results/preds · results/metrics 에 보존, 채점 입력 symlink·smoke 만 삭제.
+
 ### Fixed
 - `cinesync/prep.py`: tag 문장을 release baseline 정본 (tagtext_r10m `prompts_tagtext.json` concise) 으로 연결 (예전 prompts_tagpl 은 1,175 편·세대별 필드 달라 555 편만 잡힘), scene graph 는 out_dynpose_v5nd 없으면 out_dynpose_v5 로, src 는 실경로 (realpath) 기록.
 

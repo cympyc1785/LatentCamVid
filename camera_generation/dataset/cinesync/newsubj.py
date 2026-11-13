@@ -229,7 +229,7 @@ def st_render():
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("--stage", required=True); ap.add_argument("--items", required=True); ap.add_argument("--tag", required=True)
-    ap.add_argument("--gpu", default="0"); a = ap.parse_args()
+    ap.add_argument("--gpu", default="0"); a = ap.parse_args(); a.items = os.path.abspath(a.items)
     assert a.gpu in (open(f"{REPO}/tmp/gpuq/allowed").read().strip() or "0123"), "GPU allowed 밖"
     os.makedirs(W(), exist_ok=True)
     for s in a.stage.split(","):

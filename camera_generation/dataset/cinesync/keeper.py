@@ -39,7 +39,7 @@ def load_list(p, only=None):
         by.setdefault((ds, v), [])
         if k: by[(ds, v)].append(k[0])
     for (ds, v), ks in by.items():   # 영상 단위 목록이면 그 영상의 세그 전부
-        if not ks:
+        if not ks and os.path.exists(f"{ROOT}/{ds}/{v}/segments.json"):   # 아직 prep 안 된 데이터셋 영상은 main() 에서 '미지원' 으로 표시
             sg = json.load(open(f"{ROOT}/{ds}/{v}/segments.json"))["segments"]; ks += [s["key"] for s in sg]
     return by
 

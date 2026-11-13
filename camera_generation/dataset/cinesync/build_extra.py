@@ -77,8 +77,50 @@ def st_anchors():
     log(f"anchors {n_ok}/{len(a.vids)}")
 
 
+def st_sheet():
+    """이 영상에서 subject 로 고를 수 있는 개체가 무엇인가? — 모든 graph 노드의 SAM3 mask 를 색·라벨로 겹친 시트.
+    출력: --sheet_out/<v>/ f00·f24·f48.jpg · subjects.mp4 · anchors.json (노드 id · noun · 보이는 프레임 수 · 최대 면적)."""
+    sys.path.insert(0, DS)
+    import cv2, numpy as np
+    from scene_graph.io import SegInstances
+    pal = [(66, 135, 245), (245, 66, 66), (66, 245, 120), (245, 200, 66), (200, 66, 245), (66, 230, 245), (245, 130, 200), (150, 245, 66)]
+    for v in a.vids:
+        g = f"{B}/out/{v}/scene_graph.json"; od = f"{a.sheet_out}/{v}"
+        if not os.path.exists(g) or os.path.exists(f"{od}/subjects.mp4"):
+            continue
+        os.makedirs(od, exist_ok=True); G = json.load(open(g)); seg = SegInstances(f"{B}/data/eval_data/seg_instances/{v}", "dyn")
+        cap = cv2.VideoCapture(f"{B}/data/eval_data/recon_and_seg/{v}/video.mp4"); frames = []
+        while True:
+            ok, fr = cap.read()
+            if not ok: break
+            frames.append(fr)
+        nodes = [nd for nd in G["nodes"] if nd.get("kind") == "dyn"]; rows = []
+        tmp = f"{od}/subjects.tmp.{os.getpid()}.mp4"; h, w = frames[0].shape[:2]
+        vw = cv2.VideoWriter(tmp, cv2.VideoWriter_fourcc(*"mp4v"), 10, (w, h))
+        for t, fr in enumerate(frames[: seg.num_frames]):
+            im = fr.copy()
+            for i, nd in enumerate(nodes):
+                tids = [nd["track_id"]] + [x for x in (nd.get("merged_from") or []) if isinstance(x, int)]
+                m = np.zeros((h, w), bool)
+                for tid in tids:
+                    mk = seg.track_mask(tid, t)
+                    if mk is not None: m |= np.asarray(mk, bool)
+                if not m.any(): continue
+                c = pal[i % len(pal)]; im[m] = (0.5 * im[m] + 0.5 * np.array(c)).astype(np.uint8)
+                cs, _ = cv2.findContours(m.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE); cv2.drawContours(im, cs, -1, c, 2)
+                ys, xs = np.nonzero(m); lab = f"{nd['id']} {nd.get('label')}"
+                cv2.putText(im, lab, (int(xs.min()), max(20, int(ys.min()) - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 0), 4); cv2.putText(im, lab, (int(xs.min()), max(20, int(ys.min()) - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.8, c, 2)
+            vw.write(im)
+            if t in (0, 24, 48): cv2.imwrite(f"{od}/f{t:02d}.jpg", cv2.resize(im, (w // 2, h // 2)))
+        vw.release(); os.replace(tmp, f"{od}/subjects.mp4")
+        rows = [dict(anchor=nd["id"], noun=nd.get("label"), visible_frames=nd.get("num_visible_frames"), max_area=nd.get("max_area_frac"), moving=nd.get("moving")) for nd in nodes]
+        P = f"{od}/anchors.json"; json.dump(rows, open(P + ".tmp", "w"), indent=1); os.replace(P + ".tmp", P)
+    log(f"sheet → {a.sheet_out}")
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("--dataset", default="dp100k_extra"); ap.add_argument("--video_list", required=True)
+    ap.add_argument("--sheet_out", default=f"{REPO}/results/20261114_keepcand_nonv6/keep/subjects")
     ap.add_argument("--stage", required=True); ap.add_argument("--gpu", default="0"); a = ap.parse_args()
     assert a.gpu in (open(f"{REPO}/tmp/gpuq/allowed").read().strip() or "0123"), "GPU allowed 밖"
     a.vids = [l.strip().split("/")[-1] for l in open(a.video_list) if l.strip()]

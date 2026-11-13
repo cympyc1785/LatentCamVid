@@ -10,7 +10,7 @@
 ## [Unreleased]
 
 ### Added
-- `cinesync/build_extra.py`: v6 밖 영상 (DynPose-100K 추가분) 을 CineSync 에 넣는 빌드 — mask·gravity·graph·anchors 단계, 출력은 `CineSync/_build` 와 `CineSync/<dataset>/<v>/subjects_all.*` 에만 (원본 eval_data·out_dynpose_* 안 씀). graph config `configs/bank/cinesync_extra.json` 은 매번 다시 쓰고, graph 가 읽는 `seg_instances/<v>` 는 원본을 영상 폴더 단위로 링크.
+- `cinesync/build_extra.py`: v6 밖 영상 (DynPose-100K 추가분) 을 CineSync 에 넣는 빌드 — mask·gravity·graph·anchors 단계, 출력은 `CineSync/_build` 와 `CineSync/<dataset>/<v>/subjects_all.*` 에만 (원본 eval_data·out_dynpose_* 안 씀). graph config `configs/bank/cinesync_extra.json` 은 매번 다시 쓰고, graph 가 읽는 `seg_instances/<v>` 는 원본을 영상 폴더 단위로 링크. `sheet` 단계 = 모든 graph 노드 mask·라벨 시트 (f00·f24·f48.jpg · subjects.mp4 · anchors.json).
 - `cinesync/prep.py`: dataset `recam` (168 영상, prompts_vlm_relab · *_oc_relab) · `cinescene` (188 영상, prompts_vlm · *_oc) — 데이터셋별 문장 파일·subject 접미사·split 설정. CineSync 변환 + splits (recam_test 600 · cinescene_test 600).
 
 ### Added

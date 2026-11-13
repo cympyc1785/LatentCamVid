@@ -102,7 +102,7 @@
 > 이 섹션이 답하는 질문: "각 모델 (SOTA 표 행) 이 CineSync 데이터를 어떻게 변환해 입력하고, 출력을 어떻게 우리 좌표로 되돌리며, 우리가 무엇을 바꿔 학습했나?"
 
 공통: S = `avg_scale_context_first_cam` (CineSync `camera.npz S`). 저장·평가 좌표 = OpenCV c2w, world = source 첫 프레임. 평가 json (`*_transforms_pred/ref.json`) 은 GL c2w (`M_GL = c2w_CV · diag(1,−1,−1,1)`).
-요점: **Ours · GenDoP 영상 CineSync 는 출력을 GT 첫 카메라에 붙이고, E.T. CineSync 는 붙이지 않는다** (c = S·W t' + p0, 절대 위치 생성 → 시작 위치가 source 와 어긋날 수 있음, soapbox·cat keeper 에서 관찰). release 두 판은 우리 S 를 쓰지 않는다 (E.T. rel = graph S, GenDoP rel = DataDoP 게이지).
+요점: **Ours · GenDoP 영상 CineSync 는 출력을 GT 첫 카메라에 붙이고, E.T. CineSync 는 붙이지 않는다** (c = S·W t' + p0). **이건 의도된 설계다** — E.T. 는 원래 첫 프레임 카메라까지 생성하는 모델이라 (subject 궤적 기준 절대 위치), 첫 카메라에 붙이지 않고 원 설계를 따른다 (2026-11-14 사용자 확인). 그래서 시작 위치가 source 와 다를 수 있다 (soapbox·cat keeper 에서 관찰) — 버그가 아니며, 비교·시각화 해석 때 이 차이를 주석으로 단다. release 두 판은 우리 S 를 쓰지 않는다 (E.T. rel = graph S, GenDoP rel = DataDoP 게이지).
 
 ### 2.1 baseline
 표1. baseline 판 (SOTA 표 행). 학습 n = v6 train 54,606 (seg_list_dynpose_train_v6.txt 줄 수)
@@ -116,7 +116,7 @@
 | 출력→우리 | world c2w 그대로 (정렬 없음) | c=S·W t'+p0, R=W R' (정렬 없음) | no_scale_token·no_rescale, slerp 30→49, 자체 P0 재삽입 | ×s_store⁻¹·10^s_pred·S, slerp 30→49, GT 첫 카메라 정렬 |
 | 샘플 | cfg 1.4·10 step·seed 42 | 1.4·10·42 | top_k 10 | --scale_decode log10 |
 | 드라이버 | tmp/r960/run.py | tmp/etss300/run.py | tmp/r960/run.py | tmp/gdv54/run.py |
-| 알려진 문제 | 시작 오프셋 ‖pc0−gc0‖/S 중앙 0.4564 (n=427) | ss 전 r944 판 0.3576 (n=427), ss 판은 측정 못 함 | 크기 = DataDoP 게이지 | depth ÷S 안 함 (train57 = clip8x8_depthss_r1004 짝) |
+| 알려진 특성 | 시작 오프셋 ‖pc0−gc0‖/S 중앙 0.4564 (n=427) | 첫 프레임도 생성하는 원 설계 (정렬 안 함, 의도) — ss 전 r944 판 오프셋 0.3576 (n=427), ss 판은 측정 못 함 | 크기 = DataDoP 게이지 | depth ÷S 안 함 (train57 = clip8x8_depthss_r1004 짝) |
 제외한 판: E.T.-A(무 OBB)·B, GenDoP 첫 프레임 RGB-D 판 (R937·R976·train53, 사용자 11-12 "이미지판 빼줘").
 
 ### 2.2 Ours

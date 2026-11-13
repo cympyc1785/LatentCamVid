@@ -31,6 +31,9 @@ SRC = {   # dataset → 원본 위치 (읽기만)
                scene_fallback=f"{REPO}/camera_generation/dataset/out_dynpose_v5",   # graph 만 있는 옛 세대 (v5nd 에 없는 4,529 편 중 비 TRUMANS)
                tagtext="/data1/cympyc1785/data/DynPose-LBM/tagtext_r10m/dynpose"),   # release baseline 이 쓴 tag 문장 정본 (prompts_tagtext.json concise)
 }
+SRC["trumans"] = dict(SRC["v6"], seg="/data1/cympyc1785/data/TRUMANS-Lite/eval_data/seg_instances", recon="/data1/cympyc1785/data/TRUMANS-Lite/eval_data/recon_and_seg",
+                      scene=f"{REPO}/camera_generation/dataset/out_trumans")   # [11-14] TRUMANS test 1,223 편은 v6_full/dynpose/tru_* 에 같은 da3 형식으로 있다 (v6 split 에는 없음)
+SPLITS_TRU = {"trumans_trackh01": "seg_list_dynpose_test_truall_trackh01.txt", "trumans_all": "seg_list_dynpose_test_truall.txt"}
 SPLITS_V6 = {   # splits/<name>.txt ← 원 seg list (줄 = dynpose/<video>/<key>)
     "v6_train": "seg_list_dynpose_train_v6.txt", "v6_test": "seg_list_dynpose_test_v6.txt",
     "v6_test_legacy7392": "seg_list_dynpose_test.txt", "v6_train_frac25": "seg_list_dynpose_train_v6_frac25.txt",
@@ -208,7 +211,7 @@ def run_one(args):
 
 def st_splits(ds):
     os.makedirs(f"{ROOT}/splits", exist_ok=True); n = {}
-    for name, f in SPLITS_V6.items():
+    for name, f in (SPLITS_TRU if ds == "trumans" else SPLITS_V6).items():
         L = [l.strip() for l in open(f"{SRC[ds]['corpus']}/{f}") if l.strip()]
         write_lines = [f"{ds}/{x.split('/')[1]}/{x.split('/')[2]}" for x in L]
         p = f"{ROOT}/splits/{name}.txt"; tmp = _tmp(p); open(tmp, "w").write("\n".join(write_lines) + "\n"); os.replace(tmp, p); n[name] = len(write_lines)

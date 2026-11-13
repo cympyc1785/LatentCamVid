@@ -9,6 +9,9 @@
 
 ## [Unreleased]
 
+### Changed
+- `cinesync/prep.py`: dataset `trumans` 추가 (v6_full/dynpose/tru_* 1,223 편 = TRUMANS test, v6 split 에는 없음) · splits trumans_trackh01 (10,914) · trumans_all. CineSync v6 폴더의 tru_* 를 trumans/ 로 이동.
+
 ### Added
 - SPECS.md §1.9 문장 정본 표 (text_vlm = prompts_vlmfin · text_tag = tagtext_r10m · subject = subject_text_fin). CineSync splits/README.md · v6_test_excluded.txt (f7643cc6 9 세그).
 

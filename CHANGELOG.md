@@ -10,6 +10,9 @@
 ## [Unreleased]
 
 ### Added
+- SPECS.md §1.9 문장 정본 표 (text_vlm = prompts_vlmfin · text_tag = tagtext_r10m · subject = subject_text_fin). CineSync splits/README.md · v6_test_excluded.txt (f7643cc6 9 세그).
+
+### Added
 - `cinesync/prep.py --stage vocab`: CineSync/vocab/presets.json (데이터에 쓰인 preset 82 종 = v5f 고정 76 종 + split 밖 6 종, aim·group·별칭·split 별 세그 수).
 - SPECS.md §4 지표 정의 (FD·Coverage·CLaTr·CLaTr-Tag·F1·SiF rate/frac/visible 두 열·mesh·ESDF·diversity·jerk — 대상 세그·코드).
 

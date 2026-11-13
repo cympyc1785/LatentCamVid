@@ -95,6 +95,16 @@
 - 세그 6 개가 같은 49 프레임 source 를 공유한다 (frame_idx [0,49]). 다른 데이터셋 (TRUMANS 등) 은 세그마다 구간이 다를 수 있어 `segments.json frame_idx` 를 반드시 채운다.
 
 
+### 1.9 문장 정본 (어느 파일을 쓰나)
+
+| 필드 (segments.json · subjects.json) | 정본 | 쓰는 곳 | 안 쓰는 옛 판 |
+|---|---|---|---|
+| `text_vlm` | `prompts_vlmfin.json` → `prompt_camera_with_scene_video.concise` | Ours (학습·평가), VLM+MathPreset/fitting 입력 | prompts_v2 · v3 · v3f · v3ffin (rule 문장, ablation 기록용) |
+| `text_tag` | `tagtext_r10m/dynpose/<v>/da3/prompts_tagtext.json` → `concise` (GT 궤적 tagging, LLM 만) | E.T. release · GenDoP release, CLaTr-Tag | prompts_tagpl.json (1,175 편, 세대별 필드 다름) |
+| subject `text` | `subject_text_fin.json` (VLM 지칭구, layer `_r10f`) | Ours subject 조건, 문장 지칭구 | subject_text.json (이전 판) |
+
+규칙: Ours 는 VLM 문장만 (tag 문장 금지), release baseline 은 tag 문장만 (VLM·손문장 금지).
+
 ---
 
 ## 2. 모델 규약 — Ours · E.T. · GenDoP (2026-11-14 정리)

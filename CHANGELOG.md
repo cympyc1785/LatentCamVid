@@ -9,6 +9,9 @@
 
 ## [Unreleased]
 
+### Changed
+- CLAUDE.md: GPU 4·5 임시 허용 (11-13 사용자 "그만 쓰라고 할 때까지"), 허용 목록 단일 출처 = tmp/gpuq/allowed.
+
 ### Fixed
 - `cache_molmo2_embeddings.py --free_from_override`: free 변이를 override 문장이 빈 것 (relabel 문장 파일의 aim) 으로 판정. prompts.json (옛 graph aim) 과 relabel aim 이 다른 CineScene relabel2 에서 assert 로 멈추던 문제. 기본 off = 예전 그대로.
 

@@ -12,6 +12,8 @@ Dynamic camera and video generation with from source video and user prompt.
 - GPU 4·5·6·7 사용 금지. `CUDA_VISIBLE_DEVICES`는 **0~3** 범위에서만 지정할 것
   (2026-11-12 사용자 "지금부터 gpu 0~3만 사용할 수 있어" — 11-09 "0~5" 와 11-11 GPU 7 임시 허용을 대체).
   CinemaTraj `run_bank.py` 의 `BANK_GPU_ALLOW` 기본값은 `"01234"` 다.
+  **임시 (2026-11-13 사용자 "내가 그만 쓰라고 할 때까지 gpu 4, 5 써도 됨"):** GPU 4·5 추가 허용 (6·7 은 계속 금지).
+  현재 허용 목록의 단일 출처 = `tmp/gpuq/allowed` (지금 `012345`). 사용자가 그만 쓰라 하면 `0123` 으로 되돌리고 이 줄을 지운다.
 
 ## Coding conventions
 

@@ -9,6 +9,9 @@
 
 ## [Unreleased]
 
+### Changed
+- `cinesync/prep.py`: 병렬 안전·이어하기 기본화 — 고유 임시 이름 + 원자 교체, 영상 단위 flock, 단계별 입력 지문 (바뀌면 다시 만듦), index·splits 원자 교체. SPECS.md §1.7 병렬·이어하기 규칙, §1.8 v1 형식 주의 추가.
+
 ### Added
 - `camera_generation/dataset/cinesync/prep.py`: CineSync v1 prep 드라이버 (stage ingest·subjects·segments·check·splits·index). v6 영상을 표준 파일 (meta.json · camera.npz · subjects.json/npz · segments.json · segments_gt.npz) 로 쓰고 큰 파일은 원본 경로 참조. 원본과 대조 (camera·GT c2w 최대 오차 ~1e-7).
 

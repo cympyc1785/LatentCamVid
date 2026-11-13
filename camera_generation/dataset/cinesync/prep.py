@@ -13,7 +13,7 @@
   python camera_generation/dataset/cinesync/prep.py --stage index                    # index.tsv 갱신
   python camera_generation/dataset/cinesync/prep.py --dataset v6 --videos <id> --stage check   # 원본과 대조
 """
-import argparse, json, os, sys, time
+import argparse, contextlib, fcntl, hashlib, json, os, sys, time, uuid
 from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
@@ -47,12 +47,41 @@ def jload(p, default=None):
         return default
 
 
+def _tmp(p, ext=""):   # 병렬 안전: 작성자마다 고유 임시 이름 → os.replace 로 원자 교체 (읽는 쪽은 반쯤 쓴 파일을 못 봄)
+    return f"{p}.tmp.{os.getpid()}.{uuid.uuid4().hex[:8]}{ext}"
+
+
 def write_json(p, obj):
-    tmp = p + ".tmp"; json.dump(obj, open(tmp, "w"), indent=1, ensure_ascii=False); os.replace(tmp, p)
+    tmp = _tmp(p); json.dump(obj, open(tmp, "w"), indent=1, ensure_ascii=False); os.replace(tmp, p)
 
 
 def save_npz(p, **arrs):
-    tmp = p + ".tmp.npz"; np.savez_compressed(tmp, **arrs); os.replace(tmp, p)
+    tmp = _tmp(p, ".npz"); np.savez_compressed(tmp, **arrs); os.replace(tmp, p)
+
+
+@contextlib.contextmanager
+def vlock(ds, v):   # 영상 단위 잠금 (meta.json 읽기-고치기-쓰기 보호). 잠금 파일은 해시 256 개로 공유 (파일 수 절약)
+    os.makedirs(f"{ROOT}/.locks", exist_ok=True)
+    f = open(f"{ROOT}/.locks/{int(hashlib.md5(f'{ds}/{v}'.encode()).hexdigest(), 16) % 256:03d}.lock", "a")
+    fcntl.flock(f, fcntl.LOCK_EX)
+    try:
+        yield
+    finally:
+        fcntl.flock(f, fcntl.LOCK_UN); f.close()
+
+
+def fingerprint(paths):   # 이어하기 판정용: 입력 파일 (크기·mtime). 입력이 바뀌면 ready 여도 다시 만든다
+    out = {}
+    for p in paths:
+        try:
+            s = os.stat(p); out[p] = [s.st_size, int(s.st_mtime)]
+        except OSError:
+            out[p] = None
+    return out
+
+
+def up_to_date(m, stage, inputs):
+    return bool(m["ready"].get(stage)) and m.get("inputs", {}).get(stage) == fingerprint(inputs)
 
 
 def meta_path(ds, v):
@@ -72,7 +101,8 @@ def put_meta(ds, v, m, stage):
 def st_ingest(ds, v, force=False):
     """camera.npz (c2w·K·S) + 원본 경로 (frames·depth·masks·scene·baseline) 기록."""
     S = SRC[ds]; da3 = f"{S['corpus']}/dynpose/{v}/da3"; os.makedirs(vdir(ds, v), exist_ok=True); m = get_meta(ds, v)
-    if m["ready"].get("camera") and not force:
+    IN = [f"{da3}/pose.npz", f"{da3}/avg_scale_context_first_cam"]
+    if up_to_date(m, "camera", IN) and not force:
         return "skip"
     p = np.load(f"{da3}/pose.npz"); E = p["extrinsics"].astype(np.float64)               # (T,3,4) OpenCV w2c, world = 첫 프레임 카메라
     W2C = np.tile(np.eye(4), (len(E), 1, 1)); W2C[:, :3, :] = E; C2W = np.linalg.inv(W2C)
@@ -88,6 +118,7 @@ def st_ingest(ds, v, force=False):
     src = {k: (x if (x and os.path.exists(x)) else None) for k, x in src.items()}
     h, w = (int(2 * p["intrinsics"][0, 1, 2]), int(2 * p["intrinsics"][0, 0, 2]))
     m.update(n_frames=int(len(E)), hw=[h, w], S=Sv, S_per_key=Sk, src=src)
+    m.setdefault("inputs", {})["camera"] = fingerprint(IN)
     m["ready"].update(camera=True, frames=bool(src["frames"]), depth=bool(src["depth"]), masks=bool(src["masks"]), cloud=bool(src["cloud"]),
                       esdf=bool(src["esdf"]), graph=bool(src["graph"]), gendop_clip=bool(src["gendop_clip8x8"]), gendop_rgbd=bool(src["gendop_rgbd"]))
     put_meta(ds, v, m, "ingest"); return "ok"
@@ -95,10 +126,11 @@ def st_ingest(ds, v, force=False):
 
 def st_subjects(ds, v, force=False):
     """subjects.json/npz ← target_track(_oc)·subject_box(_oc)·subject_text_fin (세그 key → anchor). 같은 anchor 는 한 번만."""
-    m = get_meta(ds, v)
-    if m["ready"].get("subjects") and not force:
+    m = get_meta(ds, v); da3 = f"{SRC[ds]['corpus']}/dynpose/{v}/da3"
+    IN = [f"{da3}/{x}" for x in ("target_track_oc.npz", "subject_box_oc.npz", "target_track.npz", "subject_box.npz", "subject_text_fin.json", "subject_text.json")]
+    if up_to_date(m, "subjects", IN) and not force:
         return "skip"
-    da3 = f"{SRC[ds]['corpus']}/dynpose/{v}/da3"; arrs, subj = {}, {}
+    arrs, subj = {}, {}
     txt = jload(f"{da3}/subject_text_fin.json", {}) or jload(f"{da3}/subject_text.json", {})
     for sfx in ("_oc", ""):   # _oc 판 (학습 config 가 쓰는 것) 우선
         tf, bf = f"{da3}/target_track{sfx}.npz", f"{da3}/subject_box{sfx}.npz"
@@ -119,15 +151,16 @@ def st_subjects(ds, v, force=False):
     if arrs:
         save_npz(f"{vdir(ds, v)}/subjects.npz", **arrs)
     write_json(f"{vdir(ds, v)}/subjects.json", {"anchors": list(subj.values())})
+    m.setdefault("inputs", {})["subjects"] = fingerprint(IN)
     m["ready"]["subjects"] = bool(subj); m["n_subjects"] = len(subj); put_meta(ds, v, m, "subjects"); return f"ok {len(subj)}"
 
 
 def st_segments(ds, v, force=False):
     """segments.json (preset·aim·anchor·문장) + segments_gt.npz (GT c2w)."""
-    m = get_meta(ds, v)
-    if m["ready"].get("segments") and not force:
+    m = get_meta(ds, v); da3 = f"{SRC[ds]['corpus']}/dynpose/{v}/da3"
+    IN = [f"{da3}/{x}" for x in ("prompts_vlmfin.json", "prompts_tagpl.json", "target_poses.npz")]
+    if up_to_date(m, "segments", IN) and not force:
         return "skip"
-    da3 = f"{SRC[ds]['corpus']}/dynpose/{v}/da3"
     P = jload(f"{da3}/prompts_vlmfin.json", {}); TG = jload(f"{da3}/prompts_tagpl.json", {}) or {}
     tp = np.load(f"{da3}/target_poses.npz", allow_pickle=True); keys = [str(k) for k in tp["keys"]]
     gt = {f"c2w__{k}": np.linalg.inv(tp["extrinsics"][i].astype(np.float64)).astype(np.float32) for i, k in enumerate(keys)}
@@ -140,6 +173,7 @@ def st_segments(ds, v, force=False):
                          text_tag=tag or (tg.get("concise") if isinstance(tg, dict) else None), S=m.get("S_per_key", {}).get(k),
                          gt_src="target_poses.npz", hole_fraction=p.get("hole_fraction"), subject_visible_frac=p.get("subject_visible_frac")))
     save_npz(f"{vdir(ds, v)}/segments_gt.npz", **gt); write_json(f"{vdir(ds, v)}/segments.json", {"segments": segs})
+    m.setdefault("inputs", {})["segments"] = fingerprint(IN)
     m["ready"]["segments"] = True; m["ready"]["text_vlm"] = all(s["text_vlm"] for s in segs); m["ready"]["text_tag"] = all(s["text_tag"] for s in segs)
     m["n_segments"] = len(segs); put_meta(ds, v, m, "segments"); return f"ok {len(segs)}"
 
@@ -161,7 +195,8 @@ def run_one(args):
     ds, v, stages, force = args; res = {}
     for s in stages:
         try:
-            res[s] = STAGES[s](ds, v, force)
+            with vlock(ds, v):   # 같은 영상의 단계는 한 번에 하나 (다른 영상끼리는 병렬)
+                res[s] = STAGES[s](ds, v, force)
         except Exception as ex:
             res[s] = f"ERR {type(ex).__name__}: {ex}"
     return v, res
@@ -172,7 +207,7 @@ def st_splits(ds):
     for name, f in SPLITS_V6.items():
         L = [l.strip() for l in open(f"{SRC[ds]['corpus']}/{f}") if l.strip()]
         write_lines = [f"{ds}/{x.split('/')[1]}/{x.split('/')[2]}" for x in L]
-        open(f"{ROOT}/splits/{name}.txt", "w").write("\n".join(write_lines) + "\n"); n[name] = len(write_lines)
+        p = f"{ROOT}/splits/{name}.txt"; tmp = _tmp(p); open(tmp, "w").write("\n".join(write_lines) + "\n"); os.replace(tmp, p); n[name] = len(write_lines)
     return n
 
 
@@ -186,7 +221,7 @@ def st_index():
             r = m.get("ready", {})
             rows.append("\t".join([ds, v, str(m.get("n_frames", "")), f"{m.get('S', float('nan')):.4f}", str(m.get("n_segments", "")), str(m.get("n_subjects", ""))]
                                   + ["1" if r.get(c) else "0" for c in READY_COLS]))
-    open(f"{ROOT}/index.tsv", "w").write("\n".join(rows) + "\n"); return len(rows) - 1
+    p = f"{ROOT}/index.tsv"; tmp = _tmp(p); open(tmp, "w").write("\n".join(rows) + "\n"); os.replace(tmp, p); return len(rows) - 1
 
 
 READY_COLS = ["camera", "frames", "depth", "masks", "cloud", "esdf", "graph", "subjects", "segments", "text_vlm", "text_tag", "gendop_clip", "gendop_rgbd"]

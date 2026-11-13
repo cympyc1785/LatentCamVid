@@ -70,3 +70,26 @@
 - **좌표계 혼재**: 현행 파일은 GL (`transforms_*.json`) · OpenCV (`pose.npz`) · graph frame G 가 섞여 있다. 변환기에서 한 번만 OpenCV world 로 바꾸고 대조로 검증.
 - **anchor id 불안정**: graph 를 다시 만들면 (`--max_dyn_nodes` 등) id 가 바뀔 수 있다 — subjects.json 에 SAM3 inst_id 도 함께 둬서 연결.
 - **v5f 원본 쓰기 금지 · worldtraj 금지**: 변환은 읽기만.
+
+### 1.7 병렬 안전 · 이어하기 (기본 규칙, 2026-11-14)
+
+모든 prep·run·채점 코드는 "여러 개를 동시에 돌리고, 중간에 멈췄다가 같은 명령으로 다시 돌려도 결과가 같다" 를 기본으로 한다.
+
+| 규칙 | 내용 |
+|---|---|
+| 작성자 하나 | 한 파일에는 한 작업만 쓴다. 여러 작업이 같은 파일에 덧붙이거나 고쳐 쓰지 않는다 |
+| 원자 교체 | 고유 임시 이름 (`<파일>.tmp.<pid>.<uuid>`) 에 다 쓴 뒤 `os.replace`. 고정 임시 이름 금지 |
+| 조각 + 합치기 | 병렬 결과는 `.../<run_id>/shard_<k>.npz` 처럼 작업마다 자기 조각에, 합치기는 마지막 한 번 |
+| run_id | 결과 폴더·결과 파일 이름에 실행마다 고유한 run_id. 공용 `res/` · 이름만 같은 결과 파일 재사용 금지 (11-13 `res/` 덮어쓰기 · tag json 건너뛰기 사고) |
+| 공용 목록 잠금 | 여러 작업이 고치는 목록 (`meta.json` · `index.tsv` · gpuq `queue.jsonl`) 은 `fcntl.flock` 아래에서만 읽기-고치기-쓰기. CineSync 는 영상 단위 잠금 (`.locks/` 해시 256 개) |
+| 완료 표시는 마지막 | 출력이 다 쓰인 뒤에 `ready`·done 을 기록. 출력 파일이 "있다" 만으로 완료라고 보지 않는다 |
+| 입력 지문 | 단계마다 입력 파일 (크기·mtime) 을 `meta.json inputs` 에 남기고, 입력이 바뀌면 ready 여도 다시 만든다 |
+| 항목 단위 이어하기 | 긴 작업은 항목 (영상·세그) 단위로 완료를 기록해, 다시 돌리면 남은 항목만 처리 |
+| 버전 교체 | 이미 쓰는 데이터를 다시 만들 때는 새 버전 파일로 쓰고 meta 의 가리킴만 원자적으로 바꾼다 |
+
+### 1.8 v1 형식 주의 (11-14 점검)
+
+- tag 문장: v6 영상 폴더의 `prompts_tagpl.json` 은 1,175 편에만 있고 필드 구조가 세대마다 다르다 (`prompt_camera` · `prompt_camera_with_scene_video.concise`). release baseline 이 실제로 쓴 정본 (tagtext_r10m `prompts_tagtext.json` concise) 으로 `text_tag` 를 다시 연결해야 한다 (지금 ready 555).
+- v6 영상 폴더 자체가 여러 세대 폴더 (t190b_test · v5f_r10m 등) 를 가리키는 symlink 묶음이라 `src` 는 실경로 (realpath) 로 기록해야 추적이 된다.
+- `hw` 는 K 의 주점에서 추정 — 프레임 파일 해상도로 확인하는 쪽이 안전 (v6 640×360 일치 확인).
+- 세그 6 개가 같은 49 프레임 source 를 공유한다 (frame_idx [0,49]). 다른 데이터셋 (TRUMANS 등) 은 세그마다 구간이 다를 수 있어 `segments.json frame_idx` 를 반드시 채운다.

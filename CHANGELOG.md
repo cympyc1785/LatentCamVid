@@ -10,6 +10,10 @@
 ## [Unreleased]
 
 ### Added
+- `cinesync/prep.py --stage vocab`: CineSync/vocab/presets.json (데이터에 쓰인 preset 82 종 = v5f 고정 76 종 + split 밖 6 종, aim·group·별칭·split 별 세그 수).
+- SPECS.md §4 지표 정의 (FD·Coverage·CLaTr·CLaTr-Tag·F1·SiF rate/frac/visible 두 열·mesh·ESDF·diversity·jerk — 대상 세그·코드).
+
+### Added
 - `camera_generation/dataset/cinesync/pack.py`: 폴더 안 생성 카메라 (`*_transforms_pred.json`) 를 run 단위 `results/preds/<run_id>/pred.npz` (OpenCV c2w) 로, 세그별 지표 (per_entry·rows·preds.npy 등) 를 `results/metrics/<run_id>/` 로 보존 + 원본 대조 (SPECS §3). 원본은 지우지 않음.
 
 ### Added

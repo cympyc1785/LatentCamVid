@@ -228,6 +228,38 @@ def st_index():
     p = f"{ROOT}/index.tsv"; tmp = _tmp(p); open(tmp, "w").write("\n".join(rows) + "\n"); os.replace(tmp, p); return len(rows) - 1
 
 
+def st_vocab():
+    """vocab/presets.json — 데이터에 실제로 쓰인 preset 어휘 (CineSync 세그 집계) + 정의 (lbm.presets aim) · 그룹 (preset_groups) · 별칭 · split 별 세그 수."""
+    sys.path.insert(0, f"{REPO}/camera_generation/dataset")
+    from lbm.presets import PRESETS
+    from lbm.preset_groups import group_of
+    ALIAS = {"free_pedestal_up": "pedestal_up", "free_pedestal_down": "pedestal_down"}   # 궤적 동일·캡션만 targetless (tmp/r1002/run.py ALIAS 와 같음)
+    sp = {}
+    for name in ("v6_train", "v6_test"):
+        f = f"{ROOT}/splits/{name}.txt"
+        if os.path.exists(f):
+            for l in open(f):
+                if l.strip(): sp[l.strip()] = name
+    cnt = {}
+    for ds in sorted(x for x in os.listdir(ROOT) if os.path.isdir(f"{ROOT}/{x}") and x not in ("splits", "vocab", ".locks")):
+        for v in os.listdir(f"{ROOT}/{ds}"):
+            d = jload(f"{ROOT}/{ds}/{v}/segments.json")
+            for sg in (d or {}).get("segments", []):
+                p = sg.get("preset")
+                if not p: continue
+                c = cnt.setdefault(p, {"all": 0}); c["all"] += 1
+                k = sp.get(f"{ds}/{v}/{sg['key']}")
+                if k: c[k] = c.get(k, 0) + 1
+    out = []
+    for p in sorted(cnt):
+        d = PRESETS.get(p)
+        out.append(dict(preset=p, aim=(d[1] if d else None), group=group_of(p), alias_of=ALIAS.get(p), defined=bool(d), counts=cnt[p],
+                        v5f76=bool(cnt[p].get("v6_train"))))   # v5f 고정 76 종 = v6 train 에 쓰인 것 (zoom·s_curve·roll·legacy 는 split 밖 세그에만)
+    os.makedirs(f"{ROOT}/vocab", exist_ok=True); write_json(f"{ROOT}/vocab/presets.json", {"n": len(out), "presets": out,
+        "note": "aim = lbm.presets PRESETS[p][1] (look_at|free), group = lbm.preset_groups.group_of (free | oc_look_at | oc_non_look_at)"})
+    return len(out)
+
+
 READY_COLS = ["camera", "frames", "depth", "masks", "cloud", "esdf", "graph", "subjects", "segments", "text_vlm", "text_tag", "gendop_clip", "gendop_rgbd"]
 
 
@@ -240,6 +272,8 @@ def main():
     os.makedirs(ROOT, exist_ok=True); open(f"{ROOT}/SCHEMA_VERSION", "w").write(f"{SCHEMA}\n")
     if a.stage == "splits":
         print(st_splits(a.dataset)); return
+    if a.stage == "vocab":
+        print("presets", st_vocab()); return
     if a.stage == "index":
         print("index rows", st_index()); return
     vids = [x for x in a.videos.split(",") if x] + ([l.strip().split("/")[-1] if l.count("/") < 2 else l.strip().split("/")[1] for l in open(a.video_list) if l.strip()] if a.video_list else [])

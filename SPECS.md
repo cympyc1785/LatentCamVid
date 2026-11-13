@@ -177,3 +177,32 @@
 
 - 묶음 형식은 §1.7 (run_id · 조각 + 합치기) 과 같은 규칙을 따른다. 새 실행은 처음부터 이 형식으로 쓴다 (세그별 json 대신).
 - 정리 전에 폴더마다 "예측 카메라 / 세그별 지표가 들어 있는지" 를 먼저 검사하고, 있으면 보존 묶음을 만든 뒤 대조 결과를 남긴다.
+
+---
+
+## 4. 지표 정의 (SOTA 표 열)
+
+> 이 섹션이 답하는 질문: "표의 각 열은 무엇을, 어떤 세그에서, 어떤 코드로 계산했고 단위는 무엇인가?"
+
+공통: 표 값 = 세그 값의 평균 (median 대표값 안 씀). 충돌·SiF 는 % (×100), FD·Coverage·F1·CLaTr 은 원 값. 본 표 seed = 42 (GenDoP release·영상 = 0), multi-seed = 42·0·1.
+채점 드라이버 = `tmp/r878/run.py score` (CLaTr·ESDF·traj) + `dataset/eval/box_sif.py` + `tmp/r931/tagclatr.py` (CLaTr-Tag) + `dataset/eval/subject_inview.py` (SiF visible). 예측·지표 보존은 §3.
+
+| 열 | 정의 | 대상 세그 | 코드 |
+|---|---|---|---|
+| FD | CLaTr 궤적 latent 분포의 Fréchet 거리 (예측 vs GT), CLaTr ckpt = v6vlm, standardization dynpose49_d200 | 세트 전체 (v6 6,027 · TRUMANS 10,914 · ReCam 600 · CineScene 600) | `latentcam/scripts/eval/clatr_score_dir.py` → CLaTr `src/extraction` + `src/eval_only` |
+| Coverage | CLaTr latent 기준 GT 분포를 예측이 덮는 비율 (prdc coverage) | 〃 | 〃 |
+| CLaTr | 궤적–문장 정합 점수 (VLM 문장 기준 CLaTr score) | 〃 | 〃 |
+| CLaTr-Tag | 같은 점수를 GT 궤적 tagging 문장 (tagtext_r10m, LLM) 기준으로 — 문장 종류에 덜 치우친 비교 | 〃 | `tmp/r931/tagclatr.py` |
+| F1 | CLaTr caption 모델이 예측 궤적에서 뽑은 caption 과 GT caption 의 F1 (captions/fscore) | 〃 | 〃 (clatr_score_dir) |
+| SiF rate | subject 3D box 중심이 49 프레임 **전부** 화면 안 (b80 = 중앙 80% 영역) 인 세그 비율 | subject-centric (oc) 세그 (v6 3,515 · TRUMANS oc∩trackh01 6,726 · ReCam 470 · CineScene 424) | `dataset/eval/box_sif.py` (`sif_rate_b80`) |
+| SiF frac | 같은 판정의 49 프레임 중 안인 프레임 비율 | 〃 | 〃 (`sif_frac_b80`) |
+| SiF visible (subject-centric) | 프레임마다 subject 점 중 화면 안 + 가려지지 않은 점의 비율 → 세그 평균 (렌더 depth 로 가림, stride 4) | oc 세그 전부 | `dataset/eval/subject_inview.py` (`inview_mean`) |
+| SiF visible (look_at) | 위와 같고, GT aim == look_at 인 세그만 (v6 2,977 · TRUMANS 5,085; ReCam·CineScene 은 대상 세그가 원래 look_at 만이라 두 열 같음) | oc ∩ aim look_at | 〃 (aim = prompts_vlmfin.json) |
+| SiF mesh rate/frac/visible | TRUMANS 만: 점군 대신 Blender mesh 로 가림·가시 판정 | TRUMANS oc∩trackh01 | `scene_score.py --sif mesh` · trupt rescore |
+| ESDF all | 카메라 위치가 장면 ESDF (정적 점군 + 동적 점) 안쪽 (충돌) 인 프레임이 **하나라도** 있는 세그 비율 | 세트 전체 (오류 세그 제외, n_error 표기) | `dataset/eval/pred_collision_rate.py` (`coll_any`) |
+| ESDF static / dyn | 정적 / 동적 점과 충돌한 프레임이 하나라도 있는 세그 비율 | 〃 | 〃 (`coll_static_frac>0` · `coll_dyn_frac>0`) |
+| mesh all/static/dyn | TRUMANS 만: Blender mesh 와의 충돌 (같은 정의) | TRUMANS | `scene_score.py --mesh` |
+| diversity | 같은 세그의 seed 쌍 사이 CLaTr 궤적 latent L2 평균 (보조: 카메라 위치 차 / S) | multi-seed 세트 | `tmp/ms5/run.py --stage div` (`m_pred_latents`) |
+| jerk_t / jerk_r 비 | 예측 궤적 위치·회전 jerk ÷ GT jerk (떨림) | steering 비교 | `tmp/camsteer/run.py` table |
+
+주의: CLaTr 은 VAE 샘플링이라 seed 를 안 고정하면 같은 입력도 FD 가 조금씩 다르다 (GT 행 FD ≠ 0 인 이유). 검증용 고정은 env `CLATR_SEED`.

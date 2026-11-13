@@ -31,6 +31,16 @@ def sh(tag, cmd, env=None):
 
 def st_mask():
     sh("mask", [PV, "fit/ingest/dynpose_dynamic_mask_from_seg.py", "--eval_data", SRC_EVAL[a.dataset], "--out_eval_data", f"{B}/data", "--videos", *a.vids])
+    link_seg()
+
+
+def link_seg():
+    """graph 는 recon 과 같은 루트 아래 seg_instances/<v> 를 읽는다 → 원본을 영상 폴더 단위로 링크 (영상당 1 개, 읽기 전용)."""
+    d = f"{B}/data/eval_data/seg_instances"; os.makedirs(d, exist_ok=True)
+    for v in a.vids:
+        s = f"{SRC_EVAL[a.dataset]}/eval_data/seg_instances/{v}"
+        if os.path.isdir(s) and not os.path.lexists(f"{d}/{v}"):
+            os.symlink(s, f"{d}/{v}")
 
 
 def st_gravity():
@@ -42,6 +52,7 @@ def st_graph():
     if True:   # 매번 다시 씀 — 경로를 고친 뒤에도 옛 파일이 남아 graph 가 옛 eval_data 를 읽은 사고 (11-14)
         json.dump({"_why": "11-14 CineSync 새 영상 (v6 밖) graph — v5f_nd 인자 그대로, 출력·eval_data 만 CineSync/_build", "extends": "v5f_nd.json",
                    "generation": "cinesync_extra", "output_root": f"{B}/out", "eval_data": f"{B}/data", "stages": ["graph"]}, open(cfg, "w"), indent=1, ensure_ascii=False)
+    link_seg()
     vf = f"{B}/videos.txt"; open(vf, "w").write("\n".join(a.vids) + "\n")
     sh("graph", [PV, "exec/run_bank.py", "--config", cfg, "--videos", vf, "--stages", "graph", "--gpu", a.gpu, "--log_dir", f"{B}/logs/bank"])
 

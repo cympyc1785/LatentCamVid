@@ -195,7 +195,36 @@ def st_check(ds, v, force=False):
     return json.dumps(out)
 
 
-STAGES = {"ingest": st_ingest, "subjects": st_subjects, "segments": st_segments, "check": st_check}
+def st_anchors(ds, v, force=False):
+    """[11-14] scene graph 의 **모든** 노드 (dyn·stat) 의 track·OBB 를 subjects_all.npz/json 에 (subject 바꾸기용).
+    식은 fit/bank/export_target_track.node_track_world · node_box_axes_world 그대로 (+ box_height_var 사이드카), 지칭구 = instance_desc_r739 (VLM, 있으면)."""
+    m = get_meta(ds, v); g = (m.get("src") or {}).get("graph")
+    if not g:
+        return "no_graph"
+    gd = os.path.dirname(g); hv = f"{gd}/box_height_var_v6.json"; desc = f"{gd}/instance_desc_r739.json"
+    IN = [g, hv, desc]
+    if up_to_date(m, "anchors", IN) and not force:
+        return "skip"
+    sys.path.insert(0, f"{REPO}/camera_generation/dataset")
+    from fit.bank.export_target_track import node_track_world, node_box_axes_world
+    G = json.load(open(g)); T_wg = np.asarray(G["frames"]["T_wg"], float); n = int(G["num_frames"]); nodes = {x["id"]: x for x in G["nodes"]}
+    if os.path.exists(hv):
+        for nid, h in (jload(hv, {}) or {}).get("nodes", {}).items():
+            if nid in nodes: nodes[nid]["_box_height_var"] = h.get("ext") or h.get("h")
+    D = (jload(desc, {}) or {}).get("descriptions", {}); have = {a["anchor"] for a in (jload(f"{vdir(ds, v)}/subjects.json", {}) or {}).get("anchors", [])}
+    arrs, rows = {}, []
+    for nid, nd in nodes.items():
+        arrs[f"track__{nid}"] = node_track_world(nd, T_wg, n, fill="interp").astype(np.float32)
+        arrs[f"axes__{nid}"] = node_box_axes_world(nd, T_wg, n).astype(np.float32)
+        d = D.get(nid, {}); fr = (nd.get("track") or {}).get("frames")
+        rows.append(dict(anchor=nid, kind=nid.split("_")[0], noun=nd.get("label") or d.get("label"), text=d.get("description", ""), text_src="instance_desc_r739" if d else None,
+                         sam3_track_id=nd.get("track_id"), merged_from=nd.get("merged_from"), n_track_frames=len(fr) if fr else None, in_corpus_subjects=nid in have))
+    save_npz(f"{vdir(ds, v)}/subjects_all.npz", **arrs); write_json(f"{vdir(ds, v)}/subjects_all.json", {"source": os.path.realpath(g), "anchors": rows})
+    m.setdefault("inputs", {})["anchors"] = fingerprint(IN); m["ready"]["anchors"] = True; m["n_anchors"] = len(rows); put_meta(ds, v, m, "anchors")
+    return f"ok {len(rows)}"
+
+
+STAGES = {"anchors": st_anchors, "ingest": st_ingest, "subjects": st_subjects, "segments": st_segments, "check": st_check}
 
 
 def run_one(args):

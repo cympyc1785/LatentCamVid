@@ -10,6 +10,9 @@
 ## [Unreleased]
 
 ### Added
+- `cinesync/prep.py --stage anchors`: scene graph 모든 노드의 track·OBB (export_target_track 식 그대로) + VLM 지칭구 (instance_desc_r739) → subjects_all.npz/json (subject 바꾸기용). 기존 코퍼스 subject 와 track 0 · OBB 2e-5 일치.
+
+### Added
 - `camera_generation/dataset/cinesync/keeper.py`: CineSync 목록 (`<dataset>/<video>/<key>`) → 모델 열 depth warp 비교 영상. 예측이 이미 있는 세그는 추론 없이 렌더만, 영상 단위·이어하기·shard. 출력 results/keeper/<tag>/.
 
 ### Changed

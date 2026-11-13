@@ -31,7 +31,7 @@ SRC = {   # dataset → 원본 위치 (읽기만)
 }
 SPLITS_V6 = {   # splits/<name>.txt ← 원 seg list (줄 = dynpose/<video>/<key>)
     "v6_train": "seg_list_dynpose_train_v6.txt", "v6_test": "seg_list_dynpose_test_v6.txt",
-    "v6_test_x1": "seg_list_dynpose_test.txt", "v6_train_frac25": "seg_list_dynpose_train_v6_frac25.txt",
+    "v6_test_legacy7392": "seg_list_dynpose_test.txt", "v6_train_frac25": "seg_list_dynpose_train_v6_frac25.txt",
     "v6_train_frac50": "seg_list_dynpose_train_v6_frac50.txt",
 }
 

@@ -93,3 +93,69 @@
 - v6 영상 폴더 자체가 여러 세대 폴더 (t190b_test · v5f_r10m 등) 를 가리키는 symlink 묶음이라 `src` 는 실경로 (realpath) 로 기록해야 추적이 된다.
 - `hw` 는 K 의 주점에서 추정 — 프레임 파일 해상도로 확인하는 쪽이 안전 (v6 640×360 일치 확인).
 - 세그 6 개가 같은 49 프레임 source 를 공유한다 (frame_idx [0,49]). 다른 데이터셋 (TRUMANS 등) 은 세그마다 구간이 다를 수 있어 `segments.json frame_idx` 를 반드시 채운다.
+
+
+---
+
+## 2. 모델 규약 — Ours · E.T. · GenDoP (2026-11-14 정리)
+
+> 이 섹션이 답하는 질문: "각 모델 (SOTA 표 행) 이 CineSync 데이터를 어떻게 변환해 입력하고, 출력을 어떻게 우리 좌표로 되돌리며, 우리가 무엇을 바꿔 학습했나?"
+
+공통: S = `avg_scale_context_first_cam` (CineSync `camera.npz S`). 저장·평가 좌표 = OpenCV c2w, world = source 첫 프레임. 평가 json (`*_transforms_pred/ref.json`) 은 GL c2w (`M_GL = c2w_CV · diag(1,−1,−1,1)`).
+요점: **Ours · GenDoP 영상 CineSync 는 출력을 GT 첫 카메라에 붙이고, E.T. CineSync 는 붙이지 않는다** (c = S·W t' + p0, 절대 위치 생성 → 시작 위치가 source 와 어긋날 수 있음, soapbox·cat keeper 에서 관찰). release 두 판은 우리 S 를 쓰지 않는다 (E.T. rel = graph S, GenDoP rel = DataDoP 게이지).
+
+### 2.1 baseline
+표1. baseline 판 (SOTA 표 행). 학습 n = v6 train 54,606 (seg_list_dynpose_train_v6.txt 줄 수)
+| 항목 | E.T. rel | E.T. CS A+OBB ss | GenDoP rel | GenDoP 영상 CS (train54) |
+|---|---|---|---|---|
+| ckpt | DIRECTOR/checkpoints/director/ca-mixed-e449.ckpt | DIRECTOR/results/et_v6only_staticA_obb12_ss_e300/2026-11-12-16-37-29/checkpoints_r938/last.ckpt | pipeline/GenDoP/checkpoints/text_rgbd.safetensors | dataset/results/20261112_gdscale_gendop_ss/text_rgbdvideo_v6only_vlm_ss_e50/ep0049/model.safetensors |
+| 학습 | 원저자 (미터) | scratch 300ep, bs64×acc2, std v6onlyvlm_Abox_ss (num_cams 49) | 원저자 DataDoP | scratch 50ep, bs16, 데이터 gendop_dynpose_v6_full_vlm_ss |
+| 문장 | tag (r820 out_tagpl/text_tagpl) | VLM concise (CLIP B/32 seq) | tag (같은 폴더) | VLM concise |
+| 조건 | char=track 49f, 300 pad·mask 49 | char 12ch=[W(p−p0) \| cumsum(OBB 반축·Wᵀ) 9] ÷S, free=0 | frame0 RGB+depth exr, letterbox, median→0.3177 | 49f CLIP-H 8×8 rgb·depth(exr raw) → QPool 4/f = 469 tok |
+| 입력 좌표 | G→E.T.: 원점 char0, 축 R_c0ᵀ (et_frame cam0), ×mpu=graph S | W=diag(1,−1,−1), 원점 p0, ÷S | GenDoP 자기 world | GL c2w → 49→30 SLERP → ÷S → provider 첫캠 상대·÷max‖t‖·토큰 log10 |
+| 출력→우리 | world c2w 그대로 (정렬 없음) | c=S·W t'+p0, R=W R' (정렬 없음) | no_scale_token·no_rescale, slerp 30→49, 자체 P0 재삽입 | ×s_store⁻¹·10^s_pred·S, slerp 30→49, GT 첫 카메라 정렬 |
+| 샘플 | cfg 1.4·10 step·seed 42 | 1.4·10·42 | top_k 10 | --scale_decode log10 |
+| 드라이버 | tmp/r960/run.py | tmp/etss300/run.py | tmp/r960/run.py | tmp/gdv54/run.py |
+| 알려진 문제 | 시작 오프셋 ‖pc0−gc0‖/S 중앙 0.4564 (n=427) | ss 전 r944 판 0.3576 (n=427), ss 판은 측정 못 함 | 크기 = DataDoP 게이지 | depth ÷S 안 함 (train57 = clip8x8_depthss_r1004 짝) |
+제외한 판: E.T.-A(무 OBB)·B, GenDoP 첫 프레임 RGB-D 판 (R937·R976·train53, 사용자 11-12 "이미지판 빼줘").
+
+### 2.2 Ours
+표2. Ours main = 20261109_223712_dsv6only_vlm_nodyn_nodrop_TSG_… (config.yaml)
+| 항목 | 값 |
+|---|---|
+| 조건 | text = umT5 (Wan2.2) len128 prompts_vlmfin · track3d target_track_oc.npz (4=xyz+valid) · box3d subject_box_oc.npz (9) · depth36x64 + dense378 (depth+plucker, dyn 끔) |
+| 꺼진 것 | video_latent_dim 0 (이름에 molmo2 가 있지만 미사용), cfg_dropout 0, track·depth·srccam dropout 0 |
+| oc/free | *_oc.npz 에서 free 키 valid=False → track·box 0 |
+| 카메라 | rel_t = w2c_t·inv(w2c_0), t÷S; cam_param 11 = rot6d+t(w2c)+fx/w,fy/h; 49f; VAE c_repenc_lin, scale 0.967221 (z std), encode mu |
+| 학습 | v6 train 54,606 · 50ep · lr 1e-4 const · bs 8 · fm logit_normal · MMDiT · seed 42 |
+| val | test_seg_list = test.txt (7,392 줄), val 64×8 = 앞 512 → 512/512 가 v6 test (6,027 줄) 안에 있다. ckpt 는 last.pth |
+| 평가 | eval_testset --ckpt last.pth --sample-seed 42 → eval_my/<RUN>__last__seed42__v6full_vlm, 채점 tmp/r878/run.py |
+| guidance J3 | tmp/r1003b/C/J3_3x_w31_v18__oc/seed42/config.yaml (w 2.4267·k 25·iters 1·joint_acc·λ_wacc 3.1·λ_vacc 1.8·oc λ_f 0.1), 드라이버 tmp/gj3/run.py |
+
+### 2.3 좌표 변환
+표3. 좌표 변환 (CV=OpenCV, GL2CV=diag(1,−1,−1,1) 자기역원, W=diag(1,−1,−1))
+| 쪽 | 식 | 코드 |
+|---|---|---|
+| 저장 | c2w_CV, world=source 첫 프레임 (target frame0=I), DA3 단위 | SPECS §1.2 · prepare_et_d200.py:9 |
+| eval json | M_GL = c2w_CV·GL2CV; 읽기도 ·GL2CV | eval_testset.py:772-775 · gendop_preds_to_eval_dir.py:66 |
+| Ours 입력/출력 | t÷S, frame0 고정; 출력 t×S → rel·inv(rel_0) → ·E0 | data_utils.py:8-46·56-111 |
+| E.T. CS | t'=W(c−p0)/S, R'=W R; 역 c=S·W t'+p0 | prepare_et_d200.py:80-86·230 |
+| E.T. rel | 역: t_g=(t/mpu)R_et_w+c0_u → T_wg (S 를 빼고 회전) | run_director_batch.py:202-212 |
+| GenDoP 학습 | GL c2w = inv(w2c), 열 1:3 ×−1 → 30f → ÷S | prepare_clatr_vista.py:74 · r883/run.py:78-99 |
+| GenDoP 출력 | c2w·GL2CV → rel → slerp → gt_cv[0]·rel | gendop_preds_to_eval_dir.py:170-179 |
+
+### 2.4 근거
+- prepare_et_d200.py:1-30 (docstring: W·p0·÷S·evaldir raw/anc) · tmp/etss300/run.py:96-135 (char 12ch ÷S, 출력 ×S+p0)
+- run_director_batch.py:116-137 (scale_mode raw = graph S, et_frame cam0) · tmp/r960/run.py:3-4,50-87 (release tag 판, gd raw = ref0·D·rel)
+- gendop_preds_to_eval_dir.py:10-40,128-160,247-256 (--no_scale_token = 공식, --scene_scale) · GenDoP core/provider.py:168-185 (첫캠·max·log10)
+- tmp/gdscale/make_ss.py:1-12 · tmp/gdv54/run.py:1-18,99-108 · tmp/r945/video_cond.py:1-8 · tmp/r945/cache_clip.py:1-10
+- tmp/r883/run.py:1-5,60-99 (GenDoP 레이아웃: 49f GL → 30f, depth 512폭 median 0.3177)
+- dataset_dl3dv.py:1131-1155 (avg_scale 정의), 1519-1536 (track = frame-s 카메라/S), 1434-1450 (box)
+- .claude/EXPERIMENTS.log:3779-3814 (R937~train57 학습 설정) · tmp/agent/reader-et-scale.md (오프셋·크기 수치)
+- 집계: latentcam_dynpose_v6_full/seg_list_dynpose_{train_v6,test,test_v6}.txt 줄 수 · test.txt 앞 512 ∩ test_v6
+
+### 2.5 확인하지 못한 것
+- 확인하지 못한 것: GenDoP CS 의 lr·seed 기본값 (train_video.sh 에 인자 없음) · 학습 intrinsics ("unused" 로 씀, provider 가 어떻게 쓰는지) · VAE 13 latent token 의 해석 · ss E.T. 시작 오프셋.
+- E.T. W 축은 source 첫 카메라 기준이다 (y=−cam_y, 중력 정렬 아님). docstring 의 "y-up" 은 근사로 읽었다. release cam0 축이 맞는지는 각도 실측 (run_director_batch.py:23-27) 에 의존한다.
+- graph S (scene_graph scale) 와 S_scene 의 관계는 확인하지 못했다. TRUMANS·ReCam·CineScene 판 차이 (relab 파일, ptworld GT) 는 생략했다.
+- 잘랐다: 학습 log 경로, std 수치, R938 B 원점, CamxTime 판, r878 채점 열 정의.

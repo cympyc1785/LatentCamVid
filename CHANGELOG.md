@@ -9,6 +9,9 @@
 
 ## [Unreleased]
 
+### Added
+- SPECS.md §2 모델 규약: Ours · E.T. (release / CineSync A+OBB ss) · GenDoP (release / 영상 CineSync) 의 ckpt·학습 변형·입력 변환·출력 역변환·좌표 변환표·알려진 문제 (근거 경로:줄).
+
 ### Changed
 - `cinesync/prep.py`: 병렬 안전·이어하기 기본화 — 고유 임시 이름 + 원자 교체, 영상 단위 flock, 단계별 입력 지문 (바뀌면 다시 만듦), index·splits 원자 교체. SPECS.md §1.7 병렬·이어하기 규칙, §1.8 v1 형식 주의 추가.
 

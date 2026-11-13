@@ -1,0 +1,10 @@
+{
+ "_why": "11-14 CineSync 새 영상 (v6 밖) graph — v5f_nd 인자 그대로, 출력·eval_data 만 CineSync/_build",
+ "extends": "v5f_nd.json",
+ "generation": "cinesync_extra",
+ "output_root": "/data1/cympyc1785/data/CineSync/_build/out",
+ "eval_data": "/data1/cympyc1785/data/CineSync/_build/data",
+ "stages": [
+  "graph"
+ ]
+}

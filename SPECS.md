@@ -216,3 +216,21 @@
 | jerk_t / jerk_r 비 | 예측 궤적 위치·회전 jerk ÷ GT jerk (떨림) | steering 비교 | `tmp/camsteer/run.py` table |
 
 주의: CLaTr 은 VAE 샘플링이라 seed 를 안 고정하면 같은 입력도 FD 가 조금씩 다르다 (GT 행 FD ≠ 0 인 이유). 검증용 고정은 env `CLATR_SEED`.
+
+---
+
+## 5. GPU 대기열 (gpuq) 규칙
+
+> 이 섹션이 답하는 질문: "GPU 작업은 어떻게 올리고, 우선순위·메모리·실패 처리·파일 규칙은 무엇인가?"
+
+| 항목 | 규칙 |
+|---|---|
+| 등록 | `tmp/gpuq/queue.jsonl` 에 한 줄 JSON `{id, desc, cmd ({GPU} 자리표시), mem_gb, gpus, prio, train, cwd}` 를 **덧붙인다**. 통째로 고쳐 쓸 때는 백업 + 원자 교체 (§1.7) |
+| GPU 범위 | 단일 출처 = `tmp/gpuq/allowed` (현재 `0123`). `tmp/gpuq/reserve` 에 적힌 GPU 는 배정기가 안 쓴다 (측정·학습 전용으로 비울 때) |
+| 우선순위 | 숫자가 작을수록 먼저. 관례: 10~13 긴급·사용자 요청 즉시 · 14~18 표 채우기 · 20~25 multi-seed · 27~30 탐색 실험 |
+| 메모리 | `mem_gb` = smoke 실측 peak (모르면 넉넉히). 배정기가 카드별 예약 합으로 판단 |
+| 의존 | cmd 안에서 `done/<id>` 를 기다리고 내용이 `0` 이 아니면 exit 4 (기존 job 형식 그대로) |
+| 실패 | OOM·rc 4 는 3 시간 안 실패에 한해 최대 3 회 자동 재시도. 그 밖은 사람이 원인 확인 후 새 id 로 재등록 |
+| 파일 | 채점 job 은 `LCV_NOLINK=1` (symlink 금지, evsrc 매니페스트). 결과는 run_id 폴더, 예측·지표는 §3 보존 |
+| 파일 수 가드 | project 파일 수가 4,970 만 넘으면 배정기가 새 job 을 멈춘다 (한도 5,000 만) |
+| 학습 | GPU 당 학습 최대 2, 학습은 gpuq 가 아니라 screen train1~4 (EXPERIMENTS.log · watch.md 기록) |

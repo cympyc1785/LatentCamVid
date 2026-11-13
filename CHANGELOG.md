@@ -10,6 +10,9 @@
 ## [Unreleased]
 
 ### Added
+- SPECS.md §5 GPU 대기열 규칙 (등록 형식·GPU 범위·우선순위 대역·의존·재시도·NOLINK·파일 수 가드·학습 분리). registry README 에 MathPreset oracle v6 행 경로.
+
+### Added
 - `camera_generation/dataset/cinesync/newsubj.py`: 기존 영상 subject 바꿔 돌리기 (text = v6 train VLM 문장 템플릿에 새 지칭구, 대명사 계열 일치 · staging 코퍼스 복사 · Ours/E.T. A+OBB/GenDoP 영상 한 번씩 로드 · depth warp).
 
 ### Added

@@ -10,6 +10,9 @@
 ## [Unreleased]
 
 ### Added
+- `camera_generation/dataset/cinesync/pack.py`: 폴더 안 생성 카메라 (`*_transforms_pred.json`) 를 run 단위 `results/preds/<run_id>/pred.npz` (OpenCV c2w) 로, 세그별 지표 (per_entry·rows·preds.npy 등) 를 `results/metrics/<run_id>/` 로 보존 + 원본 대조 (SPECS §3). 원본은 지우지 않음.
+
+### Added
 - SPECS.md §3 산출물 보존·정리 규칙: 생성 카메라와 세그·카메라별 지표 (per-entry 표 · CLaTr 세그별 latent·점수) 는 run 단위로 묶어 results/preds · results/metrics 에 보존, 채점 입력 symlink·smoke 만 삭제.
 
 ### Fixed

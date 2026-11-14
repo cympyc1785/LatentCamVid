@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- `dataset/viz/render_alpha.py`: 세그 하나의 모델별 예측 카메라로 점군을 지정 프레임에서 RGBA 렌더 (점 없는 픽셀 투명) + 체커보드 미리보기 — tmp/r991 · baab55ae 데모에 이어 세 번째 사용이라 승격, pred 는 evsrc 로 풂.
 - `cinesync/newsubj.py`: `seeds` 단계 (`--seeds`) — Ours seed 파밍 (eval_testset --sample-seeds, 모델 1 회 로드) 후 seed 별 depth warp.
 - `cinesync/prep.py`: recam·cinescene `text_tag` = SOTA release 채점 때 GT 카메라를 tagging 한 문장 (eval 폴더 caption) — 이제 600/600. 영상 목록 없이 부르면 그 데이터셋 전체 (전에는 아무것도 안 함).
 - `pipelines/r1000`: pred 를 직접 여는 곳 (nanfix · dC) 도 evsrc 로 풂. `R_EXP=r1003c` 충돌 항만 arm `C_3x` · 보폭 10x 의 `C_10x` · `J3_10x_w31_v18` (J3_3x_w31_v18 와 같은 경로, reg 계수 0) — guidance ablation 3 행용. `pipelines/r969` `link_dir`: 출처가 evsrc 매니페스트 폴더여도 실파일로 풀고, `LCV_NOLINK=1` 이면 symlink 대신 매니페스트. `pipelines/{r1000,gj3}`: run969 를 tmp 원본이 아니라 승격본에서 import.

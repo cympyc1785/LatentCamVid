@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- `cinesync/newsubj.py`: item `camera_text` (사용자 지정 카메라 문장 — preset 목록에 없는 조합, 예 track_push_in_crane_up) 이면 템플릿 대신 그 문장. `subjects_dir` 을 줘도 meta.json 은 데이터셋 폴더에서 읽음 (렌더 실패 수정).
 - `cinesync/newsubj.py`: item `subjects_dir` (노드 상한을 올려 `_build` 에 다시 만든 graph 의 subject 를 v6 원본을 덮지 않고 쓰기). `cinesync/keeper.py`: E.T. release 열 기본 제외 (`--with_et_release` 로 예전처럼). `configs/bank/cinesync_v6x.json`: v5f_nd 그대로 + `--max_dyn_nodes 20`, 출력 CineSync/_build/out_v6x.
 - `camera_generation/pipelines/`: 실험 드라이버 37 개 (ms5 · r1010 · r878 채점 · camsteer · gj3 · etss300 · gdv54 · cinescene · r998 · sota4 등, gpuq 대기·실행 job 이 닿는 전부) 를 `tmp/` 에서 승격. 코드만 옮기고 산출물 경로는 `tmp/<dir>/` 그대로 — 서로 부르는 스크립트 경로·import 경로만 바꿈 (역치환 시 원본과 바이트 동일). gpuq 대기 job 115 건을 새 경로로 교체, 실행 중 job 은 tmp 원본으로 끝냄. 색인 `pipelines/README.md`.
 - `cinesync/newsubj.py`: v6 밖 영상 분기 (items `dataset: dp100k_extra`) — 코퍼스 항목을 graph·recon 에서 바로 만든다 (`init_entry`: images_4 · pose.npz · avg_scale = scale.S, 뱅크 없음), 새 단계 `depth` (depth_vid36x64 · dense_depth378) · `gdinputs` (GenDoP rgbd · CLIP 8x8 캐시), subjects·render 경로를 dataset 별로. v6 항목은 기존과 같다.

@@ -106,7 +106,9 @@ def st_text():
                     cand[p].append((v, k, rest, fam[0]))
     out = {}
     for it in items():
-        c = sorted(cand[it["preset"]]); s = subj_text(it)
+        c = sorted(cand.get(it["preset"], [])); s = subj_text(it)
+        if it.get("camera_text"):   # [11-14] 사용자 지정 문장 (preset 목록에 없는 조합 — 예 track_push_in_crane_up). VLM 문장만 쓰는 규칙의 예외로 사용자 승인
+            out[it["name"]] = dict(text=it["camera_text"], tpl_from="user", subject=s, preset=it["preset"]); continue
         if not c or not s:
             out[it["name"]] = dict(text=None, why="템플릿 없음" if not c else "지칭구 없음"); continue
         tgt = "them" if re.search(PERSON, s, re.I) else "it"
@@ -300,7 +302,7 @@ def st_render():
         n = it["name"]; arms = [(l, d) for l, d in cols if os.path.isfile(f"{d}/test/{n}_transforms_pred.json")]
         od = f"{out}/{it['video']}"; os.makedirs(od, exist_ok=True)
         if not arms or glob.glob(f"{od}/{n}__warp.mp4"): continue
-        m = json.load(open(f"{subj_dir(it)}/meta.json")); cloud = (m.get("src") or {}).get("cloud"); extra = ds(it) != "v6"
+        m = json.load(open(f"{ROOT}/{ds(it)}/{it['video']}/meta.json"))   # subjects_dir 을 따로 줘도 meta 는 데이터셋 폴더; cloud = (m.get("src") or {}).get("cloud"); extra = ds(it) != "v6"
         croot = f"{BUILD}/out" if extra else (os.path.dirname(os.path.dirname(cloud)) if cloud else f"{DS}/out_dynpose_v5nd")
         try:
             sh(f"warp_{n}", [PV, f"{REPO}/tmp/r992/warp_lowmem.py", "--video", it["video"], "--no_gt", *sum([["--eval_dir", f"{l}={d}"] for l, d in arms], []),

@@ -290,6 +290,8 @@ def stage_serve():
 
 # ------------------------------------------------------------------ corpus · recap (R651 stage_corpus · stage_recap_v2 와 같은 식, 경로·key 만 다름)
 def desc_of(s):
+    if a.subj == "none":   # [11-14 rcswap] x600 원 corpus 는 지칭구 단계 전에 만들어졌다 (run.out "recap 지칭구 없음") → 같은 결과를 다시 만들려면 빈 지칭구
+        return ""
     if a.subj == "r982":   # [R998] CamxTime (tmp/r982 subject) 과 같은 VLM 지칭구 — stage subject 산출
         f = P("work", "subject.json")
         return json.load(open(f)).get(s, "") if os.path.isfile(f) else ""
@@ -771,7 +773,7 @@ if __name__ == "__main__":
     ap.add_argument("--et", default="A"); ap.add_argument("--res", default="")
     ap.add_argument("--Tpt", type=int, default=30); ap.add_argument("--target_total", type=int, default=0)
     ap.add_argument("--balance", choices=["v5", "caption"], default="v5")   # [R998] 기본 = R971 v5 라벨 균형, caption = 캡션 preset 균형
-    ap.add_argument("--subj", choices=["r982", "desc"], default="r982")      # 지칭구: r982 (VLM 이 source 8 장 보고, CamxTime 과 같음) · desc (R665 instance_desc)
+    ap.add_argument("--subj", choices=["r982", "desc", "none"], default="r982")      # 지칭구: r982 (VLM 이 source 8 장 보고, CamxTime 과 같음) · desc (R665 instance_desc)
     ap.add_argument("--prompts", default="prompts_vlm.json")                 # molmo2·sota 가 읽는 문장 파일
     ap.add_argument("--vlm_model", default="Qwen/Qwen3-VL-30B-A3B-Instruct")
     ap.add_argument("--T", type=int, default=30); ap.add_argument("--Ts", type=int, default=15); ap.add_argument("--cap", type=int, default=3); ap.add_argument("--nnew", type=int, default=100)

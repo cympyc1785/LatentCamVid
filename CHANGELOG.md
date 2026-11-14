@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- `pipelines/r998`: `--subj none` (빈 지칭구) — x600 원 corpus 가 지칭구 단계 전에 만들어져, 세그 교체 때 나머지 599 세그를 바이트 단위로 같게 재현하려면 필요 (지문 4,060 개 대조로 확인).
 - `latentcam/scripts/eval/swap_scores.py`: 바뀐 세그만 채점해 끼우기 (표준화 4번) — `clatr` 모드는 기존 preds.npy 에서 세그를 빼고 새 세그 preds 를 붙여 eval_only 로 다시 집계 (변경 없을 때 기존 metrics.json 과 9 지표 동일 확인), `csv` 모드는 per_entry · box_sif · inview rows 의 행 교체.
 - `pipelines/ms5/divmetrics.py`: diversity 지표 공용 모듈 — average pairwise distance (CLaTr 임베딩 · 위치/S · 회전 deg) 와 seed 간 variance (임베딩 · 위치/S² · 회전 deg²). `ms5/run.py` (v6) · `ms5/xset.py` (rc·cs·tru) 가 같이 씀, 예전 키 div_clatr · div_pos_over_S 는 그대로.
 - `pipelines/gj3`: `--seed s` — multi-seed post 용 J3 생성 (≠42 는 C/ms<s>/ · eval/gj3_J3_<d>_ms<s>, NaN 대체 = 같은 seed ms5 Ours). GPU 검사를 gpuq allowed 로.

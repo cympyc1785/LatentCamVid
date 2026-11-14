@@ -520,7 +520,7 @@ def st_enqueue_div():
     for x in DIV_ARMS[a.set]:
         for s_ in SEEDS:
             i = f"mspost_divmu_{a.set}_{x}_s{s_}"; ids.append(i)
-            jobs.append(dict(id=i, cmd=f"cd {R} && {me} --stage divx --arm {x} --seed {s_} --gpu {{GPU}}", mem_gb=10, gpus="0123", prio=9, train=False, cwd=R,
+            jobs.append(dict(id=i, cmd=f"cd {R} && {me} --stage divx --arm {x} --seed {s_} --gpu {{GPU}}", mem_gb=10, gpus="0123", prio=60, train=False, cwd=R,
                              desc=f"mspost μ 잠재 diversity 추출 {a.set} {x} s{s_}"))
     jobs.append(dict(id=f"mspost_divmu_{a.set}_agg", cmd=f"cd {R} && {waitcmd(ids, hours=48)}{me} --stage divagg", mem_gb=0, gpus="0123", prio=9, train=False, cwd=R,
                      desc=f"mspost μ diversity 집계 {a.set}"))
@@ -621,6 +621,33 @@ def st_enqueue_tru():
         for j in new:
             fh.write(json.dumps(j, ensure_ascii=False) + "\n")
     log(f"enqueue_tru {len(new)} job")
+
+
+def st_divpos():
+    """[11-14 사용자] 주 diversity = 카메라 공간 (첫 카메라 정렬) APD·Var — divmetrics.seg_traj (apd_pos_S · apd_rot_deg · var_pos_S2 · var_rot_deg2), 생성 (steer 전) 카메라, CPU.
+    CLaTr 임베딩 APD·Var 는 부록 (μ 잠재판, divagg) — 여기서 기다리지 않는다."""
+    sys.path.insert(0, f"{PIPE}/ms5"); import divmetrics as DM
+    E = evsrc(); ns, ev, ref, sc = div_ctx(); res = {}
+    for x in DIV_ARMS[a.set]:
+        Ps, Rs = {}, {}
+        for s_ in SEEDS:
+            dd = ev(x, s_); Ps[s_], Rs[s_] = {}, {}
+            for n in ns:
+                p = E.path(dd, n, "pred")
+                if os.path.isfile(p):
+                    X_ = np.array([fr["transform_matrix"] for fr in json.load(open(p))["frames"]], np.float64); A_ = np.linalg.inv(X_[0])[None] @ X_
+                    Ps[s_][n], Rs[s_][n] = A_[:, :3, 3], A_[:, :3, :3]
+        both = [n for n in ns if all(n in Ps[s_] for s_ in SEEDS)]
+        tr = [DM.seg_traj([Ps[s_][n] for s_ in SEEDS], [Rs[s_][n] for s_ in SEEDS], sc(n)) for n in both]
+        res[x] = dict(DM.aggregate([], tr), n_by_seed={str(s_): len(Ps[s_]) for s_ in SEEDS}); log(f"divpos {x} {res[x]}")
+    os.makedirs(RES, exist_ok=True); json.dump(dict(res=res, seeds=SEEDS, n=len(ns), space="camera (첫 카메라 정렬), 생성 카메라 (steer 전)"), open(f"{RES}/{a.set}_diversity_pos.json", "w"), indent=1)
+    H = ["arm", "n", "APD pos/S", "APD rot (deg)", "Var pos/S²", "Var rot (deg²)"]
+    with open(f"{RES}/{a.set}_diversity_pos.csv", "w", newline="") as fh:
+        w = csv.writer(fh); w.writerow(H)
+        for x, v in res.items():
+            f_ = lambda k, p: "-" if v.get(k) is None else f"{v[k]:.{p}f}"
+            w.writerow([x, v.get("n_pos"), f_("apd_pos_S", 4), f_("apd_rot_deg", 2), f_("var_pos_S2", 5), f_("var_rot_deg2", 2)])
+    log(f"divpos → {RES}/{a.set}_diversity_pos.csv"); print(open(f"{RES}/{a.set}_diversity_pos.csv").read())
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("--set", required=True, choices=["rc", "cs", "v6", "tru"]); ap.add_argument("--stage", required=True); ap.add_argument("--seed", type=int, default=42)

@@ -302,7 +302,7 @@ def st_render():
         n = it["name"]; arms = [(l, d) for l, d in cols if os.path.isfile(f"{d}/test/{n}_transforms_pred.json")]
         od = f"{out}/{it['video']}"; os.makedirs(od, exist_ok=True)
         if not arms or glob.glob(f"{od}/{n}__warp.mp4"): continue
-        m = json.load(open(f"{ROOT}/{ds(it)}/{it['video']}/meta.json"))   # subjects_dir 을 따로 줘도 meta 는 데이터셋 폴더; cloud = (m.get("src") or {}).get("cloud"); extra = ds(it) != "v6"
+        m = json.load(open(f"{ROOT}/{ds(it)}/{it['video']}/meta.json")); cloud = (m.get("src") or {}).get("cloud"); extra = ds(it) != "v6"   # subjects_dir 을 따로 줘도 meta 는 데이터셋 폴더
         croot = f"{BUILD}/out" if extra else (os.path.dirname(os.path.dirname(cloud)) if cloud else f"{DS}/out_dynpose_v5nd")
         try:
             sh(f"warp_{n}", [PV, f"{REPO}/tmp/r992/warp_lowmem.py", "--video", it["video"], "--no_gt", *sum([["--eval_dir", f"{l}={d}"] for l, d in arms], []),

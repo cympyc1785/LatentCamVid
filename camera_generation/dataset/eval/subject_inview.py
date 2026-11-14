@@ -108,10 +108,22 @@ def main():
     with ProcessPoolExecutor(a.workers, mp_context=mp.get_context("spawn"), initializer=_init, initargs=(a,)) as ex:
         from concurrent.futures import as_completed
         futs = [ex.submit(scene_rows, it) for it in sorted(by.items())]
+        failed = []   # [11-15] 장면 하나의 OOM 등으로 조각 전체 (~2 h) 가 실패하던 것 → 실패 장면만 모아 끝에 작업자 1 개로 다시
+        fmap = {fu: it for fu, it in zip(futs, sorted(by.items()))}
         for i, fu in enumerate(as_completed(futs)):
-            r, s = fu.result(); rows += r; skipped += s
+            try:
+                r, s = fu.result(); rows += r; skipped += s
+            except Exception as ex:   # noqa: BLE001
+                failed.append(fmap[fu]); print(f"!! scene {fmap[fu][0]} 실패 → 나중에 다시: {str(ex)[:160]}", flush=True)
             if i % 20 == 0:
                 print(f"[{i + 1}/{len(by)}] rows {len(rows)}", flush=True)
+    if failed:
+        import torch
+        torch.cuda.empty_cache() if torch.cuda.is_available() else None
+        with ProcessPoolExecutor(1, mp_context=mp.get_context("spawn"), initializer=_init, initargs=(a,)) as ex1:
+            for it in failed:
+                r, s = ex1.submit(scene_rows, it).result(); rows += r; skipped += s   # 두 번째도 실패하면 예전처럼 예외로 끝난다
+        print(f"재시도 {len(failed)} 장면 끝", flush=True)
     with open(osp.join(a.out, "rows.csv"), "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=["scene", "name", "arm", "inview_mean", "inview_min", "n_frames", "inview_last"]); w.writeheader(); w.writerows(rows)
     summ = {lab: dict(n=len(v := [r["inview_mean"] for r in rows if r["arm"] == lab]), inview_mean=float(np.mean(v)) if v else None) for lab in a.arms}

@@ -49,6 +49,7 @@
 - `camera_generation/registry/` (models.json · results.json · README): SOTA 표 행 → ckpt·설정, 세트×행 칸 → 예측·채점·표 출처와 최신 판정 (표준화 6·7번).
 
 ### Fixed
+- `eval/subject_inview.py`: 장면 하나가 실패 (OOM 등) 해도 조각 전체를 버리지 않고, 실패 장면만 끝에 작업자 1 개로 다시 채점 (두 번째도 실패하면 예전처럼 종료).
 - `cinesync/newsubj.py` text: 사람 판정에 skateboarder 등 추가 (전에는 'it' 대명사), 'toward the camera' 같은 자기모순 템플릿 제외.
 - `cinesync/keeper.py`: 목록에 Ours 예측이 없는 세그 (test 밖 key) 가 섞이면 영상 전체를 건너뛰던 것 → 그 세그만 빼고 렌더.
 

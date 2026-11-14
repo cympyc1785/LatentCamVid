@@ -93,7 +93,8 @@ def ensure_caption_feats(d, clip_version, key):
 
 def run_clatr(d, ckpt, standardization=None):
     cmds = [(["-m", "src.extraction", f"checkpoint_path={ckpt}", f"data_dir={d}"]
-             + ([f"dataset/standardization={standardization}"] if standardization else []),
+             + ([f"dataset/standardization={standardization}"] if standardization else [])
+             + os.environ.get("CLATR_EXTRA", "").split(),   # [11-14 segswap div] 예 "+model.sample_mean=true" (μ 잠재, 결정적). 비우면 예전 그대로
              "evaluate/CLaTr"),
             (["-m", "src.eval_only", "--pred_path", osp.join(d, "preds.npy")],
              "evaluate/eval")]

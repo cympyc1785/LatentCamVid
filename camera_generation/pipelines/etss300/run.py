@@ -85,6 +85,9 @@ def SG_():
         CS = _load("csrun", f"{R}/camera_generation/pipelines/cinescene/run.py"); CS.a = ns; RX = CS.RX; RX.a = ns; CS._install_sg()
     RX.log = lambda m: log("[rx] " + m)
     SG = RX._sg(); SG.log = lambda m: log("[sg] " + m)
+    for k, v in (("ref", "ref_eval_dir"), ("seg", "seg_list"), ("E", "eval_root"), ("gendop", "gendop_root")):   # [11-14 segswap] 바뀐 세그만 새 폴더로 (안 주면 예전 그대로)
+        if getattr(a, v, ""):
+            SG.S[k] = os.path.abspath(getattr(a, v))
     return SG
 
 
@@ -277,6 +280,8 @@ def st_table():
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("--set", required=True, choices=["v6", "tru", "rc", "cs"]); ap.add_argument("--stage", required=True)
     ap.add_argument("--gpu", default="0"); ap.add_argument("--limit", type=int, default=0); ap.add_argument("--inv_chunks", type=int, default=3)
+    ap.add_argument("--ref_eval_dir", default=""); ap.add_argument("--seg_list", default=""); ap.add_argument("--eval_root", default=""); ap.add_argument("--gendop_root", default="")   # [11-14 segswap] 바뀐 세그만 (비우면 예전 그대로)
+    ap.add_argument("--seed", type=int, default=42)   # [11-14 segswap div] 생성 seed (기본 = 예전 그대로)
     ap.add_argument("--tagx", default="")   # [cs600] 예 _n600 (CineScene 541→600 재실행): 채점 폴더 <set>_n600 · tagclatr 접두사 · 표 이름. 생성물은 이어 씀
     a = ap.parse_args(); assert a.gpu in tuple(open("/data1/cympyc1785/LatentCamVid/tmp/gpuq/allowed").read().strip() or "0123") + ("",), "GPU allowed 밖"   # [11-13] 사용자 임시 허용 4·5 (tmp/gpuq/allowed)
     os.makedirs(D(), exist_ok=True)

@@ -78,7 +78,30 @@ def swap_csv(base, adds, key, drop, out):
     return dict(base=len(rows), kept=len(keep), added=len(allr) - len(keep), total=len(allr))
 
 
+def run_jobs(path, workers):
+    """[11-14 segswap] --jobs: 여러 병합을 한 호출로 — preds 병합·csv 는 순서대로, eval_only 는 workers 개 병렬 (각 job 결과는 단일 호출과 같다)."""
+    from concurrent.futures import ThreadPoolExecutor
+    jobs = json.load(open(path)); todo = []
+    for j in jobs:
+        drop = [x for x in (j.get("drop") or "").split(",") if x]
+        if j["mode"] == "csv":
+            print(json.dumps(dict(out=j["out"], **swap_csv(j["base"], j.get("add", []), j.get("key", "entry"), drop, j["out"])))); continue
+        os.makedirs(j["out"], exist_ok=True); merged, info = swap_preds(j["base"], j.get("add", []), drop)
+        p = f"{j['out']}/preds.npy"; t = f"{p}.tmp.{os.getpid()}.npy"; np.save(t, merged, allow_pickle=True); os.replace(t, p)
+        info.update(base_file=j["base"], add_files=j.get("add", []), drop=drop); todo.append((j, p, info))
+    def ev(x):
+        j, p, info = x; rc, m = run_eval_only(p); info["rc"] = rc
+        json.dump(info, open(f"{j['out']}/swap_info.json", "w"), indent=1); return j["out"], rc
+    with ThreadPoolExecutor(max(1, workers)) as ex:
+        res = list(ex.map(ev, todo))
+    bad = [o for o, rc in res if rc]; print(json.dumps(dict(n_clatr=len(todo), failed=bad)))
+    return 1 if bad else 0
+
+
 def main():
+    if "--jobs" in sys.argv:   # [11-14 segswap] 다중 병합 모드 (단일 호출 CLI 는 아래 그대로)
+        ap = argparse.ArgumentParser(); ap.add_argument("--jobs", required=True); ap.add_argument("--workers", type=int, default=4); a = ap.parse_args()
+        raise SystemExit(run_jobs(a.jobs, a.workers))
     ap = argparse.ArgumentParser(); ap.add_argument("mode", choices=("clatr", "csv"))
     ap.add_argument("--base", required=True); ap.add_argument("--add", nargs="*", default=[]); ap.add_argument("--drop", default="", help="쉼표 목록 또는 @파일")
     ap.add_argument("--key", default="entry"); ap.add_argument("--out", required=True)

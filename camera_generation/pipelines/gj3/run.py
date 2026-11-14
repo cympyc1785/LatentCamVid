@@ -409,7 +409,9 @@ def xgcache(a):
 
 def xinfer(a):
     d = a.data; ES, SG = xsg(d, a.gpu); run = a.part if a.part in XRUNS[d] else XRUNS[d][0]
-    sl = xsl(d, run); out = f"{W}/C/{d}_{run}"
+    sl = os.path.abspath(a.seglist) if a.seglist else xsl(d, run); out = os.path.abspath(a.out) if a.out else f"{W}/C/{d}_{run}"   # [11-14 segswap] --seglist·--out (비우면 예전 그대로)
+    if a.seed != 42 and not a.out:   # [11-14 multi-seed post] seed≠42 = C/ms<s>/ (seed-42 폴더 안 덮음)
+        out = f"{W}/C/ms{a.seed}/{d}_{run}"
     if os.path.isfile(f"{out}/test_valid.txt"):
         log(f"xinfer skip {out} (있음)"); return
     miss = sorted({s.split("/")[1] for s in open(sl).read().split()} - {os.path.basename(p)[:-4] for p in glob.glob(f"{GC_X}/*.npz")})
@@ -422,6 +424,8 @@ def xinfer(a):
     setv("--out", out); setv("--gpu", a.gpu)
     argv = [f"train_seg_list={sl}" if x.startswith("train_seg_list=") else f"test_seg_list={sl}" if x.startswith("test_seg_list=") else x for x in argv]
     assert "--noise-per-entry" not in argv and argv[argv.index("--sample-seed") + 1] == "42", argv
+    if a.seed != 42:   # [11-14 multi-seed post] = ms5 xset infer_ours 의 seed≠42 생성 (--sample-seed s · --batch-size 32 · --noise-per-entry) 와 같은 x_T → J3 만 다르다
+        setv("--sample-seed", str(a.seed)); argv += ["--batch-size", "32", "--noise-per-entry"]
     cfg = {**CFG["oc"], "cache": GC_X, "track_root": f"{W}/trk_{d}"}
     for k, v in cfg.items():
         argv += ["--set", f"collision_guidance_{k}={v}"]

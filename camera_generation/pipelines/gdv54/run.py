@@ -82,6 +82,9 @@ def SG_():   # = camera_generation/pipelines/etss300/run.py SG_ (sotagap 모듈,
         CS = _load("csrun", f"{R}/camera_generation/pipelines/cinescene/run.py"); CS.a = ns; RX = CS.RX; RX.a = ns; CS._install_sg()
     RX.log = lambda m: log("[rx] " + m)
     SG = RX._sg(); SG.log = lambda m: log("[sg] " + m)
+    for k, v in (("ref", "ref_eval_dir"), ("seg", "seg_list"), ("E", "eval_root"), ("gendop", "gendop_root")):   # [11-14 segswap] 바뀐 세그만 새 폴더로 (안 주면 예전 그대로)
+        if getattr(a, v, ""):
+            SG.S[k] = os.path.abspath(getattr(a, v))
     return SG
 
 
@@ -136,7 +139,7 @@ def st_prep():   # CPU: inview 조각 · TRUMANS oc∩trackh01 entries · TRUMAN
 
 
 def st_infer():
-    pred = D("smoke", "pred") if a.limit else (D0("pred") if a.tagx else D("pred"))   # [cs600] --tagx 면 원래 pred 폴더 (gendop_release_infer 가 있는 것은 건너뜀)
+    pred = a.pred_dir or (D("smoke", "pred") if a.limit else (D0("pred") if a.tagx else D("pred")))   # [11-14 segswap] --pred_dir   # [cs600] --tagx 면 원래 pred 폴더 (gendop_release_infer 가 있는 것은 건너뜀)
     if a.set in ("v6", "tru"):
         split = SPLIT[a.set]
         if a.limit:
@@ -158,7 +161,7 @@ def st_infer():
         if a.limit:
             os.makedirs(D("smoke"), exist_ok=True); s = D("smoke", "split.txt"); open(s, "w").write("".join([l for l in open(split) if l.strip()][: a.limit])); split = s
         ev = ev_dir()
-        gd(split, f"{SG.S['gendop']}/text_motion", SG.REF(), f"{SG.S['gendop']}/rgbd", cache, SG.REF(), f"{SG.COR()}/dynpose", pred, ev)
+        gd(split, f"{SG.S['gendop']}/text_motion", SG.REF(), f"{SG.S['gendop']}/rgbd", cache, SG.REF(), f"{SG.COR()}/dynpose", pred, ev, seed=str(getattr(a, "seed", 0)))   # [11-14 segswap div] --seed (기본 0 = 예전)
         nv = write_valid(ev); log(f"infer {ARM}: {nv}/{len(SG.names())} → {ev}")
         if not a.limit:
             split_ents([n for n in oc_names(SG) if os.path.isfile(f"{ev}/test/{n}_transforms_pred.json")], a.inv_chunks, "infer")
@@ -310,6 +313,9 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("--set", required=True, choices=["v6", "tru", "rc", "cs"]); ap.add_argument("--stage", required=True)
     ap.add_argument("--gpu", default="0"); ap.add_argument("--limit", type=int, default=0); ap.add_argument("--inv_chunks", type=int, default=3)
     ap.add_argument("--arm", default="gdv54", choices=["gdv54", "gdv57"])   # [gdv57] train57 (depth ÷S_scene CLIP 캐시) — ckpt·캐시·라벨·작업 폴더·표 폴더만 바꿈, 기본 = gdv54 그대로
+    ap.add_argument("--ref_eval_dir", default=""); ap.add_argument("--seg_list", default=""); ap.add_argument("--eval_root", default=""); ap.add_argument("--gendop_root", default="")   # [11-14 segswap] 바뀐 세그만 (비우면 예전 그대로)
+    ap.add_argument("--pred_dir", default="")   # [11-14 segswap] GenDoP 영상 npz 출력 폴더 (비우면 예전 그대로)
+    ap.add_argument("--seed", type=int, default=0)   # [11-14 segswap div] 생성 seed (기본 = 예전 그대로)
     ap.add_argument("--tagx", default="")   # [cs600] 예 _n600 (CineScene 541→600 재실행): 채점 폴더 <set>_n600 · tagclatr 접두사 · 표 이름. 생성물은 이어 씀
     a = ap.parse_args(); assert a.gpu in tuple(open("/data1/cympyc1785/LatentCamVid/tmp/gpuq/allowed").read().strip() or "0123") + ("",), "GPU allowed 밖"   # [11-13] 사용자 임시 허용 4·5 (tmp/gpuq/allowed)
     L54 = L

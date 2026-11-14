@@ -1,0 +1,501 @@
+{
+ "set": "rc",
+ "work": "/data1/cympyc1785/LatentCamVid/tmp/segswap/rc",
+ "res": "/data1/cympyc1785/LatentCamVid/results/20261114_segswap",
+ "corpus": "/data1/cympyc1785/data/r998_rc_first49_x600/corpus",
+ "graph": "/data1/cympyc1785/data/r998_rc_first49_x600/graph",
+ "eval_data": "/data1/cympyc1785/data/r998_rc_first49_x600/eval",
+ "prompts": "prompts_vlm_relab.json",
+ "track_file": "target_track_oc_relab.npz",
+ "box_file": "subject_box_oc_relab.npz",
+ "seg_new": "/data1/cympyc1785/LatentCamVid/tmp/rcswap/seg_new.txt",
+ "ref_new": "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/eval_my/r998_rc_first49_x600_relab/ours_s42_rcswap_new",
+ "drop": [
+  "dynpose_rc24s130_1"
+ ],
+ "tag_src": "/data1/cympyc1785/LatentCamVid/tmp/r998/sota_r998_rc_first49_x600/tag/test",
+ "gendop_src": "/data1/cympyc1785/data/r998_rc_first49_x600/work/gendop",
+ "tagpre": "segswap_rc",
+ "r1002_out": {
+  "pm3": "/data1/cympyc1785/LatentCamVid/tmp/r943/eval/PresetMath3_vlm_rc_segswap",
+  "vlmfit": "/data1/cympyc1785/LatentCamVid/tmp/r1002/eval/VLMFit_rc_r1002_segswap",
+  "srccam": "/data1/cympyc1785/LatentCamVid/tmp/r1002/eval/SrcCam_rc_r1002_segswap"
+ },
+ "rowgen": [
+  "et_rel",
+  "gd_rel",
+  "ref",
+  "r1002",
+  "et_ss300",
+  "gdv54",
+  "j3"
+ ],
+ "rows": [
+  {
+   "key": "et_rel",
+   "label": "E.T. release",
+   "new": "{W}/eval/etrel_tag",
+   "base": {
+    "preds": "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/et_rel__pre/preds.npy",
+    "tag_preds": "/data1/cympyc1785/LatentCamVid/tmp/r931/ev/camsteer_rc_et_rel_pre@tag/preds.npy",
+    "coll": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/sc_et_rel/scene/coll_esdf/per_entry.csv",
+     "rc_et_rel_pre"
+    ],
+    "box": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/sc_et_rel/boxsif/rows.csv",
+     "rc_et_rel_pre"
+    ],
+    "inv": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/inv_pre/c*/rows.csv",
+     "rc_et_rel_pre"
+    ]
+   }
+  },
+  {
+   "key": "et_rel_st",
+   "label": "E.T. release + steer",
+   "new": "{W}/steer_rc/et_rel__C25x4",
+   "base": {
+    "preds": "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/et_rel__C25x4/preds.npy",
+    "tag_preds": "/data1/cympyc1785/LatentCamVid/tmp/r931/ev/camsteer_rc_et_rel_c25x4@tag/preds.npy",
+    "coll": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/sc_et_rel/scene/coll_esdf/per_entry.csv",
+     "rc_et_rel_c25x4"
+    ],
+    "box": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/sc_et_rel/boxsif/rows.csv",
+     "rc_et_rel_c25x4"
+    ],
+    "inv": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/inv_pre/c*/rows.csv",
+     "rc_et_rel_pre"
+    ],
+    "inv_post": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/inv_post/c*/rows.csv",
+     "v6f_et_rel_c25x4"
+    ]
+   }
+  },
+  {
+   "key": "et_ss300",
+   "label": "E.T. CineSync A+OBB",
+   "new": "{W}/eval/etAbox_ss300",
+   "base": {
+    "preds": "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/et_ss300__pre/preds.npy",
+    "tag_preds": "/data1/cympyc1785/LatentCamVid/tmp/r931/ev/camsteer_rc_et_ss300_pre@tag/preds.npy",
+    "coll": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/sc_et_ss300/scene/coll_esdf/per_entry.csv",
+     "rc_et_ss300_pre"
+    ],
+    "box": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/sc_et_ss300/boxsif/rows.csv",
+     "rc_et_ss300_pre"
+    ],
+    "inv": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/inv_pre/c*/rows.csv",
+     "rc_et_ss300_pre"
+    ]
+   }
+  },
+  {
+   "key": "et_ss300_st",
+   "label": "E.T. CineSync A+OBB + steer",
+   "new": "{W}/steer_rc/et_ss300__C25x4",
+   "base": {
+    "preds": "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/et_ss300__C25x4/preds.npy",
+    "tag_preds": "/data1/cympyc1785/LatentCamVid/tmp/r931/ev/camsteer_rc_et_ss300_c25x4@tag/preds.npy",
+    "coll": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/sc_et_ss300/scene/coll_esdf/per_entry.csv",
+     "rc_et_ss300_c25x4"
+    ],
+    "box": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/sc_et_ss300/boxsif/rows.csv",
+     "rc_et_ss300_c25x4"
+    ],
+    "inv": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/inv_pre/c*/rows.csv",
+     "rc_et_ss300_pre"
+    ],
+    "inv_post": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/inv_post/c*/rows.csv",
+     "v6f_et_ss300_c25x4"
+    ]
+   }
+  },
+  {
+   "key": "gd_rel",
+   "label": "GenDoP release",
+   "new": "{W}/eval/gdrel_tag",
+   "base": {
+    "preds": "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/gd_rel__pre/preds.npy",
+    "tag_preds": "/data1/cympyc1785/LatentCamVid/tmp/r931/ev/camsteer_rc_gd_rel_pre@tag/preds.npy",
+    "coll": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/sc_gd_rel/scene/coll_esdf/per_entry.csv",
+     "rc_gd_rel_pre"
+    ],
+    "box": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/sc_gd_rel/boxsif/rows.csv",
+     "rc_gd_rel_pre"
+    ],
+    "inv": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/inv_pre/c*/rows.csv",
+     "rc_gd_rel_pre"
+    ]
+   }
+  },
+  {
+   "key": "gd_rel_st",
+   "label": "GenDoP release + steer",
+   "new": "{W}/steer_rc/gd_rel__C25x4",
+   "base": {
+    "preds": "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/gd_rel__C25x4/preds.npy",
+    "tag_preds": "/data1/cympyc1785/LatentCamVid/tmp/r931/ev/camsteer_rc_gd_rel_c25x4@tag/preds.npy",
+    "coll": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/sc_gd_rel/scene/coll_esdf/per_entry.csv",
+     "rc_gd_rel_c25x4"
+    ],
+    "box": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/sc_gd_rel/boxsif/rows.csv",
+     "rc_gd_rel_c25x4"
+    ],
+    "inv": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/inv_pre/c*/rows.csv",
+     "rc_gd_rel_pre"
+    ],
+    "inv_post": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/inv_post/c*/rows.csv",
+     "v6f_gd_rel_c25x4"
+    ]
+   }
+  },
+  {
+   "key": "gdv54",
+   "label": "GenDoP 영상 CineSync",
+   "new": "{W}/eval/gdv54",
+   "base": {
+    "preds": "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/gdv54__pre/preds.npy",
+    "tag_preds": "/data1/cympyc1785/LatentCamVid/tmp/r931/ev/camsteer_rc_gdv54_pre@tag/preds.npy",
+    "coll": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/sc_gdv54/scene/coll_esdf/per_entry.csv",
+     "rc_gdv54_pre"
+    ],
+    "box": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/sc_gdv54/boxsif/rows.csv",
+     "rc_gdv54_pre"
+    ],
+    "inv": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/inv_pre/c*/rows.csv",
+     "rc_gdv54_pre"
+    ]
+   }
+  },
+  {
+   "key": "gdv54_st",
+   "label": "GenDoP 영상 CineSync + steer",
+   "new": "{W}/steer_rc/gdv54__C25x4",
+   "base": {
+    "preds": "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/gdv54__C25x4/preds.npy",
+    "tag_preds": "/data1/cympyc1785/LatentCamVid/tmp/r931/ev/camsteer_rc_gdv54_c25x4@tag/preds.npy",
+    "coll": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/sc_gdv54/scene/coll_esdf/per_entry.csv",
+     "rc_gdv54_c25x4"
+    ],
+    "box": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/sc_gdv54/boxsif/rows.csv",
+     "rc_gdv54_c25x4"
+    ],
+    "inv": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/inv_pre/c*/rows.csv",
+     "rc_gdv54_pre"
+    ],
+    "inv_post": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/inv_post/c*/rows.csv",
+     "v6f_gdv54_c25x4"
+    ]
+   }
+  },
+  {
+   "key": "pm3",
+   "label": "VLM+MathPreset",
+   "new": "/data1/cympyc1785/LatentCamVid/tmp/r943/eval/PresetMath3_vlm_rc_segswap",
+   "base": {
+    "preds": "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/pm3__pre/preds.npy",
+    "tag_preds": "/data1/cympyc1785/LatentCamVid/tmp/r931/ev/camsteer_rc_pm3_pre@tag/preds.npy",
+    "coll": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/sc_pm3/scene/coll_esdf/per_entry.csv",
+     "rc_pm3_pre"
+    ],
+    "box": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/sc_pm3/boxsif/rows.csv",
+     "rc_pm3_pre"
+    ],
+    "inv": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/inv_pre/c*/rows.csv",
+     "rc_pm3_pre"
+    ]
+   }
+  },
+  {
+   "key": "pm3_st",
+   "label": "VLM+MathPreset + steer",
+   "new": "{W}/steer_rc/pm3__C25x4",
+   "base": {
+    "preds": "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/pm3__C25x4/preds.npy",
+    "tag_preds": "/data1/cympyc1785/LatentCamVid/tmp/r931/ev/camsteer_rc_pm3_c25x4@tag/preds.npy",
+    "coll": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/sc_pm3/scene/coll_esdf/per_entry.csv",
+     "rc_pm3_c25x4"
+    ],
+    "box": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/sc_pm3/boxsif/rows.csv",
+     "rc_pm3_c25x4"
+    ],
+    "inv": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/inv_pre/c*/rows.csv",
+     "rc_pm3_pre"
+    ],
+    "inv_post": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/inv_post/c*/rows.csv",
+     "v6f_pm3_c25x4"
+    ]
+   }
+  },
+  {
+   "key": "vlmfit",
+   "label": "VLM+fitting (참고)",
+   "new": "/data1/cympyc1785/LatentCamVid/tmp/r1002/eval/VLMFit_rc_r1002_segswap",
+   "base": {
+    "preds": "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/vlmfit__pre/preds.npy",
+    "tag_preds": "/data1/cympyc1785/LatentCamVid/tmp/r931/ev/camsteer_rc_vlmfit_pre@tag/preds.npy",
+    "coll": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/sc_vlmfit/scene/coll_esdf/per_entry.csv",
+     "rc_vlmfit_pre"
+    ],
+    "box": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/sc_vlmfit/boxsif/rows.csv",
+     "rc_vlmfit_pre"
+    ],
+    "inv": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/inv_pre/c*/rows.csv",
+     "rc_vlmfit_pre"
+    ]
+   }
+  },
+  {
+   "key": "vlmfit_st",
+   "label": "VLM+fitting (참고) + steer",
+   "new": "{W}/steer_rc/vlmfit__C25x4",
+   "base": {
+    "preds": "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/vlmfit__C25x4/preds.npy",
+    "tag_preds": "/data1/cympyc1785/LatentCamVid/tmp/r931/ev/camsteer_rc_vlmfit_c25x4@tag/preds.npy",
+    "coll": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/sc_vlmfit/scene/coll_esdf/per_entry.csv",
+     "rc_vlmfit_c25x4"
+    ],
+    "box": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/sc_vlmfit/boxsif/rows.csv",
+     "rc_vlmfit_c25x4"
+    ],
+    "inv": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/inv_pre/c*/rows.csv",
+     "rc_vlmfit_pre"
+    ],
+    "inv_post": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_rc/inv_post/c*/rows.csv",
+     "v6f_vlmfit_c25x4"
+    ]
+   }
+  },
+  {
+   "key": "ours",
+   "label": "Ours",
+   "new": "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/eval_my/r998_rc_first49_x600_relab/ours_s42_rcswap_new",
+   "base": {
+    "preds": "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/eval_my/r998_rc_first49_x600_relab/ours_s42/preds.npy",
+    "tag_preds": "/data1/cympyc1785/LatentCamVid/tmp/r931/ev/rx6r_ours_s42@tag/preds.npy",
+    "coll": [
+     "/data1/cympyc1785/LatentCamVid/tmp/r998/sota_r998_rc_first49_x600_relab/score/scene/coll_esdf/per_entry.csv",
+     "ours_s42"
+    ],
+    "box": [
+     "/data1/cympyc1785/LatentCamVid/tmp/r998/sota_r998_rc_first49_x600_relab/score/boxsif/rows.csv",
+     "ours_s42"
+    ],
+    "inv": [
+     "/data1/cympyc1785/LatentCamVid/tmp/r998/sota_r998_rc_first49_x600_relab/score/inview/rows.csv",
+     "ours_s42"
+    ]
+   }
+  },
+  {
+   "key": "j3",
+   "label": "Ours + J3",
+   "new": "{W}/C/j3",
+   "base": {
+    "preds": "/data1/cympyc1785/LatentCamVid/tmp/gj3/eval/gj3_J3_rc/preds.npy",
+    "tag_preds": "/data1/cympyc1785/LatentCamVid/tmp/r931/ev/rx6r_gj3@tag/preds.npy",
+    "coll": [
+     "/data1/cympyc1785/LatentCamVid/tmp/gj3/x_rc/scene/coll_esdf/per_entry.csv",
+     "gj3_J3_rc"
+    ],
+    "box": [
+     "/data1/cympyc1785/LatentCamVid/tmp/gj3/x_rc/boxsif/rows.csv",
+     "gj3_J3_rc"
+    ],
+    "inv": [
+     "/data1/cympyc1785/LatentCamVid/tmp/gj3/inv_rc/c*/rows.csv",
+     "gj3_J3_rc"
+    ]
+   }
+  },
+  {
+   "key": "static",
+   "label": "Static",
+   "new": "{W}/eval/static",
+   "base": {
+    "preds": "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/eval_my/r998_rc_first49_x600_relab/static/preds.npy",
+    "tag_preds": "/data1/cympyc1785/LatentCamVid/tmp/r931/ev/rx6r_static@tag/preds.npy",
+    "coll": [
+     "/data1/cympyc1785/LatentCamVid/tmp/r998/sota_r998_rc_first49_x600_relab/score/scene/coll_esdf/per_entry.csv",
+     "static"
+    ],
+    "box": [
+     "/data1/cympyc1785/LatentCamVid/tmp/r998/sota_r998_rc_first49_x600_relab/score/boxsif/rows.csv",
+     "static"
+    ],
+    "inv": [
+     "/data1/cympyc1785/LatentCamVid/tmp/r998/sota_r998_rc_first49_x600_relab/score/inview_static/rows.csv",
+     "static"
+    ]
+   }
+  },
+  {
+   "key": "srccam",
+   "label": "Source camera",
+   "new": "/data1/cympyc1785/LatentCamVid/tmp/r1002/eval/SrcCam_rc_r1002_segswap",
+   "base": {
+    "preds": "/data1/cympyc1785/LatentCamVid/tmp/r1002/eval/SrcCam_rc_r1002/preds.npy",
+    "tag_preds": "/data1/cympyc1785/LatentCamVid/tmp/r931/ev/rx6r_SrcCam_rc_r1002@tag/preds.npy",
+    "coll": [
+     "/data1/cympyc1785/LatentCamVid/tmp/r1002/rscore_rc_vlm_srccam/scene2/coll_esdf/per_entry.csv",
+     "SrcCam_rc_r1002"
+    ],
+    "box": [
+     "/data1/cympyc1785/LatentCamVid/tmp/r1002/rscore_rc_vlm_srccam/boxsif/rows.csv",
+     "SrcCam_rc_r1002"
+    ],
+    "inv": [
+     "/data1/cympyc1785/LatentCamVid/tmp/r1002/inviewq_rc_vlm_srccam/c*/rows.csv",
+     "SrcCam_rc_r1002"
+    ]
+   }
+  },
+  {
+   "key": "gt",
+   "label": "GT",
+   "new": "{W}/eval/gt",
+   "base": {
+    "preds": "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/eval_my/r998_rc_first49_x600_relab/gt/preds.npy",
+    "tag_preds": "/data1/cympyc1785/LatentCamVid/tmp/r931/ev/rx6r_gt@tag/preds.npy",
+    "coll": [
+     "/data1/cympyc1785/LatentCamVid/tmp/r998/sota_r998_rc_first49_x600_relab/score/scene/coll_esdf/per_entry.csv",
+     "gtcam"
+    ],
+    "box": [
+     "/data1/cympyc1785/LatentCamVid/tmp/r998/sota_r998_rc_first49_x600_relab/score/boxsif/rows.csv",
+     "gtcam"
+    ],
+    "inv": [
+     "/data1/cympyc1785/LatentCamVid/tmp/r998/sota_r998_rc_first49_x600_relab/score/inview_gt/rows.csv",
+     "gtcam"
+    ]
+   }
+  }
+ ],
+ "_why": "ReCam x600 relab: rc24s130_1 (Ours+J3 유일 충돌) → rc24s33_2 (같은 조건 후보 9 중 random.Random(0), tmp/rcswap/swap_decision.json)",
+ "steer_jobs": [
+  {
+   "name": "rc",
+   "ours": "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/eval_my/r998_rc_first49_x600_relab/ours_s42_rcswap_new",
+   "names": "new",
+   "farms": {
+    "et_rel": "{W}/eval/etrel_tag",
+    "et_ss300": "{W}/eval/etAbox_ss300",
+    "gd_rel": "{W}/eval/gdrel_tag",
+    "gdv54": "{W}/eval/gdv54",
+    "pm3": "/data1/cympyc1785/LatentCamVid/tmp/r943/eval/PresetMath3_vlm_rc_segswap",
+    "vlmfit": "/data1/cympyc1785/LatentCamVid/tmp/r1002/eval/VLMFit_rc_r1002_segswap"
+   }
+  }
+ ],
+ "ours_run": "20261109_223712_dsv6only_vlm_nodyn_nodrop_TSG_molmo2_l21_noprobe_fm_vaeCrepenclin_zstd_track3d_box3d_mmdit_dense_dp_trackxattn_oc",
+ "div": {
+  "seeds": [
+   42,
+   0,
+   1
+  ],
+  "arms": [
+   "ours",
+   "et_rel",
+   "et_ss300",
+   "gd_rel",
+   "gdv54",
+   "pm3",
+   "vlmfit"
+  ],
+  "exist": {
+   "ours:42": "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/eval_my/r998_rc_first49_x600_relab/ours_s42_rcswap_new",
+   "et_rel:42": "{W}/eval/etrel_tag",
+   "et_ss300:42": "{W}/eval/etAbox_ss300",
+   "gd_rel:0": "{W}/eval/gdrel_tag",
+   "gdv54:0": "{W}/eval/gdv54"
+  },
+  "_why": "ms5 xset EXIST 규약 (Ours·E.T. = 42, GenDoP 두 arm = 0 은 SOTA 행 결과 재사용) — 새 세그는 segswap 단일 seed 결과"
+ },
+ "steer_table": [
+  {
+   "label": "E.T. release + steer",
+   "src": "merged:E.T. release + steer"
+  },
+  {
+   "label": "E.T. CineSync A+OBB + steer",
+   "src": "merged:E.T. CineSync A+OBB + steer"
+  },
+  {
+   "label": "GenDoP release + steer",
+   "src": "merged:GenDoP release + steer"
+  },
+  {
+   "label": "GenDoP 영상 CineSync + steer",
+   "src": "merged:GenDoP 영상 CineSync + steer"
+  },
+  {
+   "label": "VLM+MathPreset + steer",
+   "src": "merged:VLM+MathPreset + steer"
+  },
+  {
+   "label": "Ours + J3",
+   "src": "merged:Ours + J3"
+  },
+  {
+   "label": "Source camera",
+   "src": "merged:Source camera"
+  },
+  {
+   "label": "VLM+fitting (참고) + steer",
+   "src": "merged:VLM+fitting (참고) + steer"
+  },
+  {
+   "label": "Static",
+   "src": "merged:Static"
+  },
+  {
+   "label": "GT",
+   "src": "merged:GT"
+  }
+ ],
+ "steer_na": {},
+ "steer_na_why": "[11-14 사용자] E.T. 는 생성된 시작 카메라 그대로, grid 밖 = 충돌 아님 → raw 값 (0.00) 그대로 표기"
+}

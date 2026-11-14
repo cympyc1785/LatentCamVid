@@ -79,6 +79,12 @@ def set_data(a):
                 ARM[k] = ARM[k] + f"_{MS}"
     if getattr(a, "split_list", ""):   # [11-14 ms5x] 세그 목록 덮기 (예 TRUMANS 6k subset). 비우면 예전 그대로
         SPLIT = a.split_list
+    if getattr(a, "ref_eval_dir", ""):   # [11-14 segswap] REF (ref·caption 출처) 덮기 — 바뀐 세그의 Ours eval. 비우면 예전 그대로
+        REF = os.path.abspath(a.ref_eval_dir)
+    if getattr(a, "arm_sfx", ""):   # [11-14 segswap] arm 출력 폴더·segs 파일 이름에 접미사 (기존 폴더를 안 덮음). 비우면 예전 그대로
+        X = X + a.arm_sfx
+        for k in ARM:
+            ARM[k] = ARM[k] + a.arm_sfx
 
 
 _tc = {}
@@ -692,6 +698,7 @@ if __name__ == "__main__":
     ap.add_argument("--shards", type=int, default=1); ap.add_argument("--arms", default="th,lf"); ap.add_argument("--src", default="llm"); ap.add_argument("--data", default="v6", choices=("v6", "tru", "rc", "cs")); ap.add_argument("--mpm", default="pm3"); ap.add_argument("--rows", default=""); ap.add_argument("--div_arms", default=""); ap.add_argument("--use_fix", type=int, default=0); ap.add_argument("--div_out", default=""); ap.add_argument("--out_name", default=""); ap.add_argument("--chunks", type=int, default=3); ap.add_argument("--qpre", default="r1002_"); ap.add_argument("--prio", type=int, default=20); ap.add_argument("--inv_mem", type=int, default=0); ap.add_argument("--tsteps", default="score,boxsif,meshsif,inview,tagclatr"); ap.add_argument("--th_sfx", default="_th"); ap.add_argument("--lf_sfx", default="_lf"); ap.add_argument("--sfx_extra", default=""); ap.add_argument("--workers", type=int, default=3)
     ap.add_argument("--r960_sfx", type=int, default=0); ap.add_argument("--sfx_map", default=""); ap.add_argument("--tag_map", default=""); ap.add_argument("--oc_ent_tag", default="")   # [11-13 fill-gaps]
     ap.add_argument("--pred_file", default=""); ap.add_argument("--tag", default=""); ap.add_argument("--ms_seeds", default="42,0,1,2,3")   # [11-13 multiseed]
+    ap.add_argument("--ref_eval_dir", default=""); ap.add_argument("--arm_sfx", default="")   # [11-14 segswap]
     ap.add_argument("--split_list", default="")   # [11-14 ms5x] 세그 목록 덮기 (비우면 세트 기본)
     a = ap.parse_args(); assert all(g in (open("/data1/cympyc1785/LatentCamVid/tmp/gpuq/allowed").read().strip() or "0123") for g in a.gpu.split(",")), "GPU allowed 밖"   # [11-13] tmp/gpuq/allowed
     os.makedirs(f"{L}/logs", exist_ok=True); set_src(a); set_data(a); OC_ENT_TAG = a.oc_ent_tag

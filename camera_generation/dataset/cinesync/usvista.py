@@ -123,6 +123,26 @@ def st_gen():
     log(f"gen rc={rc}")
 
 
+def st_pgen():
+    """[11-14 사용자 "vista 렌더 이런것도 병렬로"] gen 과 같은 job 을 render 는 --shards 개 프로세스로 나눠 동시에 (CPU 위주, 같은 GPU),
+    inference 는 CSV 한 장으로 모델 1 회 로드, 그 뒤 run_vista4d_gen --stage out. 이미 렌더된 행은 render_only_necessary 가 건너뛴다."""
+    import csv
+    meta = "/data1/cympyc1785/LatentCamVid/tmp/vista4d_gen/_batch/meta_usvista_1114.csv"
+    rows = list(csv.DictReader(open(meta))); n = max(1, min(a.shards, len(rows))); procs = []
+    sh = "/data1/cympyc1785/LatentCamVid/camera_generation/dataset/exec/vista4d_eval_gen.sh"; V4 = f"{REPO}/video_generation/models/Vista4D"
+    for i in range(n):
+        p = f"{O}/meta_shard{i}.csv"
+        with open(p, "w", newline="", encoding="utf-8") as fh:
+            w = csv.DictWriter(fh, fieldnames=list(rows[0])); w.writeheader(); w.writerows(rows[i::n])
+        procs.append(subprocess.Popen(["bash", sh], cwd=V4, env={**os.environ, "GPU": a.gpu, "CSV": p, "STAGE": "render", "RES": "384p", "OMP_NUM_THREADS": "8"},
+                                      stdout=open(f"{O}/render_shard{i}.log", "w"), stderr=subprocess.STDOUT))
+    rc = [p.wait() for p in procs]; log(f"render shards rc={rc}")
+    rc = subprocess.call(["bash", sh], cwd=V4, env={**os.environ, "GPU": a.gpu, "CSV": meta, "STAGE": "infer", "RES": "384p"},
+                         stdout=open(f"{O}/infer.log", "a"), stderr=subprocess.STDOUT); log(f"infer rc={rc}")
+    rc = subprocess.call([PV, "exec/run_vista4d_gen.py", "--batch", f"{O}/batch.json", "--batch_name", "usvista_1114", "--gpu", a.gpu, "--stage", "out"], cwd=DS,
+                         stdout=open(f"{O}/gen.log", "a"), stderr=subprocess.STDOUT); log(f"out rc={rc}")
+
+
 def st_grid():
     import imageio.v2 as imageio, numpy as np
     for it in items():
@@ -144,7 +164,7 @@ def st_grid():
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("--stage", required=True); ap.add_argument("--gpu", default="3"); ap.add_argument("--port", default="22055")
     ap.add_argument("--picks", default=f"{REPO}/tmp/usfinal/picks_snapshot.json"); ap.add_argument("--jobs", default=f"{REPO}/tmp/usfinal/jobs.json")
-    ap.add_argument("--v6list", default=f"{REPO}/tmp/usfinal/white_v6.txt"); ap.add_argument("--out", default="20261114_userstudy_final")
+    ap.add_argument("--v6list", default=f"{REPO}/tmp/usfinal/white_v6.txt"); ap.add_argument("--out", default="20261114_userstudy_final"); ap.add_argument("--shards", type=int, default=6)
     a = ap.parse_args()
     assert a.gpu in (open(f"{REPO}/tmp/gpuq/allowed").read().strip() or "0123"), "GPU allowed 밖"
     for s in a.stage.split(","):

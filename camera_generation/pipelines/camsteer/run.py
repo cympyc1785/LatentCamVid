@@ -29,6 +29,11 @@ def log(m):
     m = time.strftime("[%m-%d %H:%M] ") + str(m); print(m, flush=True); open(f"{L}/run.out", "a").write(m + "\n")
 
 
+def _evp(d, n, suf):   # [11-14 mspost] eval 폴더 d 의 세그 n 파일 — evsrc 매니페스트 폴더면 실파일, 실폴더면 예전과 같은 <d>/test/<n><suf>
+    sys.path.insert(0, f"{LC}/scripts/eval"); import evsrc
+    return evsrc.path(d, n, {"_transforms_pred.json": "pred", "_transforms_ref.json": "ref", "_caption.json": "caption"}[suf])
+
+
 def link_eval(dst, pred_src_of, names, side=OURS):
     """pred = pred_src_of(n) 폴더의 것 (symlink), ref·caption = side (Ours v6 eval, VLM caption) 의 것."""
     os.makedirs(f"{dst}/test", exist_ok=True)
@@ -36,7 +41,7 @@ def link_eval(dst, pred_src_of, names, side=OURS):
         for suf, s in (("_transforms_pred.json", pred_src_of(n)), ("_transforms_ref.json", side), ("_caption.json", side)):
             q = f"{dst}/test/{n}{suf}"
             if not os.path.lexists(q):
-                os.symlink(os.path.realpath(f"{s}/test/{n}{suf}"), q)
+                os.symlink(os.path.realpath(_evp(s, n, suf)), q)
     open(f"{dst}/test_valid.txt", "w").write("\n".join(names) + "\n")
 
 
@@ -361,7 +366,7 @@ def fullfin(a):
             for suf in ("_transforms_ref.json", "_caption.json"):
                 q = f"{o}/test/{n}{suf}"
                 if not os.path.lexists(q):
-                    os.symlink(os.path.realpath(f"{OURS}/test/{n}{suf}"), q)
+                    os.symlink(os.path.realpath(_evp(OURS, n, suf)), q)   # [11-14 mspost] OURS 가 매니페스트여도
         open(f"{o}/test_valid.txt", "w").write("\n".join(ns) + "\n")
         act = [n for s_ in sh for n in s_["act_names"]]; comp = sum(s_["compute_s"] for s_ in sh)
         json.dump(dict(cfg="C25x4@r1f1", eta=a.eta * FCFG["k"] / FCFG["n_iter"], n_iter=FCFG["n_iter"], lam=FCFG["sp"], n=len(ns), act=len(act), compute_s=comp,
@@ -713,6 +718,7 @@ if __name__ == "__main__":
     ap.add_argument("--bs", type=int, default=32); ap.add_argument("--arms", default="et_rel,et_ss300,gd_rel,gdv54,ours,srccam")
     ap.add_argument("--tbl", default=""); ap.add_argument("--tag", default="a"); ap.add_argument("--gpu", default="3"); ap.add_argument("--sw", type=int, default=8); ap.add_argument("--which", default=""); ap.add_argument("--set", default="v6"); ap.add_argument("--shard", type=int, default=0); ap.add_argument("--nshard", type=int, default=1)
     ap.add_argument("--farms", default="et_rel,et_ss300,gd_rel,gdv54,pm3,vlmfit,srccam"); ap.add_argument("--st_all", default=""); ap.add_argument("--st_coll", default=""); ap.add_argument("--load_threads", type=int, default=8)
+    ap.add_argument("--swap_json", default="", help="[11-14 segswap] 바뀐 세그만 steer (FULL·FARMS·NAMES_FILE·OURS 덮기)")
     ap.add_argument("--ms5_seed", type=int, default=None, help="[11-14] multi-seed post: 이 seed 의 ms5 baseline 생성 결과를 steer (출력 tmp/camsteer/ms5/<set>/s<seed>)")
     a = ap.parse_args(); assert a.gpu in tuple(open("/data1/cympyc1785/LatentCamVid/tmp/gpuq/allowed").read().strip() if os.path.isfile("/data1/cympyc1785/LatentCamVid/tmp/gpuq/allowed") else "0123"), "GPU: gpuq allowed 만 (11-13 사용자 0~5)"
     os.makedirs(f"{L}/logs", exist_ok=True)
@@ -722,6 +728,8 @@ if __name__ == "__main__":
         use_tru()
     elif a.set in ("rc", "cs"):
         use_x(a.set)
+    if a.swap_json:   # [11-14 segswap] 바뀐 세그만 steer: {full, farms{arm: eval 폴더}, names_file, ours} 로 출력·입력·목록·ref 덮기 (안 주면 예전 그대로)
+        _sw = json.load(open(a.swap_json)); globals().update(FULL=_sw["full"], FARMS=_sw["farms"], NAMES_FILE=_sw["names_file"], OURS=_sw["ours"])
     if a.device.startswith("cuda"):
         assert a.device in ("cuda", "cuda:0") and os.environ.get("CUDA_VISIBLE_DEVICES", "x") in tuple("0123"), "CUDA_VISIBLE_DEVICES 0-3 only"
     for s in a.stage.split(","):

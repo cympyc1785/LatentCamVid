@@ -10,6 +10,9 @@
 ## [Unreleased]
 
 ### Added
+- `pipelines/segswap/run.py` (+ configs `rc_x600_relab.json`·`cs_x600.json`): "일부 세그만 바뀐" 표 갱신 드라이버 — 바뀐 세그만 생성·steer·채점 → 기존 세그별 결과와 병합 → 표·diversity. ReCam rc24s130_1→rc24s33_2 교체, CineScene 59 세그 보충에 사용 (무교체 병합이 기존 Ours 행을 그대로 재현).
+- 행별 드라이버 옵션 분기 (기본 동작 그대로): `sotagap`·`etss300`·`gdv54`·`r1002`·`gj3`·`camsteer` 의 기준 eval 폴더·세그 목록·출력 태그 지정, `swap_scores.py --jobs` (여러 arm 을 한 프로세스로 병합), `clatr_score_dir.py` `CLATR_EXTRA` (추가 override, 예 `+model.sample_mean=true`).
+- `cinesync/usvista.py` `pgen`: Vista 렌더를 `--shards` 개 프로세스로 병렬, inference 는 모델 1 회 로드.
 - `cinesync/usvista.py`: baseline job frame0 검사 완화 (E.T. 예측 frame0 이 소스와 ~1 m 어긋나 batch 전체가 멈췄다) · vLLM 기동 PATH (`usfinal.py` 도).
 - CLaTr caption 지표 `CLATR_SEG_CACHE` (sqlite, 기본 꺼짐 = 예전과 같음): 궤적별 분할·세그별 P/R/F 캐시, 세그 교체 병합 때 바뀐 세그만 계산. `swap_scores.py` 가 기본으로 켠다. 600 세그 eval_only 64 s → 34 s, metrics·per-seg 결과 바이트 동일.
 - `viz/render_pred_depth_warp.py` `--hole_color` (기본 magenta = 예전과 같음): depth warp 빈 곳 색. `cinesync/keeper.py` · `cinesync/usfinal.py` 에도 `--hole_color` 를 넘긴다 (user study 흰 배경).

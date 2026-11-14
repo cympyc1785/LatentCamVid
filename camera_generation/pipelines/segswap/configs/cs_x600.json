@@ -1,0 +1,287 @@
+{
+ "set": "cs",
+ "work": "/data1/cympyc1785/LatentCamVid/tmp/segswap/cs",
+ "res": "/data1/cympyc1785/LatentCamVid/results/20261114_segswap",
+ "corpus": "/data1/cympyc1785/data/cs_first49_x600/corpus",
+ "graph": "/data1/cympyc1785/data/cs_first49_x600/graph",
+ "eval_data": "/data1/cympyc1785/data/cs_first49_x600/eval",
+ "prompts": "prompts_vlm.json",
+ "track_file": "target_track_oc_relab.npz",
+ "box_file": "subject_box_oc_relab.npz",
+ "seg_new": "/data1/cympyc1785/LatentCamVid/tmp/segswap/cs/seg59.txt",
+ "ref_src": "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/eval_my/cs_first49_x600/ours_s42",
+ "ref_new": "/data1/cympyc1785/LatentCamVid/tmp/segswap/cs/ref59",
+ "tag_dir": "/data1/cympyc1785/LatentCamVid/tmp/r998/sota_cs_first49_x600_n600/text_tag",
+ "tagpre": "segswap_cs",
+ "drop": [],
+ "rowgen": [],
+ "rows": [
+  {
+   "key": "et_ss300",
+   "label": "E.T. CineSync A+OBB",
+   "new": "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/eval_my/cs_first49_x600/etAbox_ss300",
+   "only": [
+    "clatr",
+    "tag",
+    "coll",
+    "box"
+   ],
+   "base": {
+    "preds": "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/eval_my/cs_first49_x600/etAbox_ss300/preds.npy",
+    "tag_preds": "/data1/cympyc1785/LatentCamVid/tmp/r931/ev/cs6_etAbox_ss300@tag/preds.npy",
+    "coll": [
+     "/data1/cympyc1785/LatentCamVid/tmp/etss300/cs/scene/coll_esdf/per_entry.csv",
+     "etAbox_ss300"
+    ],
+    "box": [
+     "/data1/cympyc1785/LatentCamVid/tmp/etss300/cs/boxsif/rows.csv",
+     "etAbox_ss300"
+    ],
+    "inv": [
+     "/data1/cympyc1785/LatentCamVid/tmp/etss300/cs_n600/inv/c*/rows.csv",
+     "etAbox_ss300"
+    ]
+   }
+  },
+  {
+   "key": "gd_rel",
+   "label": "GenDoP release",
+   "new": "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/eval_my/cs_first49_x600/gdrel_tag",
+   "only": [
+    "clatr",
+    "tag"
+   ],
+   "base": {
+    "preds": "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/eval_my/cs_first49_x600/gdrel_tag/preds.npy",
+    "tag_preds": "/data1/cympyc1785/LatentCamVid/tmp/r931/ev/cs6n600_gdrel_tag@tag/preds.npy",
+    "coll": [
+     "/data1/cympyc1785/LatentCamVid/tmp/r998/sota_cs_first49_x600_n600/score/scene/coll_esdf/per_entry.csv",
+     "gdrel_tag"
+    ],
+    "box": [
+     "/data1/cympyc1785/LatentCamVid/tmp/r998/sota_cs_first49_x600_n600/score/boxsif/rows.csv",
+     "gdrel_tag"
+    ],
+    "inv": [
+     "/data1/cympyc1785/LatentCamVid/tmp/r998/sota_cs_first49_x600_n600/score/inview/rows.csv",
+     "gdrel_tag"
+    ]
+   }
+  },
+  {
+   "key": "et_rel_st",
+   "label": "E.T. release + steer",
+   "new": "{W}/steer_cs/et_rel__C25x4",
+   "base": {
+    "preds": "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_cs/et_rel__C25x4/preds.npy",
+    "tag_preds": "/data1/cympyc1785/LatentCamVid/tmp/r931/ev/camsteer_cs_et_rel_c25x4@tag/preds.npy",
+    "coll": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_cs/sc_et_rel/scene/coll_esdf/per_entry.csv",
+     "cs_et_rel_c25x4"
+    ],
+    "box": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_cs/sc_et_rel/boxsif/rows.csv",
+     "cs_et_rel_c25x4"
+    ],
+    "inv": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_cs/inv_pre/c*/rows.csv",
+     "cs_et_rel_pre"
+    ],
+    "inv_post": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_cs/inv_post/c*/rows.csv",
+     "v6f_et_rel_c25x4"
+    ]
+   }
+  },
+  {
+   "key": "et_ss300_st",
+   "label": "E.T. CineSync A+OBB + steer",
+   "new": "{W}/steer_cs/et_ss300__C25x4",
+   "base": {
+    "preds": "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_cs/et_ss300__C25x4/preds.npy",
+    "tag_preds": "/data1/cympyc1785/LatentCamVid/tmp/r931/ev/camsteer_cs_et_ss300_c25x4@tag/preds.npy",
+    "coll": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_cs/sc_et_ss300/scene/coll_esdf/per_entry.csv",
+     "cs_et_ss300_c25x4"
+    ],
+    "box": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_cs/sc_et_ss300/boxsif/rows.csv",
+     "cs_et_ss300_c25x4"
+    ],
+    "inv": [
+     "/data1/cympyc1785/LatentCamVid/tmp/etss300/cs_n600/inv/c*/rows.csv",
+     "etAbox_ss300"
+    ],
+    "inv_post": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_cs/inv_post/c*/rows.csv",
+     "v6f_et_ss300_c25x4"
+    ]
+   },
+   "_why_inv": "act 0/59 → 새 59 SiF = pre (cs_n600 inview 440 이 이미 600 판) + 541 의 act 세그만 inv_post 로 덮음"
+  },
+  {
+   "key": "gd_rel_st",
+   "label": "GenDoP release + steer",
+   "new": "{W}/steer_cs/gd_rel__C25x4",
+   "base": {
+    "preds": "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_cs/gd_rel__C25x4/preds.npy",
+    "tag_preds": "/data1/cympyc1785/LatentCamVid/tmp/r931/ev/camsteer_cs_gd_rel_c25x4@tag/preds.npy",
+    "coll": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_cs/sc_gd_rel/scene/coll_esdf/per_entry.csv",
+     "cs_gd_rel_c25x4"
+    ],
+    "box": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_cs/sc_gd_rel/boxsif/rows.csv",
+     "cs_gd_rel_c25x4"
+    ],
+    "inv": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_cs/inv_pre/c*/rows.csv",
+     "cs_gd_rel_pre"
+    ],
+    "inv_post": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_cs/inv_post/c*/rows.csv",
+     "v6f_gd_rel_c25x4"
+    ]
+   }
+  },
+  {
+   "key": "gdv54_st",
+   "label": "GenDoP 영상 CineSync + steer",
+   "new": "{W}/steer_cs/gdv54__C25x4",
+   "base": {
+    "preds": "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_cs/gdv54__C25x4/preds.npy",
+    "tag_preds": "/data1/cympyc1785/LatentCamVid/tmp/r931/ev/camsteer_cs_gdv54_c25x4@tag/preds.npy",
+    "coll": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_cs/sc_gdv54/scene/coll_esdf/per_entry.csv",
+     "cs_gdv54_c25x4"
+    ],
+    "box": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_cs/sc_gdv54/boxsif/rows.csv",
+     "cs_gdv54_c25x4"
+    ],
+    "inv": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_cs/inv_pre/c*/rows.csv",
+     "cs_gdv54_pre"
+    ],
+    "inv_post": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_cs/inv_post/c*/rows.csv",
+     "v6f_gdv54_c25x4"
+    ]
+   }
+  },
+  {
+   "key": "vlmfit_st",
+   "label": "VLM+fitting (참고) + steer",
+   "new": "{W}/steer_cs/vlmfit__C25x4",
+   "base": {
+    "preds": "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_cs/vlmfit__C25x4/preds.npy",
+    "tag_preds": "/data1/cympyc1785/LatentCamVid/tmp/r931/ev/camsteer_cs_vlmfit_c25x4@tag/preds.npy",
+    "coll": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_cs/sc_vlmfit/scene/coll_esdf/per_entry.csv",
+     "cs_vlmfit_c25x4"
+    ],
+    "box": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_cs/sc_vlmfit/boxsif/rows.csv",
+     "cs_vlmfit_c25x4"
+    ],
+    "inv": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_cs/inv_pre/c*/rows.csv",
+     "cs_vlmfit_pre"
+    ],
+    "inv_post": [
+     "/data1/cympyc1785/LatentCamVid/tmp/camsteer/full_cs/inv_post/c*/rows.csv",
+     "v6f_vlmfit_c25x4"
+    ]
+   }
+  },
+  {
+   "key": "pm3_st",
+   "label": "VLM+MathPreset + steer",
+   "new": "{W}/steer_pm3/pm3__C25x4",
+   "names": "act:{W}/steer_pm3/pm3__C25x4/steer_meta.json",
+   "base": {
+    "preds": "/data1/cympyc1785/LatentCamVid/tmp/r943/eval/PresetMath3_vlm_cs/preds.npy",
+    "tag_preds": "/data1/cympyc1785/LatentCamVid/tmp/r931/ev/cs6_PresetMath3_vlm_cs@tag/preds.npy",
+    "coll": [
+     "/data1/cympyc1785/LatentCamVid/tmp/r1002/rscore_cs_vlm_pm3/scene2/coll_esdf/per_entry.csv",
+     "PresetMath3_vlm_cs"
+    ],
+    "box": [
+     "/data1/cympyc1785/LatentCamVid/tmp/r1002/rscore_cs_vlm_pm3/boxsif/rows.csv",
+     "PresetMath3_vlm_cs"
+    ],
+    "inv": [
+     "/data1/cympyc1785/LatentCamVid/tmp/r1002/inviewq_cs_vlm_pm3/c*/rows.csv",
+     "PresetMath3_vlm_cs"
+    ]
+   }
+  }
+ ],
+ "_why": "CineScene x600 relabel2: 541 → 600 (fill 59). E.T. A+OBB FD~ESDF · GenDoP release CLaTr 4칸만 59 세그 채점해 기존 541 에 붙인다 (예측은 이미 600)",
+ "steer_jobs": [
+  {
+   "name": "cs",
+   "ours": "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/eval_my/cs_first49_x600/ours_s42",
+   "names": "new",
+   "farms": {
+    "et_rel": "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/eval_my/cs_first49_x600/etrel_tag",
+    "et_ss300": "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/eval_my/cs_first49_x600/etAbox_ss300",
+    "gd_rel": "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/eval_my/cs_first49_x600/gdrel_tag",
+    "gdv54": "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/eval_my/cs_first49_x600/gdv54",
+    "vlmfit": "/data1/cympyc1785/LatentCamVid/tmp/r1002/eval/VLMFit_cs_r1002"
+   }
+  },
+  {
+   "name": "pm3",
+   "ours": "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/eval_my/cs_first49_x600/ours_s42",
+   "names": "ref_all",
+   "farms": {
+    "pm3": "/data1/cympyc1785/LatentCamVid/tmp/r943/eval/PresetMath3_vlm_cs"
+   }
+  }
+ ],
+ "steer_table": [
+  {
+   "label": "E.T. release + steer",
+   "src": "merged:E.T. release + steer"
+  },
+  {
+   "label": "E.T. CineSync A+OBB + steer",
+   "src": "merged:E.T. CineSync A+OBB + steer"
+  },
+  {
+   "label": "GenDoP release + steer",
+   "src": "merged:GenDoP release + steer"
+  },
+  {
+   "label": "GenDoP 영상 CineSync + steer",
+   "src": "merged:GenDoP 영상 CineSync + steer"
+  },
+  {
+   "label": "VLM+MathPreset + steer",
+   "src": "merged:VLM+MathPreset + steer"
+  },
+  {
+   "label": "Ours + J3",
+   "src": "csv:/data1/cympyc1785/LatentCamVid/results/20261113_guidance_j3_official/cinescene_x600_n600_pct.csv:Ours + J3 guidance"
+  },
+  {
+   "label": "Source camera",
+   "src": "csv:/data1/cympyc1785/LatentCamVid/results/20261113_rccs_srccam/cinescene_x600_n600_srccam_pct.csv:Source camera"
+  },
+  {
+   "label": "VLM+fitting (참고) + steer",
+   "src": "merged:VLM+fitting (참고) + steer"
+  },
+  {
+   "label": "Static",
+   "src": "csv:/data1/cympyc1785/LatentCamVid/results/20261113_recam_cs_first49_x600_n600/recam_sota_compare_pct.csv:Static"
+  },
+  {
+   "label": "GT",
+   "src": "csv:/data1/cympyc1785/LatentCamVid/results/20261113_recam_cs_first49_x600_n600/recam_sota_compare_pct.csv:GT"
+  }
+ ],
+ "steer_na": {},
+ "steer_na_why": "[11-14 사용자] E.T. 는 생성된 시작 카메라 그대로, grid 밖 = 충돌 아님 → raw 값 (0.00) 그대로 표기"
+}

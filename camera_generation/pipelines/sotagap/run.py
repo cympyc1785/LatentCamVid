@@ -31,8 +31,8 @@ def P(k):
 def COR(): return f"{S['B']}/corpus"
 def GRAPH(): return f"{S['B']}/graph"
 def EVR(): return f"{S['B']}/eval"
-def SEG(): return f"{COR()}/seg_list_dynpose_test.txt"
-def REF(): return f"{S['E']}/ours_s42"
+def SEG(): return S.get("seg") or f"{COR()}/seg_list_dynpose_test.txt"   # [11-14 segswap] S["seg"] = 바뀐 세그만 (없으면 예전 그대로)
+def REF(): return S.get("ref") or f"{S['E']}/ours_s42"   # [11-14 segswap] S["ref"] = 새 세그 Ours eval (없으면 예전 그대로)
 
 
 def log(m):

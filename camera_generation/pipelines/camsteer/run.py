@@ -59,8 +59,8 @@ def steer_batch(names, src, eta, bank, dev, stats, n_iter=1, sp=None):
     sp = {**{k: CFG[k] for k in ("lam_vacc", "lam_wacc", "lam_f")}, **(sp or {})}
     if sp.get("opt") == "prox":
         n_iter_adam, n_iter = n_iter, 1   # Adam 은 make_guide 안에서 N 회 — 바깥 반복은 1 번
-    js_all = [json.load(open(f"{src}/test/{n}_transforms_pred.json")) for n in names]
-    c2w_all = np.stack([mats(f"{src}/test/{n}_transforms_pred.json") @ GLF for n in names])   # OpenCV c2w
+    js_all = [json.load(open(_pp(src, n))) for n in names]
+    c2w_all = np.stack([mats(_pp(src, n)) @ GLF for n in names])   # OpenCV c2w  [11-14] evsrc 매니페스트 폴더도
     with torch.no_grad():
         act_all = np.array([bool(CG.scene_loss(torch.tensor(c2w_all[b, :, :3, 3] / bank.get(vid(n))["S"], dtype=torch.float32, device=dev), bank.get(vid(n)),
                                                CFG["terms"], **CFG["kw"]).sum() > 0) if bank.get(vid(n)) is not None else False for b, n in enumerate(names)])
@@ -341,7 +341,7 @@ def full(a):
                 if ac:
                     j = dict(j); j["frames"] = [{**f, "transform_matrix": m[k].tolist()} for k, f in enumerate(j["frames"])]; json.dump(j, open(q, "w")); M[x]["acts"].append(n)
                 else:
-                    os.symlink(os.path.realpath(f"{FARMS[x]}/test/{n}_transforms_pred.json"), q)
+                    os.symlink(os.path.realpath(_pp(FARMS[x], n)), q)
         if (i // a.bs) % 20 == 0:
             log(f"full s{a.shard} {i + len(nb)}/{len(ns)} load {tl:.0f}s " + " ".join(f"{x}:{len(M[x]['acts'])}" for x in arms_))
     for x in arms_:
@@ -355,7 +355,8 @@ def fullfin(a):
     for x in [x for x in a.farms.split(",") if x in FARMS]:
         o = f"{FULL}/{x}__C25x4"; sh = [json.load(open(f)) for f in sorted(glob.glob(f"{o}/shard*.json"))]
         assert sum(len(s_["names"]) for s_ in sh) == len(ns), (x, sum(len(s_["names"]) for s_ in sh))
-        link_eval(f"{FULL}/{x}__pre", lambda n, s_=FARMS[x]: s_, ns, side=OURS)
+        if not MS5_MODE:   # [11-14] ms5 모드는 pre = ms5 원 eval 폴더라 따로 안 만든다
+            link_eval(f"{FULL}/{x}__pre", lambda n, s_=FARMS[x]: s_, ns, side=OURS)
         for n in ns:
             for suf in ("_transforms_ref.json", "_caption.json"):
                 q = f"{o}/test/{n}{suf}"
@@ -389,6 +390,38 @@ OURS_TRU = OURS.replace("__v6full_vlm", "__truall_vlm")
 TFARMS = {"et_rel": f"{R}/tmp/r970/eval/etrel_tagllm_raw", "et_ss300": f"{R}/tmp/etss300/tru/eval/et_ft_raw", "gd_rel": f"{R}/tmp/r970/eval/gdrel_tagllm_raw",
           "gdv54": f"{R}/tmp/gdv54/tru/eval/gdv54", "pm3": f"{R}/tmp/r943/eval/PresetMath3_vlm_tru", "vlmfit": f"{R}/tmp/r1002/eval/VLMFit_tru_r1002",
           "srccam": f"{L}/tru/srccam_eval"}
+
+
+def _pp(d, n):   # [11-14] pred 경로 (evsrc 매니페스트 폴더면 실파일로)
+    sys.path.insert(0, f"{LC}/scripts/eval"); import evsrc   # noqa: E402
+    return evsrc.path(d, n, "pred")
+
+
+MS5_MODE = False
+
+
+def use_ms5(st, s):
+    """[11-14] multi-seed post: seed s 의 baseline 생성 결과 (ms5 eval 폴더) 를 C25x4 로 steer — 출력 tmp/camsteer/ms5/<set>/s<s> (seed-42 full* 은 안 건드림).
+    사용자 11-14 "diversity 는 생성한 거에서, sota 표 metric 은 steering 적용 후"."""
+    g = globals(); g["MS5_MODE"] = True
+    import importlib.util, argparse as _ap
+    if st == "tru":
+        use_tru()
+    elif st in ("rc", "cs"):
+        use_x(st)
+    P = f"{R}/camera_generation/pipelines/ms5"
+    src = open(f"{P}/run.py" if st == "v6" else f"{P}/xset.py").read().split('\nif __name__ == "__main__":')[0]
+    m = {"__name__": "ms5x", "__file__": f"{P}/run.py"}; exec(compile(src, "ms5", "exec"), m)
+    m["a"] = _ap.Namespace(arm=None, seed=s, limit=0, set=st)
+    arms = ["et_rel", "et_ss300", "gd_rel", "gdv54", "pm3"] + ([] if st == "tru" else ["vlmfit"])
+    F = {x: m["ev"](x, s) for x in arms}
+    base = sorted(open(NAMES_FILE).read().split()) if st == "v6" else sorted(open(f"{m['ev']('ours', 42)}/test_valid.txt").read().split())
+    if st == "tru":   # tru6k subset
+        sub = set(open(f"{R}/tmp/ms5/tru_subset6k.txt").read().split()); base = [n for n in base if n in sub] or sorted(sub)
+    ns = [n for n in base if all(os.path.isfile(_pp(F[x], n) or "") for x in arms)]
+    full_ = f"{L}/ms5/{st}/s{s}"; os.makedirs(full_, exist_ok=True); nf = f"{full_}/names.txt"; open(nf, "w").write("\n".join(ns) + "\n")
+    g.update(FULL=full_, FARMS=F, NAMES_FILE=nf)
+    log(f"use_ms5 {st} s{s}: names {len(ns)}/{len(base)} arms {list(F)}")
 
 
 def use_tru():
@@ -680,9 +713,12 @@ if __name__ == "__main__":
     ap.add_argument("--bs", type=int, default=32); ap.add_argument("--arms", default="et_rel,et_ss300,gd_rel,gdv54,ours,srccam")
     ap.add_argument("--tbl", default=""); ap.add_argument("--tag", default="a"); ap.add_argument("--gpu", default="3"); ap.add_argument("--sw", type=int, default=8); ap.add_argument("--which", default=""); ap.add_argument("--set", default="v6"); ap.add_argument("--shard", type=int, default=0); ap.add_argument("--nshard", type=int, default=1)
     ap.add_argument("--farms", default="et_rel,et_ss300,gd_rel,gdv54,pm3,vlmfit,srccam"); ap.add_argument("--st_all", default=""); ap.add_argument("--st_coll", default=""); ap.add_argument("--load_threads", type=int, default=8)
+    ap.add_argument("--ms5_seed", type=int, default=None, help="[11-14] multi-seed post: 이 seed 의 ms5 baseline 생성 결과를 steer (출력 tmp/camsteer/ms5/<set>/s<seed>)")
     a = ap.parse_args(); assert a.gpu in tuple(open("/data1/cympyc1785/LatentCamVid/tmp/gpuq/allowed").read().strip() if os.path.isfile("/data1/cympyc1785/LatentCamVid/tmp/gpuq/allowed") else "0123"), "GPU: gpuq allowed 만 (11-13 사용자 0~5)"
     os.makedirs(f"{L}/logs", exist_ok=True)
-    if a.set == "tru":
+    if a.ms5_seed is not None:   # [11-14] multi-seed post steer
+        use_ms5(a.set, a.ms5_seed)
+    elif a.set == "tru":
         use_tru()
     elif a.set in ("rc", "cs"):
         use_x(a.set)

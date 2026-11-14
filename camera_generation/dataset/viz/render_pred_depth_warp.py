@@ -198,6 +198,10 @@ def main(args):
             stats[label] = round(hole, 4)
             if args.hole_per_frame:   # [guidbaab] 프레임별 hole 비율 (기본 끔 = index 예전과 같음)
                 stats_pf[label] = [round(float((np.all(f == (255, 0, 255), axis=-1)).mean()), 4) for f in frames]
+            if args.hole_color != "255,0,255":   # [11-14 user study] 빈 곳 (magenta) 을 다른 색으로 — 통계는 위에서 magenta 로 이미 셌다
+                hc = np.array([int(x) for x in args.hole_color.split(",")], np.uint8)
+                for f in frames:
+                    f[np.all(f == (255, 0, 255), axis=-1)] = hc
 
         idx = int(name.rsplit("_", 1)[1])
         fscore = scores.get(idx)
@@ -336,6 +340,7 @@ def build_parser():
     # 49장 겹쳐 그린다 (`render_variant` docstring 실측). 그런 점군에서 TP 는 선택지가 아니라
     # 버그다. seg 가 있는 기존 릴은 auto 가 TP 로 떨어져 비트 동일.
     parser.add_argument("--temporal_persistence", choices=["auto", "on", "off"], default="auto")
+    parser.add_argument("--hole_color", default="255,0,255", help="[11-14] 빈 곳 색 R,G,B (기본 magenta = 예전과 같음, 흰색 255,255,255)")
     parser.add_argument("--hole_per_frame", action="store_true")   # [guidbaab 11-13] index.json 에 프레임별 hole 비율 (기본 끔)
     # caption F1 band 분리. 없으면 라벨·reel·index 전부 기존과 동일하게 나온다.
     parser.add_argument("--scores_csv", default=None)        # eval 의 preds_scores.csv

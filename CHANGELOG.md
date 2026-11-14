@@ -10,6 +10,9 @@
 ## [Unreleased]
 
 ### Added
+- `viz/render_pred_depth_warp.py` `--hole_color` (기본 magenta = 예전과 같음): depth warp 빈 곳 색. `cinesync/keeper.py` · `cinesync/usfinal.py` 에도 `--hole_color` 를 넘긴다 (user study 흰 배경).
+- `cinesync/usvista.py`: user study 로 고른 세그의 4 종 카메라를 Vista4D 로 생성 (items · link · prompt (Qwen3-VL 장면 한 문장) · gen · grid).
+- `cinesync/usfinal.py`: job `prebuilt` (4 열이 이미 있는 job 은 렌더만) · `gdrel` (GenDoP release eval 폴더 지정).
 - `camera_generation/dataset/cinesync/usfinal.py`: GT 없는 keeper 에 GenDoP release (tag) 열을 붙여 user study 4 종으로 렌더 (bank · gtfit · tag · gdrel · render). tmp/r992 의 bank fit → tag → GenDoP 를 job JSON 으로 일반화, 뱅크는 새 이름 `hole_bank_usf`.
 - `eval/subject_inview.py`: rows.csv 에 `inview_last` (마지막 프레임 SiF visible) 열 추가 — seed 고르기용. 기존 열·집계는 그대로.
 - `pipelines/r998`: `--subj none` (빈 지칭구) — x600 원 corpus 가 지칭구 단계 전에 만들어져, 세그 교체 때 나머지 599 세그를 바이트 단위로 같게 재현하려면 필요 (지문 4,060 개 대조로 확인).

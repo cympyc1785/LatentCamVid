@@ -20,6 +20,7 @@ ARMS_V6 = [   # 표 순서 (SPECS §2 · 메모리 sota-table-row-order). 레지
     ("GenDoP video CineSync (train54)", f"{REPO}/tmp/gdv54/v6/eval/gdv54"),
     ("GenDoP release (tag)", f"{REPO}/tmp/ms5/gd_rel/s0/eval"),
 ]
+HOLE = "255,0,255"
 CORPUS = {"v6": "/data1/cympyc1785/data/DynPose-LBM/latentcam_dynpose_v6_full"}
 EVAL_DATA = {"v6": "/data1/cympyc1785/data/DynPose-100K"}
 
@@ -61,7 +62,7 @@ def render_video(ds, v, keys, out, gpu, logf):
         s = segs.get(k, {}); sub = (s.get("text_vlm") or "")[:80]
         cmd = [PV, f"{REPO}/tmp/r992/warp_lowmem.py", "--video", v, *sum([["--eval_dir", f"{l}={d}"] for l, d in arms], []), "--corpus_root", CORPUS[ds],
                "--cloud_root", cloud_root, "--entries", k, "--name_prefix", "dynpose", "--eval_data", EVAL_DATA[ds], "--cloud_source", "npz" if cloud else "memory",
-               "--no_reel", "--out_dir", od, "--footer", f"{s.get('preset', '')}  |  {sub}"]
+               "--no_reel", "--out_dir", od, "--footer", f"{s.get('preset', '')}  |  {sub}", "--hole_color", HOLE]
         rc = subprocess.call(cmd, cwd=DS, env={**os.environ, "CUDA_VISIBLE_DEVICES": str(gpu), "OMP_NUM_THREADS": "4", "LCV_NOLINK": "1"},
                              stdout=open(f"{od}/warp_{k}.log", "w"), stderr=subprocess.STDOUT)
         log(f"{ds}/{v}/{k} rc={rc}", logf)
@@ -71,8 +72,11 @@ def render_video(ds, v, keys, out, gpu, logf):
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--list", required=True); ap.add_argument("--tag", required=True)
     ap.add_argument("--gpu", default="0"); ap.add_argument("--videos", default=""); ap.add_argument("--shard", default="0/1")
+    ap.add_argument("--hole_color", default="255,0,255", help="[11-14] depth warp 빈 곳 색 (기본 magenta, user study 는 255,255,255)")
     ap.add_argument("--with_et_release", action="store_true", help="E.T. release (tag) 열도 렌더 (11-14 전 기본)")
     a = ap.parse_args()
+    global HOLE
+    HOLE = a.hole_color
     if not a.with_et_release:
         ARMS_V6[:] = [x for x in ARMS_V6 if x[0] != "E.T. release (tag)"]
     assert str(a.gpu) in (open(f"{REPO}/tmp/gpuq/allowed").read().strip() or "0123"), "GPU allowed 밖"

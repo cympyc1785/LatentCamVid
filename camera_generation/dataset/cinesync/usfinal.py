@@ -56,6 +56,7 @@ def jobs():
 
 def each(fn):
     for j in jobs():
+        if j.get("prebuilt") and fn is not _render: continue   # 4 열이 이미 다 있는 job (11-13 newbase keeper) 은 렌더만
         try:
             fn(j)
         except Exception as ex:   # noqa: BLE001 — job 하나 실패는 기록하고 다음으로
@@ -164,13 +165,14 @@ LAB = {"Ours": "Ours", "et": "E.T. CineSync A+OBB (ss ep300)", "gdv": "GenDoP vi
 def _render(j):
     out = f"{REPO}/results/{a.out}/{j['name']}"; os.makedirs(out, exist_ok=True)
     if glob.glob(f"{out}/*__warp.mp4"): return
-    cols = [(l, d) for l, d in j["arms"].items()] + [("GenDoP release (tag)", f"{j['W']}/eval/gdrel_tag")]
+    cols = [(l, d) for l, d in j["arms"].items()] + [("GenDoP release (tag)", j.get("gdrel") or f"{j['W']}/eval/gdrel_tag")]   # gdrel = 이미 있는 GenDoP release eval (newbase keeper)
     miss = [l for l, d in cols if not os.path.isfile(f"{d}/test/{j['NM']}_transforms_pred.json")]
     if miss: raise RuntimeError(f"예측 없음 {miss}")
     sh(f"warp_{j['name']}", [PV, f"{REPO}/tmp/r992/warp_lowmem.py", "--video", j["scene"], "--no_gt", *sum([["--eval_dir", f"{l}={d}"] for l, d in cols], []),
                              "--corpus_root", j["corpus"], "--cloud_root", j["graph"], "--entries", j["key"], "--name_prefix", j["P"], "--eval_data", j["warp_ed"],
-                             "--cloud_source", j["cloud_source"], "--no_reel", "--out_dir", out, "--footer", j["footer"]])
-    idx = dict(j, tag_text=tagtext(j), gtfit=json.load(open(f"{j['W']}/gtfit.json"))["variant_id"], cols=[l for l, _ in cols],
+                             "--cloud_source", j["cloud_source"], "--no_reel", "--out_dir", out, "--footer", j["footer"], "--hole_color", a.hole_color])
+    gf = f"{j['W']}/gtfit.json"; tf = f"{j['W']}/tag/test/{j['NM']}_caption.json"
+    idx = dict(j, tag_text=tagtext(j) if os.path.isfile(tf) else j.get("tag_text"), gtfit=json.load(open(gf))["variant_id"] if os.path.isfile(gf) else j.get("gtfit"), cols=[l for l, _ in cols],
                gendop_release=f"{CK_REL} (tag 문장, letterbox · median · seed 0 · raw)", tagger=f"native_captions pipeline --pose_source ref (bank fit GT, LLM {LLM_NAME})")
     json.dump(idx, open(f"{out}/index.json", "w"), indent=1, ensure_ascii=False)
 
@@ -181,7 +183,7 @@ def st_render(): each(_render)
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("--jobs", required=True); ap.add_argument("--stage", required=True); ap.add_argument("--gpu", default="3")
     ap.add_argument("--out", default="20261114_userstudy_final"); ap.add_argument("--only", default=""); ap.add_argument("--port", default="22111")
-    ap.add_argument("--stop_llm", action="store_true", help="tag 끝나면 LLM 서버 내림")
+    ap.add_argument("--hole_color", default="255,0,255", help="depth warp 빈 곳 색 (user study 흰색 = 255,255,255)"); ap.add_argument("--stop_llm", action="store_true", help="tag 끝나면 LLM 서버 내림")
     a = ap.parse_args(); a.jobs = os.path.abspath(a.jobs)
     assert a.gpu in (open(f"{REPO}/tmp/gpuq/allowed").read().strip() or "0123"), "GPU allowed 밖"
     for s in a.stage.split(","):

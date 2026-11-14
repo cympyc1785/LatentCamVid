@@ -1,0 +1,96 @@
+"""이 코드가 답하는 질문: 이미 채점한 결과에서 일부 세그만 예측이 바뀌었을 때 (세그 교체 · steer 로 일부만 수정), 바뀐 세그만 새로 채점해 끼우면 지표가 어떻게 되나?
+
+표준화 4번 (세그별 지표 재사용, 사용자 11-14 "채점도 바뀐 세그만" · "이전 채점 결과 최대한 재사용").
+  clatr : 기존 preds.npy (세그별 궤적·임베딩·문장 묶음) 에서 --drop 세그를 빼고 --add preds.npy (바뀐 세그만 extraction 한 것) 를 붙여
+          새 preds.npy 를 쓰고 CLaTr eval_only (FD · PRDC · clatr_score · caption P/R/F) 로 다시 집계 → <out>/metrics.json
+  csv   : 세그별 CSV (scene_score per_entry · box_sif rows · subject_inview rows) 에서 --key 열이 --drop 인 행을 빼고 --add CSV 의 행을 붙인다
+          (같은 key 가 add 에 있으면 add 가 이긴다). 집계는 그 CSV 를 읽는 기존 표 코드가 한다.
+예)
+  python scripts/eval/swap_scores.py clatr --base <eval>/preds.npy --add <eval_new>/preds.npy --drop dynpose_rc24s130_1 --out <dir>
+  python scripts/eval/swap_scores.py csv --base <score>/per_entry.csv --add <score_new>/per_entry.csv --key entry --drop dynpose_rc24s130_1 --out <dir>/per_entry.csv
+"""
+import argparse
+import csv
+import json
+import os
+import subprocess
+import sys
+
+import numpy as np
+
+LC = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+EVAL_DIR = f"{LC}/main/evaluate/eval"
+
+
+def _name(fn):   # 'test/dynpose_x_1_transforms_pred.' → 'dynpose_x_1'
+    b = os.path.basename(fn)
+    for suf in ("_transforms_pred.", "_transforms_ref.", "_transforms_pred.json", "_transforms_ref.json"):
+        if b.endswith(suf):
+            return b[: -len(suf)]
+    return b
+
+
+def swap_preds(base, adds, drop, replace_from_add=True):
+    """preds.npy dict 들을 세그 단위로 합친다. 순서 = base 순서 (drop 제외) + add 에만 있는 세그. add 와 겹치는 base 세그는 add 값으로 교체."""
+    import torch
+    B = np.load(base, allow_pickle=True).item(); A = [np.load(x, allow_pickle=True).item() for x in adds]
+    keyf = "pred_filenames" if "pred_filenames" in B else "ref_filenames"
+    bn = [_name(x) for x in B[keyf]]; add_idx = {}
+    for j, d in enumerate(A):
+        for i, x in enumerate(d[keyf]):
+            add_idx[_name(x)] = (j, i)
+    drop = set(drop)
+    order = [("b", i) for i, n in enumerate(bn) if n not in drop and not (replace_from_add and n in add_idx)] + \
+            [("a", add_idx[n]) for n in bn if n not in drop and replace_from_add and n in add_idx] + \
+            [("a", v) for n, v in add_idx.items() if n not in bn and n not in drop]
+    out = {}
+    for k, v in B.items():
+        def pick(src):
+            kind, idx = src
+            if kind == "b":
+                return v[idx]
+            j, i = idx; return A[j][k][i]
+        items = [pick(s) for s in order]
+        out[k] = torch.stack(items) if torch.is_tensor(v) else list(items)
+    return out, dict(base=len(bn), dropped=len([n for n in bn if n in drop]), replaced=sum(1 for s in order if s[0] == "a" and _name(A[s[1][0]][keyf][s[1][1]]) in bn),
+                     added=sum(1 for n in add_idx if n not in bn and n not in drop), total=len(order))
+
+
+def run_eval_only(pred_path):
+    py = sys.executable
+    rc = subprocess.call([py, "-m", "src.eval_only", "--pred_path", pred_path], cwd=EVAL_DIR)
+    d = os.path.dirname(pred_path); m = f"{d}/metrics.json"
+    return rc, (json.load(open(m)) if os.path.isfile(m) else None)
+
+
+def swap_csv(base, adds, key, drop, out):
+    rows = list(csv.DictReader(open(base))); hdr = list(rows[0].keys()) if rows else []
+    addrows = [r for a in adds for r in csv.DictReader(open(a))]
+    addkeys = {(r.get("arm"), r[key]) for r in addrows}; drop = set(drop)
+    keep = [r for r in rows if r[key] not in drop and (r.get("arm"), r[key]) not in addkeys]
+    allr = keep + [r for r in addrows if r[key] not in drop]
+    hdr = hdr + [h for h in (addrows[0].keys() if addrows else []) if h not in hdr]
+    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True); t = f"{out}.tmp.{os.getpid()}"
+    with open(t, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=hdr, extrasaction="ignore"); w.writeheader(); w.writerows(allr)
+    os.replace(t, out)
+    return dict(base=len(rows), kept=len(keep), added=len(allr) - len(keep), total=len(allr))
+
+
+def main():
+    ap = argparse.ArgumentParser(); ap.add_argument("mode", choices=("clatr", "csv"))
+    ap.add_argument("--base", required=True); ap.add_argument("--add", nargs="*", default=[]); ap.add_argument("--drop", default="", help="쉼표 목록 또는 @파일")
+    ap.add_argument("--key", default="entry"); ap.add_argument("--out", required=True)
+    a = ap.parse_args()
+    drop = [x for x in (open(a.drop[1:]).read().split() if a.drop.startswith("@") else a.drop.split(",")) if x]
+    if a.mode == "clatr":
+        os.makedirs(a.out, exist_ok=True); merged, info = swap_preds(a.base, a.add, drop)
+        p = f"{a.out}/preds.npy"; t = f"{p}.tmp.{os.getpid()}.npy"; np.save(t, merged, allow_pickle=True); os.replace(t, p)
+        rc, m = run_eval_only(p); info.update(rc=rc, base_file=a.base, add_files=a.add, drop=drop)
+        json.dump(info, open(f"{a.out}/swap_info.json", "w"), indent=1); print(json.dumps(info), json.dumps(m)[:400])
+    else:
+        info = swap_csv(a.base, a.add, a.key, drop, a.out); print(json.dumps(info))
+
+
+if __name__ == "__main__":
+    main()

@@ -71,6 +71,11 @@ OLD = ["base", "E1_10x", "E1R_f", "E1R_r", "N1_1x"]
 SL = {"oc": f"{W10}/coll_oc_seglist.txt", "free": f"{W10}/coll_free_seglist.txt"}
 
 
+def _pred(d, n):   # [11-14] 폴더가 evsrc 매니페스트 (LCV_NOLINK) 여도 실제 pred 파일 경로
+    sys.path.insert(0, f"{R}/camera_generation/latentcam/scripts/eval"); import evsrc   # noqa: E402
+    return evsrc.path(d, n, "pred")
+
+
 def wsrc(arm):   # 그 arm 의 산출물이 있는 작업 폴더
     return W if arm in NEW else (W10 if arm in R1000_ARMS else (W103 if arm in R1003_ARMS else W9))
 
@@ -225,7 +230,7 @@ def combine(a):
 
 def nanfix(a):   # R969 nanfix 와 같은 규칙: 비유한 포즈 세그만 fallback (R969 E1_10x/use) 로. path10x = 경로 길이 > 10 × base
     ns = open(COLL_EN).read().split(); rep, p10 = {}, {}
-    P = lambda dd, n: np.array([f["transform_matrix"] for f in json.load(open(f"{dd}/test/{n}_transforms_pred.json"))["frames"]], float)
+    P = lambda dd, n: np.array([f["transform_matrix"] for f in json.load(open(_pred(dd, n)))["frames"]], float)
     L = lambda dd, n: float(np.linalg.norm(np.diff(P(dd, n)[:, :3, 3], axis=0), axis=1).sum())
     fb = f"{W9}/C/{a.fallback}/seed42"   # [R1003b] use 링크가 지워져도 되게 seed42 실파일 (E1_10x nanfix 0 이라 같다)
     for arm in NEW:
@@ -338,7 +343,7 @@ def dC(arm, names, scope):   # 평균 ‖C_arm(t) − C_base(t)‖ / S (세그 �
         return 0.0, len(names)
     da, db = armdir(arm, "sub"), BASE; v = []   # 충돌 세그만 보므로 sub 폴더 (merged 와 같은 파일) — merged 링크 없이도 된다
     for n in names:
-        P = [np.array([f["transform_matrix"] for f in json.load(open(f"{d}/test/{n}_transforms_pred.json"))["frames"]], float)[:, :3, 3] for d in (da, db)]
+        P = [np.array([f["transform_matrix"] for f in json.load(open(_pred(d, n)))["frames"]], float)[:, :3, 3] for d in (da, db)]
         vid = n[len("dynpose_"):].rsplit("_", 1)[0]
         if P[0].shape != P[1].shape or not os.path.isfile(f"{R3}/gcache/{vid}.npz"):
             continue

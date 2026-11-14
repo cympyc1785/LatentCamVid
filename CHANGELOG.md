@@ -10,7 +10,7 @@
 ## [Unreleased]
 
 ### Added
-- `pipelines/r1000`: `R_EXP=r1003c` 충돌 항만 arm `C_3x` (J3_3x_w31_v18 와 같은 경로, reg 계수 0) — guidance ablation 3 행용. `pipelines/r969` `link_dir`: 출처가 evsrc 매니페스트 폴더여도 실파일로 풀고, `LCV_NOLINK=1` 이면 symlink 대신 매니페스트. `pipelines/{r1000,gj3}`: run969 를 tmp 원본이 아니라 승격본에서 import.
+- `pipelines/r1000`: pred 를 직접 여는 곳 (nanfix · dC) 도 evsrc 로 풂. `R_EXP=r1003c` 충돌 항만 arm `C_3x` (J3_3x_w31_v18 와 같은 경로, reg 계수 0) — guidance ablation 3 행용. `pipelines/r969` `link_dir`: 출처가 evsrc 매니페스트 폴더여도 실파일로 풀고, `LCV_NOLINK=1` 이면 symlink 대신 매니페스트. `pipelines/{r1000,gj3}`: run969 를 tmp 원본이 아니라 승격본에서 import.
 - `cinesync/newsubj.py`: item `camera_text` (사용자 지정 카메라 문장 — preset 목록에 없는 조합, 예 track_push_in_crane_up) 이면 템플릿 대신 그 문장. `subjects_dir` 을 줘도 meta.json 은 데이터셋 폴더에서 읽음 (렌더 실패 수정).
 - `cinesync/newsubj.py`: item `subjects_dir` (노드 상한을 올려 `_build` 에 다시 만든 graph 의 subject 를 v6 원본을 덮지 않고 쓰기). `cinesync/keeper.py`: E.T. release 열 기본 제외 (`--with_et_release` 로 예전처럼). `configs/bank/cinesync_v6x.json`: v5f_nd 그대로 + `--max_dyn_nodes 20`, 출력 CineSync/_build/out_v6x.
 - `camera_generation/pipelines/`: 실험 드라이버 37 개 (ms5 · r1010 · r878 채점 · camsteer · gj3 · etss300 · gdv54 · cinescene · r998 · sota4 등, gpuq 대기·실행 job 이 닿는 전부) 를 `tmp/` 에서 승격. 코드만 옮기고 산출물 경로는 `tmp/<dir>/` 그대로 — 서로 부르는 스크립트 경로·import 경로만 바꿈 (역치환 시 원본과 바이트 동일). gpuq 대기 job 115 건을 새 경로로 교체, 실행 중 job 은 tmp 원본으로 끝냄. 색인 `pipelines/README.md`.

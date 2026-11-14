@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- `cinesync/usbuild.py`: user study v2 빌드 (라벨 없는 depth warp 다시 굽기 → 칸별 crop · 480px crf30 · 문항 manifest · 페이지). Q1 지시 이행 · Q2 촬영 품질 (depth warp) · Q3 종합 (Vista, 자연스러움 + 카메라 반영), attention 2, 끝낸 뒤 답 수정만 허용. 출력 tmp/userstudy_cf2 (배포 전).
 - 표준 평가 경로: `evsrc.py` nolink 기본 (평가 view = 매니페스트, symlink 만들지 않음), `cinesync/source.py` (세그 목록·split 을 CineSync 에서), `ms5`·`mspost`·`segswap`·`gj3`·`camsteer` 가 이를 기본으로 사용 (예전 경로는 옵션). TRUMANS multi-seed 는 trackh01 전체 10,914 (scoreall·invall 영상당 1 회). SPECS.md·pipelines/README.md 에 표준 진입점 기록. 50 세그 대조: 매니페스트 vs symlink view CLaTr(μ)·box_sif 동일, v6·rc·cs 목록 줄 순서까지 동일.
 - `pipelines/mspost/run.py`: multi-seed 를 steer·J3 적용 뒤 지표로 (seed 별 steer · J3 · 바뀐 세그만 재채점 · 6 행 표, VLM+fitting 따로) + diversity 평균 잠재 (`+model.sample_mean=true`) 판. `gj3` seed≠42 분기·TRUMANS 대조 폴더 수정, `camsteer` evsrc OURS 따라가기, `ms5/xset.py` job 명령을 승격 경로로·rc/cs prio 90.
 - `pipelines/segswap/run.py` (+ configs `rc_x600_relab.json`·`cs_x600.json`): "일부 세그만 바뀐" 표 갱신 드라이버 — 바뀐 세그만 생성·steer·채점 → 기존 세그별 결과와 병합 → 표·diversity. ReCam rc24s130_1→rc24s33_2 교체, CineScene 59 세그 보충에 사용 (무교체 병합이 기존 Ours 행을 그대로 재현).

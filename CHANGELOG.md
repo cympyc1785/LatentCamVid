@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- `cinesync/newsubj.py`: item `subjects_dir` (노드 상한을 올려 `_build` 에 다시 만든 graph 의 subject 를 v6 원본을 덮지 않고 쓰기). `cinesync/keeper.py`: E.T. release 열 기본 제외 (`--with_et_release` 로 예전처럼). `configs/bank/cinesync_v6x.json`: v5f_nd 그대로 + `--max_dyn_nodes 20`, 출력 CineSync/_build/out_v6x.
 - `camera_generation/pipelines/`: 실험 드라이버 37 개 (ms5 · r1010 · r878 채점 · camsteer · gj3 · etss300 · gdv54 · cinescene · r998 · sota4 등, gpuq 대기·실행 job 이 닿는 전부) 를 `tmp/` 에서 승격. 코드만 옮기고 산출물 경로는 `tmp/<dir>/` 그대로 — 서로 부르는 스크립트 경로·import 경로만 바꿈 (역치환 시 원본과 바이트 동일). gpuq 대기 job 115 건을 새 경로로 교체, 실행 중 job 은 tmp 원본으로 끝냄. 색인 `pipelines/README.md`.
 - `cinesync/newsubj.py`: v6 밖 영상 분기 (items `dataset: dp100k_extra`) — 코퍼스 항목을 graph·recon 에서 바로 만든다 (`init_entry`: images_4 · pose.npz · avg_scale = scale.S, 뱅크 없음), 새 단계 `depth` (depth_vid36x64 · dense_depth378) · `gdinputs` (GenDoP rgbd · CLIP 8x8 캐시), subjects·render 경로를 dataset 별로. v6 항목은 기존과 같다.
 - `cinesync/build_extra.py`: v6 밖 영상 (DynPose-100K 추가분) 을 CineSync 에 넣는 빌드 — mask·gravity·graph·anchors 단계, 출력은 `CineSync/_build` 와 `CineSync/<dataset>/<v>/subjects_all.*` 에만 (원본 eval_data·out_dynpose_* 안 씀). graph config `configs/bank/cinesync_extra.json` 은 매번 다시 쓰고, graph 가 읽는 `seg_instances/<v>` 는 원본을 영상 폴더 단위로 링크. `sheet` 단계 = 모든 graph 노드 mask·라벨 시트 (f00·f24·f48.jpg · subjects.mp4 · anchors.json).

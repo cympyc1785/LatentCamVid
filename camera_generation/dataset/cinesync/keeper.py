@@ -16,7 +16,7 @@ OURS = f"{REPO}/camera_generation/latentcam/eval_my/20261109_223712_dsv6only_vlm
 ARMS_V6 = [   # 표 순서 (SPECS §2 · 메모리 sota-table-row-order). 레지스트리 (표준화 6·7번) 가 생기면 그 파일로 대체
     ("Ours", OURS),
     ("E.T. CineSync A+OBB (ss ep300)", f"{REPO}/tmp/etss300/v6/eval/et_ft_raw"),
-    ("E.T. release (tag)", f"{REPO}/tmp/ms5/et_rel/s42/eval"),
+    ("E.T. release (tag)", f"{REPO}/tmp/ms5/et_rel/s42/eval"),   # [11-14] 사용자 "E.T. release는 안돌려도됨" → 기본 렌더에서 뺌 (--with_et_release 로 예전처럼)
     ("GenDoP video CineSync (train54)", f"{REPO}/tmp/gdv54/v6/eval/gdv54"),
     ("GenDoP release (tag)", f"{REPO}/tmp/ms5/gd_rel/s0/eval"),
 ]
@@ -71,7 +71,10 @@ def render_video(ds, v, keys, out, gpu, logf):
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--list", required=True); ap.add_argument("--tag", required=True)
     ap.add_argument("--gpu", default="0"); ap.add_argument("--videos", default=""); ap.add_argument("--shard", default="0/1")
+    ap.add_argument("--with_et_release", action="store_true", help="E.T. release (tag) 열도 렌더 (11-14 전 기본)")
     a = ap.parse_args()
+    if not a.with_et_release:
+        ARMS_V6[:] = [x for x in ARMS_V6 if x[0] != "E.T. release (tag)"]
     assert str(a.gpu) in (open(f"{REPO}/tmp/gpuq/allowed").read().strip() or "0123"), "GPU allowed 밖"
     out = f"{REPO}/results/keeper/{a.tag}"; os.makedirs(out, exist_ok=True); logf = f"{out}/run.log"
     by = load_list(a.list, set(x for x in a.videos.split(",") if x) or None); i, n = map(int, a.shard.split("/"))

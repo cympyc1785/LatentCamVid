@@ -60,7 +60,8 @@ def ds(it):
 
 
 def subj_dir(it):
-    return f"{ROOT}/{ds(it)}/{it['video']}"
+    """subjects_all.{npz,json} 폴더. item 에 subjects_dir 이 있으면 그것 (예: 노드 상한을 올려 다시 만든 graph 의 노드, CineSync/_build/subjects_v6x/<v>) — 기본은 CineSync/<dataset>/<v>."""
+    return it.get("subjects_dir") or f"{ROOT}/{ds(it)}/{it['video']}"
 
 
 def subj_text(it):

@@ -6,6 +6,17 @@
 - gpuq 대기 job (시작 전) 115 건의 cmd 를 이 경로로 바꿨다 (백업 tmp/gpuq/queue.jsonl.bak_promote_1114). 이미 돌던 job 은 tmp 원본으로 끝까지 간다 — tmp 원본 정리는 그 job 들이 끝난 뒤.
 - 폴더 이름은 원래 실험 번호 (rNNN) 를 그대로 둔다 (CHANGELOG·DECISIONS·tasks 기록과 맞추려고). 역할 이름 정리는 나중 일.
 
+
+## 표준 진입점 (2026-11-14) — 자세한 규약은 SPECS.md §6
+
+| 일 | 드라이버 |
+|---|---|
+| 세그 목록 (모든 세트) | `dataset/cinesync/source.py` (CineSync splits, 기본) |
+| 단일 seed 표 · 세그 교체/보충 | `segswap/run.py --config configs/<set>.json` |
+| multi-seed 생성·pre 채점 | `ms5/run.py --set v6|rc|cs|tru` (TRUMANS 채점 = `--stage scoreall` · `--stage invall`) |
+| multi-seed steer·J3 후 표 · diversity | `mspost/run.py` |
+| eval view (symlink 금지) | `latentcam/scripts/eval/evsrc.py` (`put`/`flush`, 기본 매니페스트) |
+
 | 파일 | 답하는 질문 (docstring 첫 줄) |
 |---|---|
 | `camsteer/run.py` | (camsteer) 이 코드가 답하는 질문: latent 가 없는 baseline (E.T.·GenDoP 등) 궤적에 Ours latent guidance 와 같은 𝒥 (R1003 joint_acc: 충돌 esdf+dyn + λ_f·framing(oc) + λ_vacc·위치가속 + λ_ |

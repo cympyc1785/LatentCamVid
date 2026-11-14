@@ -17,6 +17,7 @@ TRUMANS GT = ptworld (pan/tilt 751 ref = tmp/trupt/ref_ptworld). v6 대조 = R96
   unlink    : 이 작업이 만든 채점 symlink 삭제 (실파일 안 건드림)"""
 import argparse, csv, glob, json, os, subprocess, sys, time
 import numpy as np
+sys.path.insert(0, "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/scripts/eval"); import evsrc as _E   # [11-14] 기본 = 매니페스트 (LCV_NOLINK=0 이면 예전 symlink)
 R = "/data1/cympyc1785/LatentCamVid"; W = f"{R}/tmp/gj3"; R3 = f"{R}/tmp/r893"; W9 = f"{R}/tmp/r969"; Q = f"{R}/tmp/gpuq"
 sys.path.insert(0, f"{R}/camera_generation/pipelines/r969"); import run969 as R969   # [11-14] 승격본 (W9 = tmp/r969 는 데이터 폴더)   # noqa: E402  (정의만: RUN · CK · COMMON · FR · PL · PV · DS · C)
 PL, PV, DS, C6, RUN, CK = R969.PL, R969.PV, R969.DS, R969.C, R969.RUN, R969.CK
@@ -110,11 +111,15 @@ def link_dir(o, src_of, names, ref_of=None):   # R969 link_dir 와 같은 형식
         for suf in ("_transforms_pred.json", "_transforms_ref.json", "_caption.json"):
             s = (ref_of(n) if (ref_of and suf == "_transforms_ref.json") else None) or os.path.realpath(f"{src_of(n)}/test/{n}{suf}")
             q = f"{o}/test/{n}{suf}"
+            if _E.nolink():
+                _E.put(o, n, suf, s); continue
             if os.path.lexists(q):
                 if os.path.realpath(q) == s:
                     continue
                 os.remove(q)
             os.symlink(s, q)
+    if _E.nolink():
+        _E.flush(o, names); return
     open(f"{o}/test_valid.txt", "w").write("\n".join(names) + "\n")
 
 
@@ -463,12 +468,17 @@ def xcombine(a):
             if s and B_.shape == P.shape:
                 dc[n] = float(np.linalg.norm(P[:, :3, 3] - B_[:, :3, 3], axis=1).mean()) / s
         for suf, sd in (("_transforms_pred.json", pf), ("_transforms_ref.json", ref), ("_caption.json", ref)):
-            q = f"{o}/test/{n}{suf}"; s_ = os.path.realpath(f"{sd}/test/{n}{suf}")
+            q = f"{o}/test/{n}{suf}"; s_ = os.path.realpath(_E.path(sd, n, {"_transforms_pred.json": "pred", "_transforms_ref.json": "ref", "_caption.json": "caption"}[suf]))
+            if _E.nolink():
+                _E.put(o, n, suf, s_); continue
             if os.path.lexists(q):
                 os.remove(q)
             os.symlink(s_, q)
         keep.append(n)
-    open(f"{o}/test_valid.txt", "w").write("\n".join(keep) + "\n")
+    if _E.nolink():
+        _E.flush(o, keep)
+    else:
+        open(f"{o}/test_valid.txt", "w").write("\n".join(keep) + "\n")
     ch = {n: v for n, v in dc.items() if v > 1e-3}
     r = {"data": d, "segs": len(names), "valid": len(keep), "missing": len(names) - len(keep), "nan_fallback": bad, "dC_n": len(dc),
          "dC_mean": float(np.mean(list(dc.values()))) if dc else None, "changed_gt_1e-3": len(ch), "dC_mean_changed": float(np.mean(list(ch.values()))) if ch else None,

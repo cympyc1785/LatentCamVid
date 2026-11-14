@@ -594,13 +594,14 @@ def st_trusteer():
 
 
 def st_enqueue_tru():
-    sub = set(open(f"{R}/tmp/ms5/tru_subset6k.txt").read().split()); me = f"{PL} -u {PIPE}/mspost/run.py --set tru"; have = _qids(); jobs = []
+    sys.path.insert(0, f"{R}/camera_generation/dataset/cinesync"); import source as _CS   # [11-14 사용자 "TRUMANS 6K 말고 전체"] 기본 = CineSync trumans_trackh01 10,914
+    sub = set(open(_CS.seg_file("trumans_trackh01") if _CS.use() else f"{R}/tmp/ms5/tru_subset6k.txt").read().split()); me = f"{PL} -u {PIPE}/mspost/run.py --set tru"; have = _qids(); jobs = []
     os.makedirs(W("sl"), exist_ok=True)
     for s_ in SEEDS:
         sid = [f"mspost_tru_s{s_}_steer{i}" for i in range(TRU_NSH)]
         for i in range(TRU_NSH):
             jobs.append(dict(id=sid[i], cmd=f"cd {R} && {me} --stage trusteer --seed {s_} --cstage full --shard {i} --nshard {TRU_NSH}", mem_gb=0, gpus="0123", prio=5, train=False,
-                             cwd=R, desc=f"mspost TRUMANS 6k s{s_} C25x4 steer shard {i}/{TRU_NSH} (CPU, 생성 대기 포함)"))
+                             cwd=R, desc=f"mspost TRUMANS s{s_} C25x4 steer shard {i}/{TRU_NSH} (CPU, 생성 대기 포함)"))
         jobs.append(dict(id=f"mspost_tru_s{s_}_steerfin", cmd=f"cd {R} && {waitcmd(sid, hours=60)}{me} --stage trusteer --seed {s_} --cstage fullfin --shard 0 --nshard 1", mem_gb=0,
                          gpus="0123", prio=5, train=False, cwd=R, desc=f"mspost TRUMANS s{s_} steer fullfin"))
         if s_ == 42:
@@ -613,7 +614,7 @@ def st_enqueue_tru():
                 j = f"mspost_tru_s{s_}_j3_{part}{i}"; inf.append(j)
                 jobs.append(dict(id=j, cmd=f"cd {R} && {waitcmd([f'ms5tru_ours_s{s_}_infer_score'], hours=48)}{PV} -u {PIPE}/gj3/run.py --stage infer --data tru --part {part} --shard {i} "
                                            f"--seed {s_} --seglist {sl} --out {R}/tmp/gj3/C/ms{s_}/tru_{part}_s{i} --gpu {{GPU}} --batch 16", mem_gb=28, gpus="0123", prio=5,
-                                 train=False, cwd=R, desc=f"mspost TRUMANS 6k Ours + J3 s{s_} {part} shard {i}"))
+                                 train=False, cwd=R, desc=f"mspost TRUMANS Ours + J3 s{s_} {part} shard {i}"))
         jobs.append(dict(id=f"mspost_tru_s{s_}_j3comb", cmd=f"cd {R} && {waitcmd(inf, hours=60)}{PV} -u {PIPE}/gj3/run.py --stage combine --data tru --seed {s_} --allow_missing 99999",
                          mem_gb=0, gpus="0123", prio=5, train=False, cwd=R, desc=f"mspost TRUMANS J3 s{s_} 합치기 → tmp/gj3/eval/gj3_J3_tru_ms{s_}"))
     new = [j for j in jobs if j["id"] not in have]

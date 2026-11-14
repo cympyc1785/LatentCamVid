@@ -20,6 +20,7 @@ seed: 각 arm 의 seed 하나는 기존 SOTA 행 결과 재사용 (EXIST — Our
 출력: tmp/ms5/<set>/<arm>/s<seed>/{eval|...,mir,score,inv} · results/20261114_multiseed_{rc,cs,tru6k}/ (raw_arm_seed.csv · summary_mean_std.csv · diversity.json · config.json)"""
 import argparse, collections, csv, glob, importlib.util, itertools, json, os, subprocess, sys, time
 import numpy as np
+sys.path.insert(0, "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/scripts/eval"); import evsrc as _E   # [11-14] 기본 = 매니페스트 (LCV_NOLINK=0 이면 예전 symlink)
 
 R = "/data1/cympyc1785/LatentCamVid"; M = f"{R}/tmp/ms5"; RUNPY = f"{R}/camera_generation/pipelines/ms5/run.py"; DS = f"{R}/camera_generation/dataset"; LC = f"{R}/camera_generation/latentcam"
 DL = "/data1/cympyc1785/data/DynPose-LBM"; C6 = f"{DL}/latentcam_dynpose_v6_full"; EM = f"{LC}/eval_my"
@@ -161,7 +162,11 @@ def COR(): return f"{S['B']}/corpus"
 def GRAPH(): return f"{S['B']}/graph"
 def EVR(): return f"{S['B']}/eval"
 def SEG():
-    f0 = f"{COR()}/seg_list_dynpose_test.txt" if a.set != "tru" else TRU6K
+    sys.path.insert(0, f"{R}/camera_generation/dataset/cinesync"); import source as _CS
+    if _CS.use():   # [11-14] 기본 = CineSync split. tru = trackh01 전체 10,914 (사용자 "TRUMANS는 6K subset 쓰지 말고 전체"), LCV_DATA_SRC=legacy 면 예전 (tru = 6k)
+        f0 = _CS.seg_file({"rc": "recam_test", "cs": "cinescene_test", "tru": "trumans_trackh01"}[a.set])
+    else:
+        f0 = f"{COR()}/seg_list_dynpose_test.txt" if a.set != "tru" else TRU6K
     if not a.limit:
         return f0
     f = P("seg_smoke.txt"); os.makedirs(P(), exist_ok=True)
@@ -184,6 +189,15 @@ def prompts(v):
 
 def names():
     return [nm(l) for l in lines(SEG())]
+
+
+def SEG_TODO():
+    """[11-14 tru 6k→10,914] 생성 단계용 목록 = SEG() 중 이 arm·seed 의 pred 가 아직 없는 세그만 (이미 만든 것은 다시 안 만든다)."""
+    if a.limit:
+        return SEG()
+    e = ev(); todo = [l for l in lines(SEG()) if not os.path.isfile(f"{e}/test/{nm(l)}_transforms_pred.json")]
+    f = os.path.join(xb(), "seg_todo.txt"); os.makedirs(xb(), exist_ok=True); awrite(f, "\n".join(todo) + ("\n" if todo else ""))
+    return f
 
 
 def groups():
@@ -292,9 +306,9 @@ def infer_ours():
         def setv(flag, val):
             argv[argv.index(flag) + 1] = val
         setv("--sample-seed", str(a.seed)); setv("--out", out); setv("--gpu", a.gpu)
-        argv = [x if not x.startswith("test_seg_list=") else f"test_seg_list={SEG()}" for x in argv]; env = {}
+        argv = [x if not x.startswith("test_seg_list=") else f"test_seg_list={SEG_TODO()}" for x in argv]; env = {}
     else:   # = tmp/sotagap ours() (rc·cs Ours s42 eval_meta 와 같은 --set)
-        sets = [f"dl3dv_root={COR()}", f"meta_csv={COR()}/meta_dynpose.csv", f"train_seg_list={SEG()}", f"test_seg_list={SEG()}", f"prompts_file={S['prompts']}", "prompts_file_mix=null",
+        sets = [f"dl3dv_root={COR()}", f"meta_csv={COR()}/meta_dynpose.csv", f"train_seg_list={SEG_TODO()}", f"test_seg_list={SEG_TODO()}", f"prompts_file={S['prompts']}", "prompts_file_mix=null",
                 "text_emb_cache_path=null", "text_emb_cache_mix_path=null", "depth_vid_dense_dir=null", f"target_track_file={TRACK}", f"subject_box_file={BOX}"]
         argv = ["--run", f"results/{RUN_OURS}", "--ckpt", "last.pth", "--sample-seed", str(a.seed), "--gpu", a.gpu, "--out", out, "--skip-clatr", *sum([["--set", x] for x in sets], [])]
         env = {"PYTHONPATH": f"{LC}:{LC}/main", "EVAL_T5_DEVICE": "cpu", "OMP_NUM_THREADS": "16"}
@@ -304,7 +318,7 @@ def infer_ours():
 
 def infer_et_rel():
     if a.set == "tru":
-        R7 = _load("r970", f"{R970}/run.py"); R7.L = xb(); R7.log = log; R7.SPLIT = SEG(); os.makedirs(f"{xb()}/logs", exist_ok=True)
+        R7 = _load("r970", f"{R970}/run.py"); R7.L = xb(); R7.log = log; R7.SPLIT = SEG_TODO(); os.makedirs(f"{xb()}/logs", exist_ok=True)
         R7.sh = lambda tag, cmd, cwd=R, env=None: sh(tag, cmd, cwd, env)
         R7.etrel(argparse.Namespace(sfx="", text_dir=TAG_TRU, gpu=a.gpu, seed=a.seed)); return
     sg, _ = SG(); td = sg.tag_td(); ref0 = sg.REF(); sg.REF = lambda: ref0; sg.tag_td = lambda: td; sg.S.update(O=xb(), E=xb())
@@ -328,7 +342,7 @@ def st_etx():   # [GenDoP env] etss300 infer_x 를 이 세트·seed 로 (ckpt ss
 
 def infer_gd_rel():
     if a.set == "tru":
-        os.environ["R820_W"] = f"{xb()}/w820"; os.environ["R820_SA"] = SEG()
+        os.environ["R820_W"] = f"{xb()}/w820"; os.environ["R820_SA"] = SEG_TODO()
         R8 = _load("r820", f"{R}/camera_generation/pipelines/r820/run.py"); R8.TXT = TAG_TRU; R8.sh = lambda tag, cmd, gpu, env=None: sh(tag, cmd, DS, env)
         R8.gendop(a.gpu, seed=a.seed)
         R7 = _load("r970", f"{R970}/run.py"); R7.L = xb(); R7.log = log; R7.sh = lambda tag, cmd, cwd=R, env=None: sh(tag, cmd, cwd, env, gpu=False)
@@ -342,17 +356,17 @@ def infer_gd_rel():
 def infer_gdv54():
     GD = _load("gdv54", f"{R}/camera_generation/pipelines/gdv54/run.py"); GD.sh = lambda tag, cmd, cwd=DS, env=None: sh(tag, cmd, cwd, env)
     if a.set == "tru":
-        GD.gd(SEG(), f"{GD.W820}/gendop/text_motion", OURS_TRU, f"{R}/tmp/gdv54/tru/gendop/rgbd", GD.CACHE0, OURS_TRU, f"{C6}/dynpose", f"{xb()}/pred", ev(), seed=str(a.seed))
+        GD.gd(SEG_TODO(), f"{GD.W820}/gendop/text_motion", OURS_TRU, f"{R}/tmp/gdv54/tru/gendop/rgbd", GD.CACHE0, OURS_TRU, f"{C6}/dynpose", f"{xb()}/pred", ev(), seed=str(a.seed))
     else:
         g0 = f"{S['B']}/work/gendop"
-        GD.gd(SEG(), f"{g0}/text_motion", REF(), f"{g0}/rgbd", S["clip"], REF(), f"{COR()}/dynpose", f"{xb()}/pred", ev(), seed=str(a.seed))
+        GD.gd(SEG_TODO(), f"{g0}/text_motion", REF(), f"{g0}/rgbd", S["clip"], REF(), f"{COR()}/dynpose", f"{xb()}/pred", ev(), seed=str(a.seed))
     log(f"gdv54 test_valid {write_valid(ev())}")
 
 
 def r1002(tag, *x, ok_fail=False):
     data = a.set if a.set != "tru" else "tru"
     return sh(tag, [PV, "-u", f"{R1002}/run.py", "--src", "vlm", "--data", data, "--gpu", a.gpu, "--pred_file", pred_file(a.seed), "--tag", f"ms{a.seed}",
-                    *(["--split_list", SEG()] if a.set == "tru" else []), *x], cwd=R, gpu=False, ok_fail=ok_fail)
+                    *(["--split_list", SEG_TODO()] if a.set == "tru" else []), *x], cwd=R, gpu=False, ok_fail=ok_fail)
 
 
 def infer_pm3():   # VLM+MathPreset 혼합판 (r1002 mathgen = tmp/r943 mgen knob, 목록 밖 → 정지) — CPU
@@ -377,6 +391,8 @@ def infer_vlmfit():   # rc·cs: 틀린 preset 만 이 세트 graph 위에 fit (s
 
 def st_infer():
     assert not is_exist(a.arm, a.seed), f"{a.arm} s{a.seed} 는 기존 결과 재사용"
+    if not a.limit and not lines(SEG_TODO()):
+        log(f"infer {a.arm} s{a.seed}: 모든 세그 pred 있음 → 건너뜀"); return
     {"ours": infer_ours, "et_rel": infer_et_rel, "et_ss300": infer_et_ss300, "gd_rel": infer_gd_rel, "gdv54": infer_gdv54, "pm3": infer_pm3, "vlmfit": infer_vlmfit}[a.arm]()
 
 
@@ -392,10 +408,15 @@ def mirror():
                          ("_transforms_ref.json", f"{PTW}/{n}_transforms_ref.json" if f"{n}_transforms_ref.json" in newref else f"{ref}/test/{n}_transforms_ref.json"),
                          ("_caption.json", f"{ref}/test/{n}_caption.json")):
             q = f"{d}/test/{n}{suf}"
-            if not os.path.lexists(q):
+            if _E.nolink():
+                _E.put(d, n, suf, src)
+            elif not os.path.lexists(q):
                 os.symlink(os.path.realpath(src), q)
         ns.append(n)
-    open(f"{d}/test_valid.txt", "w").write("\n".join(ns) + "\n")
+    if _E.nolink():
+        _E.flush(d, ns)
+    else:
+        open(f"{d}/test_valid.txt", "w").write("\n".join(ns) + "\n")
     cache = f"{R970}/score/parts/ours_truall@vlm/ev_tru" if a.set == "tru" else ref   # caption CLIP 캐시 (같은 caption) — 다 있으면 링크, 없으면 clatr_score_dir 가 인코딩
     if all(os.path.isfile(f"{cache}/seq/test/{n}_caption.npy") for n in ns):
         for sub in ("seq", "token"):
@@ -405,22 +426,26 @@ def mirror():
 
 
 def st_score():
+    if a.set == "tru" and FULLTRU():
+        log("tru 전체판: arm·seed 별 채점은 st_scoreall 이 한 번에 (영상당 한 번)"); return
     if a.arm == "srccam" and a.set in ("rc", "cs") and not os.path.isfile(f"{ev()}/test_valid.txt"):
         sh("srccam", [PV, "-u", f"{R1002}/run.py", "--src", "vlm", "--data", a.set, "--stage", "srccam", "--gpu", a.gpu], cwd=R, gpu=False)
-    d, ns = mirror(); sc = f"{xb()}/score"; os.makedirs(sc, exist_ok=True); L_ = lab()
+    d, ns = mirror(); sc = SCD(); os.makedirs(sc, exist_ok=True); L_ = lab()
     sh("clatr", [PL, "scripts/eval/clatr_score_dir.py", f"{L_}={d}", "--ckpt", CLATR, "--standardization", "dynpose49_d200", "--force", "--out_json", f"{sc}/clatr.json"],
        cwd=LC, env={"PYTHONPATH": ".:main"})
     tagd = TAG_TRU if a.set == "tru" else S["tag_td"]
     sh("tagclatr", [PL, "tagclatr.py", "--arms", f"{L_}={d}", "--texts", "tag", "--gpu", a.gpu, "--tag_dir", tagd], cwd=f"{R}/tmp/r931", gpu=False)
     if a.set == "tru":
-        e = ev()
+        e = ev()   # [11-14 사용자 "전체 10,914 한 번에, 영상당 한 번"] tru 는 score_full 에 전체를 한 번에 (6k 판 score 는 안 씀)
+        sl = f"{sc}/seg_list.txt"; awrite(sl, "\n".join(f"dynpose/{n[len('dynpose_'):].rsplit('_', 1)[0]}/{n.rsplit('_', 1)[1]}" for n in ns) + "\n")
+        es = f"{sc}/ents_sc.txt"; sel = set(ns); awrite(es, "\n".join(n for n in lines(ents("sc")) if n in sel) + "\n")
         sh("scene", [PV, "-u", "camera_generation/pipelines/r878/run.py", "score", "--tag", L_, "--arms", f"{L_}@vlm={e}", "--score_work", f"{sc}/r878", "--res", f"{sc}/res", "--stages", "split,scene,table",
-                     "--ckpts", "v6vlm", "--sif", "0", "--mesh", "1", "--clatr_full", "0", "--coll", "esdf", "--gpu", a.gpu, "--scene_workers", "8", "--seg_list", SEG()], cwd=R, gpu=False)
+                     "--ckpts", "v6vlm", "--sif", "0", "--mesh", "1", "--clatr_full", "0", "--coll", "esdf", "--gpu", a.gpu, "--scene_workers", "8", "--seg_list", sl], cwd=R, gpu=False)
         open(f"{sc}/arms_box.txt", "w").write(f"{L_}={e}\n")
-        sh("boxsif", [PV, "-u", "eval/box_sif.py", "--arms_file", f"{sc}/arms_box.txt", "--entries", ents("sc"), "--out", f"{sc}/boxsif", "--workers", "16"], gpu=False)
+        sh("boxsif", [PV, "-u", "eval/box_sif.py", "--arms_file", f"{sc}/arms_box.txt", "--entries", es, "--out", f"{sc}/boxsif", "--workers", "16"], gpu=False)
         sh("meshsif", [PV, "-u", "eval/scene_score.py", "--arm", f"{L_}@vlm={e}", "--out", f"{sc}/meshsif", "--mesh_meta_recon", "1", "--graph_root", f"{DS}/out_trumans",
                        "--eval_data", "/data1/cympyc1785/data/TRUMANS-Lite", "--corpus", C6, "--prompts_name", "prompts_vlmfin.json", "--ref_eval_dir", OURS_TRU, "--coll", "",
-                       "--sif", "mesh", "--entries", ents("sc"), "--workers", "8"], env={"OMP_NUM_THREADS": "8"})
+                       "--sif", "mesh", "--entries", es, "--workers", "8"], env={"OMP_NUM_THREADS": "8"})
         return
     sh("scene", [PV, "-u", "eval/scene_score.py", "--arm", f"{L_}={d}", "--out", f"{sc}/scene", "--graph_root", GRAPH(), "--eval_data", EVR(), "--corpus", COR(),
                  "--prompts_name", S["prompts"], "--ref_eval_dir", REF(), "--coll", "esdf", "--sif", "", "--workers", "4"], env={"OMP_NUM_THREADS": "8"})
@@ -440,9 +465,13 @@ def inv_old(arm, seed):
     return v
 
 
+def INVD(arm=None, seed=None):
+    return f"{xb(arm, seed)}/inv_full" if (a.set == "tru" and FULLTRU()) else f"{xb(arm, seed)}/inv"
+
+
 def inv_all(arm, seed):
-    v = inv_old(arm, seed)
-    for f in sorted(glob.glob(f"{xb(arm, seed)}/inv/c*/rows.csv")):
+    v = {} if (a.set == "tru" and FULLTRU()) else inv_old(arm, seed)   # tru 전체판: 영상당 한 번 새로 (6k 판 재사용 안 함)
+    for f in sorted(glob.glob(f"{INVD(arm, seed)}/c*/rows.csv")) + sorted(glob.glob(P("inv_all", "c*", "rows.csv"))):
         for r in csv.DictReader(open(f)):
             if r["arm"] == lab(arm, seed) and r["inview_mean"] not in ("", "None", "nan"):
                 v.setdefault(r["name"], float(r["inview_mean"]))
@@ -450,9 +479,12 @@ def inv_all(arm, seed):
 
 
 def st_inv():
-    have = inv_old(a.arm, a.seed); e = ev()
+    if a.set == "tru" and FULLTRU():
+        log("tru 전체판: SiF visible 은 st_invall 이 모든 arm·seed 를 영상당 한 번에"); return
+    have = {} if (a.set == "tru" and FULLTRU()) else inv_old(a.arm, a.seed); e = ev()
     miss = [n for n in lines(ents("sc")) if n not in have and os.path.isfile(f"{e}/test/{n}_transforms_pred.json")]
-    ch = miss[a.part:: a.nparts]; d = f"{xb()}/inv"; os.makedirs(d, exist_ok=True)
+    vids = sorted({n[len("dynpose_"):].rsplit("_", 1)[0] for n in miss}); mine = set(vids[a.part:: a.nparts])   # [11-14] 조각을 영상 단위로 (영상당 한 번 연다)
+    ch = [n for n in miss if n[len("dynpose_"):].rsplit("_", 1)[0] in mine]; d = INVD(); os.makedirs(d, exist_ok=True)
     log(f"inv 재사용 {len(have)} · 빠진 {len(miss)} · 이 조각 {len(ch)} ({a.part}/{a.nparts})")
     if not ch:
         return
@@ -461,6 +493,60 @@ def st_inv():
           ["--graph_root", GRAPH(), "--eval_data", EVR(), "--corpus", COR(), "--prompts_name", S["prompts"], "--cloud_source", "memory"])
     sh(f"inv{a.part}", [PV, "-u", "eval/subject_inview.py", "--arm", f"{lab()}={e}", "--ref_eval_dir", REF(), "--entries", ef, "--out", f"{d}/c{a.part}", "--gpu", a.gpu,
                         "--workers", "1", "--threads", "4", *ex], env={"OMP_NUM_THREADS": "4"}, gpu=False)
+
+
+def PAIRS():
+    """채점할 (arm, seed) 전부 — 생성 arm × seed + GT·Source (ref)."""
+    return [(x, s_) for x in ARMS[a.set] for s_ in seeds_of(x)] + [(x, "ref") for x in REFS]
+
+
+def st_scoreall():
+    """[11-14 사용자 "속도"·"영상당 한 번"] tru: 모든 arm·seed 를 프로세스 하나씩으로 — CLaTr 추출 1 회 로드 · tagclatr 1 회 · r878 esdf+mesh / box_sif / mesh SiF 는
+    장면을 한 번 열고 모든 arm 을 채점. 결과 = P('score_all'), row() 가 label 로 거른다."""
+    sc = P("score_all"); os.makedirs(sc, exist_ok=True); mir, evs, ok = [], [], []
+    for x, s_ in PAIRS():
+        a.arm, a.seed = x, s_
+        try:
+            d, ns = mirror()
+        except Exception as ex:   # noqa: BLE001
+            log(f"scoreall {x} s{s_} 건너뜀: {ex}"); continue
+        if not ns:
+            log(f"scoreall {x} s{s_} pred 없음 → 건너뜀"); continue
+        L_ = lab(x, s_); mir.append(f"{L_}={d}"); evs.append(f"{L_}@vlm={ev(x, s_)}"); ok.append((x, s_))
+    log(f"scoreall {len(ok)} arm·seed: {ok}")
+    sh("clatr_all", [PL, "scripts/eval/clatr_score_dir.py", *mir, "--ckpt", CLATR, "--standardization", "dynpose49_d200", "--force", "--out_json", f"{sc}/clatr.json"],
+       cwd=LC, env={"PYTHONPATH": ".:main"})
+    sh("tagclatr_all", [PL, "tagclatr.py", "--arms", ",".join(mir), "--texts", "tag", "--gpu", a.gpu, "--tag_dir", TAG_TRU if a.set == "tru" else S["tag_td"]], cwd=f"{R}/tmp/r931", gpu=False)
+    if a.set != "tru":
+        return
+    open(f"{sc}/arms_vlm.txt", "w").write("\n".join(evs) + "\n")
+    open(f"{sc}/arms_box.txt", "w").write("\n".join(x.replace("@vlm=", "=") for x in evs) + "\n")
+    sh("scene_all", [PV, "-u", "camera_generation/pipelines/r878/run.py", "score", "--tag", f"ms5tru_all", "--arms", ",".join(evs), "--score_work", f"{sc}/r878", "--res", f"{sc}/res",
+                     "--stages", "split,scene,table", "--ckpts", "v6vlm", "--sif", "0", "--mesh", "1", "--clatr_full", "0", "--coll", "esdf", "--gpu", a.gpu, "--scene_workers", "16",
+                     "--seg_list", SEG()], cwd=R, gpu=False)
+    sh("boxsif_all", [PV, "-u", "eval/box_sif.py", "--arms_file", f"{sc}/arms_box.txt", "--entries", ents("sc"), "--out", f"{sc}/boxsif", "--workers", "24"], gpu=False)
+    sh("meshsif_all", [PV, "-u", "eval/scene_score.py", "--arms_file", f"{sc}/arms_vlm.txt", "--out", f"{sc}/meshsif", "--mesh_meta_recon", "1", "--graph_root", f"{DS}/out_trumans",
+                       "--eval_data", "/data1/cympyc1785/data/TRUMANS-Lite", "--corpus", C6, "--prompts_name", "prompts_vlmfin.json", "--ref_eval_dir", OURS_TRU, "--coll", "",
+                       "--sif", "mesh", "--entries", ents("sc"), "--workers", "16"], env={"OMP_NUM_THREADS": "4"})
+
+
+def st_invall():
+    """[11-14] SiF visible: 모든 arm·seed 를 subject_inview 한 프로세스에 (장면 점군을 영상당 한 번 만들고 arm 전부 채점). 조각 = 영상 단위 (--part/--nparts)."""
+    arms = []
+    for x, s_ in PAIRS():
+        e = ev(x, s_)
+        if os.path.isdir(e):
+            arms += ["--arm", f"{lab(x, s_)}={e}"]
+    G = groups(); ns = lines(ents("sc")); vids = sorted({n[len("dynpose_"):].rsplit("_", 1)[0] for n in ns}); mine = set(vids[a.part:: a.nparts])
+    ch = [n for n in ns if n[len("dynpose_"):].rsplit("_", 1)[0] in mine]; d = P("inv_all"); os.makedirs(d, exist_ok=True)
+    if os.path.isfile(f"{d}/c{a.part}/rows.csv"):
+        log(f"invall c{a.part} 있음"); return
+    ef = f"{d}/ents_{a.part}of{a.nparts}.txt"; open(ef, "w").write("\n".join(ch) + "\n")
+    ex = (["--tru", "1", "--cloud_source", "memory", "--graph_root", f"{DS}/out_trumans", "--eval_data", "/data1/cympyc1785/data/TRUMANS-Lite"] if a.set == "tru" else
+          ["--graph_root", GRAPH(), "--eval_data", EVR(), "--corpus", COR(), "--prompts_name", S["prompts"], "--cloud_source", "memory"])
+    log(f"invall c{a.part}/{a.nparts}: 영상 {len(mine)} · 세그 {len(ch)} · arm {len(arms) // 2}")
+    sh(f"invall{a.part}", [PV, "-u", "eval/subject_inview.py", *arms, "--ref_eval_dir", REF(), "--entries", ef, "--out", f"{d}/c{a.part}", "--gpu", a.gpu,
+                           "--workers", "2", "--threads", "8", *ex], env={"OMP_NUM_THREADS": "8"}, gpu=False)
 
 
 # ------------------------------------------------------------------ diversity · table
@@ -499,11 +585,45 @@ def st_div():
 
 
 J = lambda f: json.load(open(f)) if os.path.isfile(f) else {}
+
+
+def SCD(arm=None, s=None):
+    """채점 폴더. [11-14] tru + CineSync 전체 목록 (10,914) = score_full (6k 판 score 와 섞지 않음), 그 밖 = score (예전 그대로)."""
+    return P("score_all") if (a.set == "tru" and FULLTRU()) else f"{xb(arm, s)}/score"   # tru 전체판 = 모든 arm·seed 를 한 번에 (st_scoreall)
+
+
+def FULLTRU():
+    sys.path.insert(0, f"{R}/camera_generation/dataset/cinesync"); import source as _CS
+    return _CS.use()
+
+
+def tru_dirs(arm, s):
+    return [SCD(arm, s)]
+
+
+def tru_rows(arm, s, rel, filt, reader="csv"):
+    out, seen = [], set()
+    for d in tru_dirs(arm, s):
+        p = f"{d}/{rel}"
+        if not os.path.isfile(p):
+            continue
+        rows = list(csv.DictReader(open(p))) if reader == "csv" else J(p).get("rows", [])
+        for r in rows:
+            k = (r.get("name") or r.get("entry"))
+            if filt(r) and k not in seen:
+                seen.add(k); out.append(r)
+    return out
+
+
+def tru_scored(arm, s):
+    """이미 scene esdf 채점이 끝난 세그 (원래 score 폴더 + score_add)."""
+    L_ = lab(arm, s)
+    return {r["entry"] for r in tru_rows(arm, s, "r878/tru/scene_vlm/coll_esdf/per_entry.csv", lambda r: r["arm"] == f"{L_}@vlm")}
 Mn = lambda xs: (float(np.mean(xs)) if len(xs) else None)
 
 
 def row(arm, s):
-    sc = f"{xb(arm, s)}/score"; L_ = lab(arm, s); G = groups(); keep = set(names())
+    sc = SCD(arm, s); L_ = lab(arm, s); G = groups(); keep = set(names())
     c = J(f"{sc}/clatr.json"); c = c.get(L_) or (list(c.values())[0] if c else {})
     if not c:
         raise FileNotFoundError(f"{sc}/clatr.json")
@@ -511,12 +631,11 @@ def row(arm, s):
     if a.set == "tru":
         pf = f"{R}/tmp/r931/ev/{L_}@tag/preds_pcf.csv"
         tg = Mn([float(r["captions/score"]) for r in csv.DictReader(open(pf)) if r["filename"][5:-len("_transforms_ref.")] in keep]) if os.path.isfile(pf) else None
-        B = [r for r in csv.DictReader(open(f"{sc}/boxsif/rows.csv")) if r["arm"] == L_ and r["name"] in keep]
-        Ms = [r for r in J(f"{sc}/meshsif/sifmesh/chunk_all.json").get("rows", []) if r["arm"] == f"{L_}@vlm" and r["name"] in keep]
+        B = tru_rows(arm, s, "boxsif/rows.csv", lambda r: r["arm"] == L_ and r["name"] in keep)   # [11-14] score + score_add 합침
+        Ms = tru_rows(arm, s, "meshsif/sifmesh/chunk_all.json", lambda r: r["arm"] == f"{L_}@vlm" and r["name"] in keep, reader="json")
         cc, ncs = [], []
         for m in ("esdf", "mesh"):
-            pf2 = f"{sc}/r878/tru/scene_vlm/coll_{m}/per_entry.csv"
-            Xr = [r for r in csv.DictReader(open(pf2)) if not r.get("error") and r["arm"] == f"{L_}@vlm" and r["entry"] in keep] if os.path.isfile(pf2) else []
+            Xr = tru_rows(arm, s, f"r878/tru/scene_vlm/coll_{m}/per_entry.csv", lambda r: not r.get("error") and r["arm"] == f"{L_}@vlm" and r["entry"] in keep)
             ncs.append(len(Xr)); cc += [Mn([float(r["coll_any"]) for r in Xr]), Mn([float(float(r["coll_static_frac"]) > 0) for r in Xr]), Mn([float(float(r["coll_dyn_frac"]) > 0) for r in Xr])]
         return dict(n=c.get("n"), FD=c.get("clatr/fcd"), Coverage=c.get("clatr/coverage"), CLaTr=c.get("clatr/clatr_score"), CLaTr_Tag=tg, F1=c.get("captions/fscore"),
                     SiF_rate=Mn([float(r["sif_rate_b80"]) for r in B]), SiF_frac=Mn([float(r["sif_frac_b80"]) for r in B]), SiF_vis_sc=Mn(list(iv.values())), SiF_vis_la=Mn(la),

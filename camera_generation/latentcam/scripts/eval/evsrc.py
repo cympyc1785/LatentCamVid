@@ -24,8 +24,33 @@ _cache = {}
 
 
 def nolink():
-    """드라이버가 symlink 대신 매니페스트를 쓸지 (env LCV_NOLINK=1). 기본 = 예전처럼 symlink."""
-    return os.environ.get("LCV_NOLINK", "0") not in ("", "0")
+    """드라이버가 symlink 대신 매니페스트를 쓸지. [11-14 사용자 "평가할 때 symlink가 계속 늘어나서 문제"] 기본 = 매니페스트 (파일 수 안 늘림).
+    예전 symlink 방식은 env LCV_NOLINK=0 으로 명시할 때만."""
+    return os.environ.get("LCV_NOLINK", "1") not in ("", "0")
+
+
+_PENDING = {}
+_KIND = {"_transforms_pred.json": "pred", "_transforms_ref.json": "ref", "_caption.json": "caption", "pred": "pred", "ref": "ref", "caption": "caption"}
+
+
+def put(d, name, kind, src):
+    """[11-14] symlink 하나 대신 기록만 (같은 프로세스 안에서 flush(d) 가 매니페스트로 쓴다). kind = pred|ref|caption 또는 접미사."""
+    _PENDING.setdefault(osp.abspath(str(d)), {}).setdefault(_KIND[kind], {})[name] = osp.realpath(src)
+
+
+def flush(d, names_, valid="same"):
+    """put 으로 모은 경로 + 이 폴더에 이미 있는 실파일·옛 symlink (realpath) 로 매니페스트를 쓴다. valid="same" 이면 test_valid = names_."""
+    d = osp.abspath(str(d)); rec = _PENDING.pop(d, {}); srcmap = {k: {} for k in ("pred", "ref", "caption")}
+    for n in names_:
+        for kind in srcmap:
+            p = rec.get(kind, {}).get(n)
+            if p is None:
+                own = osp.join(d, "test", n + SUF[kind])
+                if osp.lexists(own):
+                    p = osp.realpath(own)
+            if p is not None:
+                srcmap[kind][n] = p
+    return write_paths(d, names_, srcmap, valid=list(names_) if valid == "same" else valid)
 
 
 def load(d):

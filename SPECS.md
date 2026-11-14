@@ -234,3 +234,18 @@
 | 파일 | 채점 job 은 `LCV_NOLINK=1` (symlink 금지, evsrc 매니페스트). 결과는 run_id 폴더, 예측·지표는 §3 보존 |
 | 파일 수 가드 | project 파일 수가 4,970 만 넘으면 배정기가 새 job 을 멈춘다 (한도 5,000 만) |
 | 학습 | GPU 당 학습 최대 2, 학습은 gpuq 가 아니라 screen train1~4 (EXPERIMENTS.log · watch.md 기록) |
+
+## 6. 평가·추론 표준 진입점 (2026-11-14 사용자 "표준화된 데이터 위에서 표준화된 평가 및 추론 파이프라인")
+
+> 이 섹션이 답하는 질문: "v6 · TRUMANS · ReCam · CineScene 의 단일/multi-seed 추론·steer·J3·채점은 어떤 드라이버로, 어떤 데이터·폴더 규약으로 돌리나?"
+
+| 규약 | 내용 |
+|---|---|
+| 세그 목록 | CineSync `splits/<name>.txt` 만 읽는다 — `camera_generation/dataset/cinesync/source.py` (`seg_file(name)` → `dynpose/<v>/<k>` 목록, env `LCV_DATA_SRC=cinesync` 기본, `legacy` = 예전 코퍼스 목록). 세트 ↔ split: v6 = `v6_test` (6,027) · TRUMANS = `trumans_trackh01` (10,914, 6k subset 폐기) · ReCam = `recam_test` (600) · CineScene = `cinescene_test` (600). 11-14 대조: v6·rc·cs 는 예전 목록과 줄 순서까지 같다 |
+| 무거운 입력 | 코퍼스 da3 · graph/cloud · recon 은 CineSync `meta.json src` 가 가리키는 원 경로 그대로 (v1 형식, §1.6 — 복사는 정리 단계에서) |
+| eval 폴더 | **symlink 를 만들지 않는다.** pred·ref·caption 을 다른 폴더에서 가져오는 view 는 `scripts/eval/evsrc.py` 매니페스트 (`evsrc.json`, `put`/`flush`/`write_paths`) 하나. `evsrc.nolink()` 기본 = 참 (예전 symlink 는 `LCV_NOLINK=0` 을 명시할 때만). 읽는 쪽 (clatr_score_dir · box_sif · subject_inview · scene_score · tagclatr) 은 `evsrc.path` 로 따라간다. 11-14 대조: 같은 50 세그를 매니페스트 view 와 symlink view 로 CLaTr (μ 잠재) · box_sif 채점 → 전 지표 동일 |
+| 단일 seed 표 · 세그 교체/보충 | `pipelines/segswap/run.py --config configs/<set>.json` (바뀐 세그만 생성·steer·채점 → 기존 세그별 결과와 병합). config `split` = CineSync split, 시작 때 세그 집합이 split 과 같은지 확인 |
+| multi-seed (생성·pre 채점) | `pipelines/ms5/run.py --set v6|rc|cs|tru` (+ `ms5/xset.py`). 생성은 `SEG_TODO` (pred 없는 세그만). TRUMANS 채점은 `--stage scoreall` (모든 arm·seed 를 프로세스 하나 · 장면 영상당 한 번) · `--stage invall --part i --nparts n` (SiF visible, 영상 단위 조각, 모든 arm·seed) |
+| multi-seed (steer·J3 후 지표 · diversity) | `pipelines/mspost/run.py` (camsteer C25x4 · gj3 J3 seed 별, 6 행 표, diversity = camera space APD/Var `--stage divpos`) |
+| CLaTr 결정성 | CLaTr 추출은 기본이 잠재 **샘플링** 이라 같은 입력을 다시 돌려도 FD·Coverage·caption P/R/F 가 흔들린다 (50 세그 실측: FD 1411.99 vs 1402.76, F1 0.0339 vs 0.0393). 대조·diversity 는 `CLATR_EXTRA="+model.sample_mean=true"` (μ, 재현 동일) |
+| 처리량 | 모델 상주: arm 여러 개를 한 프로세스 (`swap_scores.py --jobs`, `clatr_score_dir.py` 여러 `label=dir`, tagclatr `--arms` 목록). CPU job 은 gpuq `mem_gb 0` (GPU 여유와 무관하게 올라감). GPU 유휴 판단은 `nvidia-smi pmon` SM% (query-gpu utilization 은 여기서 틀리게 나온다) |

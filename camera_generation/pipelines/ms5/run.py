@@ -17,6 +17,7 @@ arm (기존 드라이버를 _load 해서 seed·출력 폴더만 바꿔 끼운다
 사용: python camera_generation/pipelines/ms5/run.py --arm ours --seed 1 --stage infer --part 0 --nparts 3 --gpu 0 [--limit 30 = smoke: tmp/ms5/smoke/ 아래로만]"""
 import argparse, csv, glob, importlib.util, json, os, shutil, subprocess, sys, time
 import numpy as np
+sys.path.insert(0, "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/scripts/eval"); import evsrc as _E   # [11-14] 기본 = 매니페스트 (LCV_NOLINK=0 이면 예전 symlink)
 
 R = "/data1/cympyc1785/LatentCamVid"; M = f"{R}/tmp/ms5"; DS = f"{R}/camera_generation/dataset"; LC = f"{R}/camera_generation/latentcam"
 DL = "/data1/cympyc1785/data/DynPose-LBM"; C6 = f"{DL}/latentcam_dynpose_v6_full"; V6 = f"{C6}/seg_list_dynpose_test_v6.txt"
@@ -105,7 +106,8 @@ def _load(name, path):   # = camera_generation/pipelines/gdv54/run.py _load (__m
 
 
 def v6_lines():
-    return [l.strip() for l in open(V6) if l.strip()]
+    sys.path.insert(0, "/data1/cympyc1785/LatentCamVid/camera_generation/dataset/cinesync"); import source as _CS   # [11-14] 기본 = CineSync splits/v6_test (줄 순서까지 같음), LCV_DATA_SRC=legacy 면 예전 목록
+    return [l.strip() for l in open(_CS.seg_file("v6_test") if _CS.use() else V6) if l.strip()]
 
 
 def shard_file():
@@ -144,9 +146,14 @@ def st_prep():
         for l in v6_lines():
             _, v, k = l.split("/"); nm = f"dynpose_{v}_{k}"; src = os.path.realpath(f"{OURS42}/test/{nm}_transforms_ref.json")
             for suf, s in (("_transforms_pred.json", src), ("_transforms_ref.json", src), ("_caption.json", os.path.realpath(f"{OURS42}/test/{nm}_caption.json"))):
-                if not os.path.lexists(f"{g}/test/{nm}{suf}"):
+                if _E.nolink():
+                    _E.put(g, nm, suf, s)
+                elif not os.path.lexists(f"{g}/test/{nm}{suf}"):
                     os.symlink(s, f"{g}/test/{nm}{suf}")
-        log(f"prep GT eval {write_valid(g)} → {g}")
+        if _E.nolink():
+            ns_ = [f"dynpose_{l.split('/')[1]}_{l.split('/')[2]}" for l in v6_lines()]; _E.flush(g, ns_); log(f"prep GT eval (매니페스트) {len(ns_)} → {g}")
+        else:
+            log(f"prep GT eval {write_valid(g)} → {g}")
 
 
 # ------------------------------------------------------------------ infer
@@ -261,8 +268,13 @@ def smoke_ref(ref):
         _, v, k = l.split("/")
         for f in glob.glob(f"{ref}/test/dynpose_{v}_{k}_*"):
             q = f"{d}/test/{os.path.basename(f)}"
-            if not os.path.lexists(q):
+            b_ = os.path.basename(f); suf_ = next((x for x in _E.SUF.values() if b_.endswith(x)), None)
+            if _E.nolink():
+                if suf_: _E.put(d, b_[:-len(suf_)], suf_, f)
+            elif not os.path.lexists(q):
                 os.symlink(os.path.realpath(f), q)
+    if _E.nolink():
+        _E.flush(d, [f"dynpose_{l.split('/')[1]}_{l.split('/')[2]}" for l in v6_lines()[: a.limit]]); return d
     write_valid(d); return d
 
 
@@ -287,10 +299,25 @@ def st_inview():   # SiF visible (subject_inview) — [11-13 사용자 확정] s
                   "--out", f"{M}/inview/{lab()}/c{a.part}", "--gpu", a.gpu, "--workers", str(a.inv_workers), "--threads", "4"], env={"OMP_NUM_THREADS": "4"}, gpu=False)
 
 
+def st_invall():
+    """[11-14 사용자 "속도"] SiF visible 을 arm·seed 여러 개 한 프로세스로 — 조각 = 영상 단위 (--part/--nparts), 장면 점군을 영상당 한 번 열고 --pairs 의 arm 전부 채점.
+    예전 st_inview 는 (arm, seed) 마다 entry 를 섞어 나눠서 모든 조각이 거의 모든 영상을 다시 열었다. 출력 {M}/inview_all/c<part>/rows.csv (label = lab(arm, seed))."""
+    pairs = [tuple(x.split(":")) for x in a.pairs.split(",") if x]
+    arms = sum([["--arm", f"{lab(x, int(s_))}={ev(x, int(s_))}"] for x, s_ in pairs], [])
+    ents = open(INV_ENTS).read().split(); vids = sorted({n[len("dynpose_"):].rsplit("_", 1)[0] for n in ents}); mine = set(vids[a.part:: a.nparts])
+    ch = [n for n in ents if n[len("dynpose_"):].rsplit("_", 1)[0] in mine]; d = f"{M}/inview_all"; os.makedirs(d, exist_ok=True)
+    if os.path.isfile(f"{d}/c{a.part}/rows.csv"):
+        log(f"invall c{a.part} 있음"); return
+    ef = f"{d}/ents_p{a.part}of{a.nparts}.txt"; open(ef, "w").write("\n".join(ch) + "\n"); log(f"invall c{a.part}/{a.nparts} 영상 {len(mine)} 세그 {len(ch)} arm {len(pairs)}")
+    sh("invall", [PV, "-u", "eval/subject_inview.py", *arms, "--ref_eval_dir", OURS42, "--entries", ef, "--out", f"{d}/c{a.part}", "--gpu", a.gpu,
+                  "--workers", str(a.inv_workers), "--threads", "4"], env={"OMP_NUM_THREADS": "4"}, gpu=False)
+
+
 def inv_rows(arm, s):
-    """(arm, seed) 의 SiF visible {name: inview_mean} — 기존 전체 판 재사용 (INV_REUSE) 또는 이 드라이버 조각 ({M}/inview/<lab>/c*)."""
+    """(arm, seed) 의 SiF visible {name: inview_mean} — 기존 전체 판 재사용 (INV_REUSE) 또는 이 드라이버 조각 ({M}/inview/<lab>/c*) · 묶음 조각 ({M}/inview_all/c*)."""
     pat, label = INV_REUSE.get((arm, s), (f"{M}/inview/{lab(arm, s)}/c*/rows.csv", lab(arm, s)))
-    return {r["name"]: float(r["inview_mean"]) for f in sorted(glob.glob(pat)) for r in csv.DictReader(open(f))
+    fs = sorted(glob.glob(pat)) + ([] if (arm, s) in INV_REUSE else sorted(glob.glob(f"{M}/inview_all/c*/rows.csv")))
+    return {r["name"]: float(r["inview_mean"]) for f in fs for r in csv.DictReader(open(f))
             if r["arm"] == label and r["inview_mean"] not in ("", "None", "nan")}
 
 
@@ -539,7 +566,7 @@ def st_invenqueue():
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("--arm", default="ours", choices=ARMS + REFS); ap.add_argument("--seed", default="42")
-    ap.add_argument("--inv_workers", type=int, default=1); ap.add_argument("--prio", type=int, default=22)   # [11-13] inview 워커 · invenqueue prio
+    ap.add_argument("--inv_workers", type=int, default=1); ap.add_argument("--pairs", default=""); ap.add_argument("--prio", type=int, default=22)   # [11-13] inview 워커 · invenqueue prio
     ap.add_argument("--stage", required=True); ap.add_argument("--gpu", default="0"); ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--part", type=int, default=0); ap.add_argument("--nparts", type=int, default=1); ap.add_argument("--bs", type=int, default=0)
     ap.add_argument("--seeds", default="42,0,1"); ap.add_argument("--set", default="v6", choices=["v6", "rc", "cs", "tru"]); ap.add_argument("--dry", action="store_true")   # [11-14 ms5x] rc·cs·tru = camera_generation/pipelines/ms5/xset.py (v6 = 아래 그대로)

@@ -283,5 +283,6 @@
   }
  ],
  "steer_na": {},
- "steer_na_why": "[11-14 사용자] E.T. 는 생성된 시작 카메라 그대로, grid 밖 = 충돌 아님 → raw 값 (0.00) 그대로 표기"
+ "steer_na_why": "[11-14 사용자] E.T. 는 생성된 시작 카메라 그대로, grid 밖 = 충돌 아님 → raw 값 (0.00) 그대로 표기",
+ "split": "cinescene_test"
 }

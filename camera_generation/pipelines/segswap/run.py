@@ -483,6 +483,13 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("--config", required=True); ap.add_argument("--stage", required=True); ap.add_argument("--gpu", default="1")
     ap.add_argument("--rows", default=""); ap.add_argument("--swap_workers", type=int, default=6); ap.add_argument("--gpus", default="", help="score: 행별 scene·box·inview 를 이 GPU 들에 병렬 (예 0,1,2; 비우면 --gpu 하나로 순서대로)"); ap.add_argument("--div_mu", action="store_true", help="div: μ 잠재 (sample_mean) 로 600 세그 다시 추출"); ap.add_argument("--sanity", action="store_true", help="merge: 바뀐 세그 없이 (add·drop 없음) 기존 표 값 재현 확인")
     a = ap.parse_args(); C = json.load(open(a.config))
+    if C.get("split"):   # [11-14 표준화] 세트 세그 목록 = CineSync split (SPECS §1·§6). 이 표의 세그 = 그 split 인지 시작할 때 확인한다 (다르면 멈춤)
+        sys.path.insert(0, "/data1/cympyc1785/LatentCamVid/camera_generation/dataset/cinesync"); import source as _CS
+        if _CS.use() and C.get("split_check_ref"):
+            _sp = {f"dynpose_{l.split('/')[1]}_{l.split('/')[2]}" for l in _CS.split_lines(C["split"])}
+            _rf = set(open(C["split_check_ref"]).read().split()); _drop = set(C.get("drop", [])); _new = {f"dynpose_{l.split('/')[1]}_{l.split('/')[2]}" for l in open(C["seg_new"]).read().split()}
+            _u = (_rf - _drop) | _new
+            assert _u == _sp, f"segswap 세그 ({len(_u)}) ≠ CineSync {C['split']} ({len(_sp)}): 빠짐 {sorted(_sp - _u)[:3]} 남음 {sorted(_u - _sp)[:3]}"
     assert a.gpu in (open(f"{R}/tmp/gpuq/allowed").read().strip() or "0123"), "GPU allowed 밖"
     if a.sanity: C["drop"] = []
     for s in a.stage.split(","):

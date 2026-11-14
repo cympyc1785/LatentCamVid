@@ -497,5 +497,7 @@
   }
  ],
  "steer_na": {},
- "steer_na_why": "[11-14 사용자] E.T. 는 생성된 시작 카메라 그대로, grid 밖 = 충돌 아님 → raw 값 (0.00) 그대로 표기"
+ "steer_na_why": "[11-14 사용자] E.T. 는 생성된 시작 카메라 그대로, grid 밖 = 충돌 아님 → raw 값 (0.00) 그대로 표기",
+ "split": "recam_test",
+ "split_check_ref": "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/eval_my/r998_rc_first49_x600_relab/ours_s42/test_valid.txt"
 }

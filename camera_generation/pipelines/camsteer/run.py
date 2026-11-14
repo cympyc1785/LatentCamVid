@@ -34,14 +34,23 @@ def _evp(d, n, suf):   # [11-14 mspost] eval 폴더 d 의 세그 n 파일 — ev
     return evsrc.path(d, n, {"_transforms_pred.json": "pred", "_transforms_ref.json": "ref", "_caption.json": "caption"}[suf])
 
 
+def _ev():
+    sys.path.insert(0, f"{LC}/scripts/eval"); import evsrc
+    return evsrc
+
+
 def link_eval(dst, pred_src_of, names, side=OURS):
-    """pred = pred_src_of(n) 폴더의 것 (symlink), ref·caption = side (Ours v6 eval, VLM caption) 의 것."""
-    os.makedirs(f"{dst}/test", exist_ok=True)
+    """pred = pred_src_of(n) 폴더의 것, ref·caption = side (Ours v6 eval, VLM caption) 의 것. [11-14] 기본 = evsrc 매니페스트 (LCV_NOLINK=0 이면 예전 symlink)."""
+    os.makedirs(f"{dst}/test", exist_ok=True); E = _ev()
     for n in names:
         for suf, s in (("_transforms_pred.json", pred_src_of(n)), ("_transforms_ref.json", side), ("_caption.json", side)):
             q = f"{dst}/test/{n}{suf}"
-            if not os.path.lexists(q):
+            if E.nolink():
+                E.put(dst, n, suf, _evp(s, n, suf))
+            elif not os.path.lexists(q):
                 os.symlink(os.path.realpath(_evp(s, n, suf)), q)
+    if E.nolink():
+        E.flush(dst, names); return
     open(f"{dst}/test_valid.txt", "w").write("\n".join(names) + "\n")
 
 
@@ -140,6 +149,8 @@ def steer(a, names=None, src=None, out=None, eta=None, jobs=None, nit=None, spec
                 if ac:   # 바뀐 것만 새 파일, 나머지는 원본 symlink
                     j = dict(j); j["frames"] = [{**f, "transform_matrix": m[k].tolist()} for k, f in enumerate(j["frames"])]
                     json.dump(j, open(q, "w"))
+                elif _ev().nolink():
+                    _ev().put(o, n, "pred", _evp(s, n, "_transforms_pred.json"))
                 else:
                     os.symlink(os.path.realpath(f"{s}/test/{n}_transforms_pred.json"), q)
     miss = sum(bank.get(vid(n)) is None for n in names); metas = {}
@@ -147,9 +158,14 @@ def steer(a, names=None, src=None, out=None, eta=None, jobs=None, nit=None, spec
         for n in names:
             for suf in ("_transforms_ref.json", "_caption.json"):
                 q = f"{o}/test/{n}{suf}"
-                if not os.path.lexists(q):
+                if _ev().nolink():
+                    _ev().put(o, n, suf, _evp(OURS, n, suf))
+                elif not os.path.lexists(q):
                     os.symlink(os.path.realpath(f"{OURS}/test/{n}{suf}"), q)
-        open(f"{o}/test_valid.txt", "w").write("\n".join(names) + "\n")
+        if _ev().nolink():
+            _ev().flush(o, names)
+        else:
+            open(f"{o}/test_valid.txt", "w").write("\n".join(names) + "\n")
         r = R_[o]; na = sum(r["acts"].values())
         meta = dict(src=s, eta=e, n_iter=NIT[o], lam=SPC[o], iters_used_batches=r["stats"].get("iters_used"), n=len(names), act=na, no_scene=miss, compute_s=round(r["comp"], 2), ms_per_traj=1000 * r["comp"] / len(names),
                     ms_per_act=1000 * r["comp"] / max(na, 1), scene_load_s_shared=round(tload, 1), n_jobs_sharing_load=len(jobs), device=str(dev), bs=a.bs,
@@ -204,9 +220,14 @@ def srccam(a):
         json.dump(rj, open(f"{o}/test/{n}_transforms_pred.json", "w"))
         for suf in ("_transforms_ref.json", "_caption.json"):
             q = f"{o}/test/{n}{suf}"
-            if not os.path.lexists(q):
+            if _ev().nolink():
+                _ev().put(o, n, suf, _evp(OURS, n, suf))
+            elif not os.path.lexists(q):
                 os.symlink(os.path.realpath(f"{OURS}/test/{n}{suf}"), q)
-    open(f"{o}/test_valid.txt", "w").write("\n".join(ns) + "\n")
+    if _ev().nolink():
+        _ev().flush(o, ns)
+    else:
+        open(f"{o}/test_valid.txt", "w").write("\n".join(ns) + "\n")
     log(f"srccam {len(ns)} → {o}")
 
 
@@ -345,7 +366,7 @@ def full(a):
                     os.remove(q)
                 if ac:
                     j = dict(j); j["frames"] = [{**f, "transform_matrix": m[k].tolist()} for k, f in enumerate(j["frames"])]; json.dump(j, open(q, "w")); M[x]["acts"].append(n)
-                else:
+                elif not _ev().nolink():   # [11-14] 매니페스트 모드: 안 바뀐 세그는 파일을 안 만들고 fullfin 이 원 pred 를 가리킨다
                     os.symlink(os.path.realpath(_pp(FARMS[x], n)), q)
         if (i // a.bs) % 20 == 0:
             log(f"full s{a.shard} {i + len(nb)}/{len(ns)} load {tl:.0f}s " + " ".join(f"{x}:{len(M[x]['acts'])}" for x in arms_))
@@ -362,12 +383,21 @@ def fullfin(a):
         assert sum(len(s_["names"]) for s_ in sh) == len(ns), (x, sum(len(s_["names"]) for s_ in sh))
         if not MS5_MODE:   # [11-14] ms5 모드는 pre = ms5 원 eval 폴더라 따로 안 만든다
             link_eval(f"{FULL}/{x}__pre", lambda n, s_=FARMS[x]: s_, ns, side=OURS)
+        E = _ev()
         for n in ns:
+            if E.nolink():
+                own = f"{o}/test/{n}_transforms_pred.json"
+                E.put(o, n, "pred", own if (os.path.isfile(own) and not os.path.islink(own)) else _pp(FARMS[x], n))
             for suf in ("_transforms_ref.json", "_caption.json"):
                 q = f"{o}/test/{n}{suf}"
-                if not os.path.lexists(q):
+                if E.nolink():
+                    E.put(o, n, suf, _evp(OURS, n, suf))
+                elif not os.path.lexists(q):
                     os.symlink(os.path.realpath(_evp(OURS, n, suf)), q)   # [11-14 mspost] OURS 가 매니페스트여도
-        open(f"{o}/test_valid.txt", "w").write("\n".join(ns) + "\n")
+        if E.nolink():
+            E.flush(o, ns)
+        else:
+            open(f"{o}/test_valid.txt", "w").write("\n".join(ns) + "\n")
         act = [n for s_ in sh for n in s_["act_names"]]; comp = sum(s_["compute_s"] for s_ in sh)
         json.dump(dict(cfg="C25x4@r1f1", eta=a.eta * FCFG["k"] / FCFG["n_iter"], n_iter=FCFG["n_iter"], lam=FCFG["sp"], n=len(ns), act=len(act), compute_s=comp,
                        ms_per_act=1000 * comp / max(len(act), 1), act_names=act), open(f"{o}/steer_meta.json", "w"), indent=1)

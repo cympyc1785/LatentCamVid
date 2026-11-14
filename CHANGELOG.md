@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- `pipelines/mspost/run.py`: multi-seed 를 steer·J3 적용 뒤 지표로 (seed 별 steer · J3 · 바뀐 세그만 재채점 · 6 행 표, VLM+fitting 따로) + diversity 평균 잠재 (`+model.sample_mean=true`) 판. `gj3` seed≠42 분기·TRUMANS 대조 폴더 수정, `camsteer` evsrc OURS 따라가기, `ms5/xset.py` job 명령을 승격 경로로·rc/cs prio 90.
 - `pipelines/segswap/run.py` (+ configs `rc_x600_relab.json`·`cs_x600.json`): "일부 세그만 바뀐" 표 갱신 드라이버 — 바뀐 세그만 생성·steer·채점 → 기존 세그별 결과와 병합 → 표·diversity. ReCam rc24s130_1→rc24s33_2 교체, CineScene 59 세그 보충에 사용 (무교체 병합이 기존 Ours 행을 그대로 재현).
 - 행별 드라이버 옵션 분기 (기본 동작 그대로): `sotagap`·`etss300`·`gdv54`·`r1002`·`gj3`·`camsteer` 의 기준 eval 폴더·세그 목록·출력 태그 지정, `swap_scores.py --jobs` (여러 arm 을 한 프로세스로 병합), `clatr_score_dir.py` `CLATR_EXTRA` (추가 override, 예 `+model.sample_mean=true`).
 - `cinesync/usvista.py` `pgen`: Vista 렌더를 `--shards` 개 프로세스로 병렬, inference 는 모델 1 회 로드.

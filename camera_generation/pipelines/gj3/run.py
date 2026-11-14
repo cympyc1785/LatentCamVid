@@ -139,7 +139,7 @@ def combine(a):
             if os.path.isfile(f"{q}/test_valid.txt"):
                 src.update({n: q for n in open(f"{q}/test_valid.txt").read().split()})
     names = [n for n in map(ent, segs(d)) if n in src]; bad, p10 = [], []
-    base = _base_src(d) if a.seed == 42 else {n: f"{R}/tmp/ms5/ours/s{a.seed}/eval" for n in names}   # [11-14] seed≠42: 대조·NaN 대체 = 같은 seed 의 ms5 Ours 생성 결과
+    base = _base_src(d) if a.seed == 42 else {n: (f"{R}/tmp/ms5/tru/ours/s{a.seed}/eval" if d == "tru" else f"{R}/tmp/ms5/ours/s{a.seed}/eval") for n in names}   # [11-14] seed≠42: 대조·NaN 대체 = 같은 seed 의 ms5 Ours 생성 결과 (tru = ms5 xset tru 폴더)
     for n in names:
         P = _P(src[n], n)
         if not np.isfinite(P).all():

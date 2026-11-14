@@ -21,7 +21,7 @@ seed: 각 arm 의 seed 하나는 기존 SOTA 행 결과 재사용 (EXIST — Our
 import argparse, collections, csv, glob, importlib.util, itertools, json, os, subprocess, sys, time
 import numpy as np
 
-R = "/data1/cympyc1785/LatentCamVid"; M = f"{R}/tmp/ms5"; DS = f"{R}/camera_generation/dataset"; LC = f"{R}/camera_generation/latentcam"
+R = "/data1/cympyc1785/LatentCamVid"; M = f"{R}/tmp/ms5"; RUNPY = f"{R}/camera_generation/pipelines/ms5/run.py"; DS = f"{R}/camera_generation/dataset"; LC = f"{R}/camera_generation/latentcam"
 DL = "/data1/cympyc1785/data/DynPose-LBM"; C6 = f"{DL}/latentcam_dynpose_v6_full"; EM = f"{LC}/eval_my"
 PG, PV, PL = (f"/data1/cympyc1785/miniconda3/envs/{e}/bin/python" for e in ("GenDoP", "vista4d", "latentcam"))
 RUN_OURS = "20261109_223712_dsv6only_vlm_nodyn_nodrop_TSG_molmo2_l21_noprobe_fm_vaeCrepenclin_zstd_track3d_box3d_mmdit_dense_dp_trackxattn_oc"
@@ -40,9 +40,9 @@ TRACK, BOX = "target_track_oc_relab.npz", "subject_box_oc_relab.npz"
 X_RC, X_CS = "r998_rc_first49_x600", "cs_first49_x600"
 SETS = {
     "rc": dict(B=f"/data1/cympyc1785/data/{X_RC}", E=f"{EM}/{X_RC}_relab", prompts="prompts_vlm_relab.json", tag_td=f"{R}/tmp/r998/sota_{X_RC}/text_tag",
-               clip=f"{R}/tmp/r998/sota_{X_RC}_relab/clip8x8", out=f"{R}/results/20261114_multiseed_rc", title="ReCamMaster (x600 relab)", prio=21, port=22051, r981="_rc"),
+               clip=f"{R}/tmp/r998/sota_{X_RC}_relab/clip8x8", out=f"{R}/results/20261114_multiseed_rc", title="ReCamMaster (x600 relab)", prio=90, port=22051, r981="_rc"),
     "cs": dict(B=f"/data1/cympyc1785/data/{X_CS}", E=f"{EM}/{X_CS}", prompts="prompts_vlm.json", tag_td=f"{R}/tmp/r998/sota_{X_CS}/text_tag",
-               clip=f"{R}/tmp/gdv54/cs/clip8x8", out=f"{R}/results/20261114_multiseed_cs", title="CineScene (n600 relabel2)", prio=21, port=22052, r981="_cs"),
+               clip=f"{R}/tmp/gdv54/cs/clip8x8", out=f"{R}/results/20261114_multiseed_cs", title="CineScene (n600 relabel2)", prio=90, port=22052, r981="_cs"),
     "tru": dict(out=f"{R}/results/20261114_multiseed_tru6k", title="TRUMANS trackh01 6k subset (ptworld)", prio=23, port=22053, r981="_tru6k"),
 }
 ARMS = {"rc": ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "pm3", "vlmfit"], "cs": ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "pm3", "vlmfit"],
@@ -317,7 +317,7 @@ def infer_et_ss300():
         ES = _load("etss300", f"{R}/camera_generation/pipelines/etss300/run.py"); ES.a = argparse.Namespace(set="tru", tagx="", gpu=a.gpu, seed=a.seed, limit=0)
         ES.D = lambda *x: os.path.join(xb(), *x); ES.sh = lambda tag, cmd, cwd=DS, env=None: sh(tag, cmd, cwd, env); ES.log = log
         ES.st_infer(); return   # 데이터 폴더 전량 (truall) 추론 → 채점은 6k 목록만
-    sh("infer", [PG, "-u", f"{M}/run.py", "--set", a.set, "--arm", "et_ss300", "--seed", str(a.seed), "--stage", "etx", "--gpu", a.gpu, "--limit", str(a.limit)], cwd=R, gpu=False)   # DIRECTOR = GenDoP env
+    sh("infer", [PG, "-u", f"{RUNPY}", "--set", a.set, "--arm", "et_ss300", "--seed", str(a.seed), "--stage", "etx", "--gpu", a.gpu, "--limit", str(a.limit)], cwd=R, gpu=False)   # DIRECTOR = GenDoP env
     log(f"et_ss300 test_valid {write_valid(ev())}")
 
 
@@ -629,7 +629,7 @@ def st_smoke():
 def plan_jobs():
     """세트의 job 목록 + 의존 (deps = rc 0 필요 · soft = 끝나기만). bash 대기 루프 대신 st_pump 가 의존이 풀린 job 만 queue.jsonl 에 넣는다
     (대기 job 이 배정기 메모리 예약을 잡아 다른 job 을 막지 않게)."""
-    PY = f"{PL} -u {M}/run.py --set {a.set}"; jobs = []; pr = S["prio"]
+    PY = f"{PL} -u {RUNPY} --set {a.set}"; jobs = []; pr = S["prio"]
 
     def job(i, cmd, mem, desc, deps=(), soft=()):
         jobs.append(dict(id=i, cmd=cmd, mem_gb=mem, gpus=GPUS, prio=pr, train=False, cwd=R, desc=desc, _deps=list(deps), _soft=list(soft)))
@@ -701,12 +701,12 @@ def st_enqueue():   # pump job 하나만 넣는다 (CPU, mem 1) — 나머지는
             print(j["id"], j["mem_gb"], "deps", j["_deps"][:3], "soft", len(j["_soft"]), j["cmd"][-110:])
         log(f"enqueue (dry) pump + {len(jobs)} job"); return
     if SMOKE_ID not in _qids():
-        sj = dict(id=SMOKE_ID, cmd=f"{PL} -u {M}/run.py --set rc --stage smoke --limit 12 --gpu {{GPU}}", mem_gb=46, gpus=GPUS, prio=19, train=False, cwd=R,
+        sj = dict(id=SMOKE_ID, cmd=f"{PL} -u {RUNPY} --set rc --stage smoke --limit 12 --gpu {{GPU}}", mem_gb=46, gpus=GPUS, prio=19, train=False, cwd=R,
                   desc="ms5x (rc·cs·tru) smoke — rc·tru 12 세그 생성·채점·inview, 통과해야 pump 가 본 job 을 넣음")
         open(f"{Q}/queue.jsonl", "a").write(json.dumps(sj, ensure_ascii=False) + "\n"); log(f"enqueue {SMOKE_ID}")
     if pid in _qids():
         log(f"{pid} 이미 있음"); return
-    pj = dict(id=pid, cmd=f"{PL} -u {M}/run.py --set {a.set} --stage pump --gpu {{GPU}}", mem_gb=1, gpus=GPUS, prio=S["prio"], train=False, cwd=R,
+    pj = dict(id=pid, cmd=f"{PL} -u {RUNPY} --set {a.set} --stage pump --gpu {{GPU}}", mem_gb=1, gpus=GPUS, prio=S["prio"], train=False, cwd=R,
               desc=f"ms5 {a.set} 의존 펌프 ({len(jobs)} job 을 의존이 풀릴 때 queue 에 넣음, GPU 안 씀)")
     open(f"{Q}/queue.jsonl", "a").write(json.dumps(pj, ensure_ascii=False) + "\n"); log(f"enqueue {pid} (관리 job {len(jobs)})")
 

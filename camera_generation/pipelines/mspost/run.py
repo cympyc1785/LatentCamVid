@@ -1,0 +1,631 @@
+"""이 코드가 답하는 질문: multi-seed (42·0·1) 생성 결과에 steering (baseline = C25x4, Ours = J3) 을 적용한 뒤 SOTA 지표 (mean ± std over seeds) 는 얼마인가?
+
+[11-14 사용자] "diversity 지표 자체는 생성한 거에서 재도 sota 표의 metric 들은 steering 적용 후로 재야" · "끝나면 바로 Multi-seed 로 넘어가고 … steering 까지 해야하고".
+세트 rc · cs (ms5 xset 경로 규칙). seed 마다:
+  view  : arm 별 pre 예측 매니페스트 (evsrc, symlink 없음) — 세트 현재 목록 (corpus seg_list_dynpose_test) 전부. ms5 seed 폴더에 없는 세그 (rc 교체 세그 rc24s33_2) 는
+          segswap 작업 폴더 (tmp/segswap/<set>) 의 같은 arm·seed 예측에서. REF view = 원래 Ours s42 + segswap ref_new.
+  steer : camsteer --swap_json (FULL = <W>/s<s>/steer, FARMS = view, OURS = REF view) --stage full (shard) · fullfin → <arm>__C25x4 + steer_meta act_names
+  j3    : gj3 xinfer --seed s (seed≠42: --sample-seed s · --batch-size 32 · --noise-per-entry = ms5 Ours seed s 와 같은 x_T) → tmp/gj3/C/ms<s>/<set>_all ;
+          seed 42 = 기존 gj3 eval/gj3_J3_<set> (+ segswap j3 새 세그)
+  post  : segswap 엔진 (camera_generation/pipelines/segswap/run.py 의 score·merge, 같은 swap_scores --jobs 병합) 을 seed config 로:
+          행 = <arm>_st (base = ms5 seed s pre 세그별 채점, 바뀐 세그 = steer act ∪ 세트 새 세그) · j3 (base = Ours seed s, 바뀐 세그 = J3≠Ours ∪ 새 세그), drop = 세트 drop
+  table : seed 별 merged.json → mean ± std (FD · Coverage · CLaTr-Tag · F1 · ESDF all/static/dyn · SiF visible sc/look_at %) → results/20261114_multiseed/<set>_post.csv
+  enqueue: 위 job 들을 tmp/gpuq/queue.jsonl 에 의존 대기 명령으로
+사용: python camera_generation/pipelines/mspost/run.py --set rc --stage view,enqueue      (job 안에서: --stage steer|j3|post --seed s [--shard i --nshard n])
+"""
+import argparse, csv, glob, importlib.util, json, os, subprocess, sys, time
+
+import numpy as np
+
+R = "/data1/cympyc1785/LatentCamVid"; PIPE = f"{R}/camera_generation/pipelines"; LC = f"{R}/camera_generation/latentcam"
+PL, PV = (f"/data1/cympyc1785/miniconda3/envs/{e}/bin/python" for e in ("latentcam", "vista4d"))
+O = f"{R}/tmp/mspost"; RES = f"{R}/results/20261114_multiseed"; Q = f"{R}/tmp/gpuq"
+CLATR_V6VLM = f"{LC}/main/evaluate/CLaTr/results/clatr_dynpose_v6_full_vlm/2026-11-06-15-42-37/trajectory-clip/70aw7py9/checkpoints/last.ckpt"
+SEEDS = [42, 0, 1]; BASE_ARMS = ["et_rel", "et_ss300", "gd_rel", "gdv54", "pm3", "vlmfit"]
+LABEL = {"et_rel": "E.T. release + steer", "et_ss300": "E.T. CineSync A+OBB + steer", "gd_rel": "GenDoP release + steer", "gdv54": "GenDoP 영상 CineSync + steer",
+         "pm3": "VLM+MathPreset + steer", "vlmfit": "VLM+fitting (참고) + steer", "j3": "Ours + J3"}
+NSHARD = 4
+a = None
+
+
+def W(*x):
+    return os.path.join(O, a.set, *x)
+
+
+def log(m):
+    m = time.strftime("[%m-%d %H:%M] ") + f"[{a.set} s{getattr(a, 'seed', '')}] " + m; print(m, flush=True)
+    os.makedirs(W(), exist_ok=True); open(W("run.log"), "a").write(m + "\n")
+
+
+def J(p, d=None):
+    return json.load(open(p)) if os.path.isfile(p) else d
+
+
+def _load(name, path):
+    sp = importlib.util.spec_from_file_location(name, path); m = importlib.util.module_from_spec(sp)
+    exec(compile(open(path).read().split('\nif __name__ == "__main__":')[0], path, "exec"), m.__dict__); return m
+
+
+_MEMO = {}
+
+
+def XS():   # 모듈 1 회 적재 (세그마다 다시 읽지 않는다)
+    if "xs" not in _MEMO:
+        X = _load("xset", f"{PIPE}/ms5/xset.py"); X.a = argparse.Namespace(set=a.set, arm="ours", seed=42, limit=0); X.S = X.SETS[a.set]; _MEMO["xs"] = X
+    return _MEMO["xs"]
+
+
+def SWC():
+    """segswap 세트 config (rc: 교체 · cs: 추가 59) — 새 세그 · drop · ref_new · 행별 새 세그 예측 폴더."""
+    if "swc" not in _MEMO:
+        _MEMO["swc"] = J(f"{PIPE}/segswap/configs/{ {'rc': 'rc_x600_relab', 'cs': 'cs_x600'}[a.set] }.json")
+    return _MEMO["swc"]
+
+
+def evsrc():
+    sys.path.insert(0, f"{LC}/scripts/eval"); import evsrc as E   # noqa: E402
+    return E
+
+
+def names():
+    if "names" not in _MEMO:
+        if a.set == "v6":
+            _MEMO["names"] = ["dynpose_" + "_".join(l.split("/")[1:]) for l in V6().v6_lines()]
+        else:
+            X = XS(); _MEMO["names"] = [X.nm(l) for l in open(X.SEG()).read().split() if l.strip()]
+    return _MEMO["names"]
+
+
+def swap_new():
+    c = SWC(); f = c.get("seg_new")
+    return [f"dynpose_{l.split('/')[1]}_{l.split('/')[2]}" for l in open(f).read().split()] if f and os.path.isfile(f) else []
+
+
+# ---------------------------------------------------------------- view
+SUBDIR = {"et_rel": "etrel_tag", "et_ss300": "etAbox_ss300", "gd_rel": "gdrel_tag", "gdv54": "gdv54", "ours": "eval", "pm3": "*", "vlmfit": "*"}
+
+
+def extra_pred(arm, s, n):
+    """ms5 seed 폴더에 없는 세그 n 의 예측: segswap seed 생성 (ms/<arm>/s<s>) → (seed = 기존 단일 seed 행이면) segswap 행 폴더 → r943·r1002 _ms<s> segswap 판."""
+    c = SWC(); w = c["work"]; E = evsrc()
+    pats = [f"{w}/ms/{arm}/s{s}/*/test/{n}_transforms_pred.json", f"{w}/ms/{arm}/s{s}/test/{n}_transforms_pred.json"]
+    X = XS()
+    if (arm, s) in X.EXIST[a.set]:
+        r = next((r for r in c["rows"] if r["key"] == ("ours" if arm == "ours" else arm)), None)
+        if r and r.get("new"):
+            d = r["new"].replace("{W}", w); p = E.path(d, n, "pred")
+            if os.path.isfile(p): return p
+    if arm == "pm3": pats.append(f"{R}/tmp/r943/eval/PresetMath3_vlm_{a.set}_ms{s}*segswap*/test/{n}_transforms_pred.json")
+    if arm == "vlmfit": pats.append(f"{R}/tmp/r1002/eval/VLMFit_{a.set}_r1002_ms{s}*segswap*/test/{n}_transforms_pred.json")
+    for p in pats:
+        g = sorted(glob.glob(p))
+        if g: return g[0]
+    return None
+
+
+def ref_of(n, kind):
+    E = evsrc(); X = XS(); c = SWC()
+    for d in (X.REF(), c.get("ref_new")):
+        if d:
+            p = E.path(d, n, kind)
+            if os.path.isfile(p): return os.path.realpath(p)
+    return None
+
+
+def build_view(arm, s, out):
+    """arm·seed 의 pre 예측 매니페스트 (세트 목록 전부, 없는 세그는 빼고 보고)."""
+    E = evsrc(); X = XS(); X.a.arm, X.a.seed = arm, s; d = X.ev(arm, s); ns = names(); sm = {k: {} for k in ("pred", "ref", "caption")}; miss = []
+    for n in ns:
+        p = E.path(d, n, "pred") if os.path.isdir(d) else ""
+        p = p if p and os.path.isfile(p) else extra_pred(arm, s, n)
+        r_, c_ = ref_of(n, "ref"), ref_of(n, "caption")
+        if not (p and r_ and c_):
+            miss.append(n); continue
+        sm["pred"][n], sm["ref"][n], sm["caption"][n] = os.path.realpath(p), r_, c_
+    ok = sorted(sm["pred"]); os.makedirs(out, exist_ok=True); E.write_paths(out, ok, sm, valid=ok)
+    return len(ok), miss
+
+
+def st_view():
+    E = evsrc(); ns = names()
+    rv = W("view", "REF"); sm = {k: {n: ref_of(n, "ref" if k != "caption" else "caption") for n in ns} for k in ("ref", "caption")}; sm["pred"] = dict(sm["ref"])
+    ok = sorted(n for n in ns if all(sm[k][n] for k in sm)); os.makedirs(rv, exist_ok=True); E.write_paths(rv, ok, {k: {n: sm[k][n] for n in ok} for k in sm}, valid=ok)
+    rep = {"REF": len(ok)}
+    for s in SEEDS:
+        for arm in BASE_ARMS + ["ours"]:
+            n_, miss = build_view(arm, s, W("view", f"{arm}_s{s}")); rep[f"{arm}_s{s}"] = dict(n=n_, missing=miss[:5], n_missing=len(miss))
+    json.dump(rep, open(W("view", "report.json"), "w"), indent=1); log(f"view {json.dumps({k: (v if isinstance(v, int) else v['n']) for k, v in rep.items()})}")
+
+
+def ready(s, arms=BASE_ARMS):
+    rep = J(W("view", "report.json"), {}); full = len(names())
+    return all(rep.get(f"{x}_s{s}", {}).get("n") == full for x in arms)
+
+
+# ---------------------------------------------------------------- steer
+def steer_full():
+    return W(f"s{a.seed}", "steer")
+
+
+def st_steer():
+    """seed 하나 · shard 하나 (CPU). view 가 세트 전부를 덮어야 시작 (아니면 rc 4 → 배정기 재시도)."""
+    arms_ = a.farms.split(",") if a.farms else BASE_ARMS
+    ns = names(); farms = {x: W("view", f"{x}_s{a.seed}") for x in arms_}
+    for it in range(72):   # segswap seed 생성 (새 세그) 이 늦게 끝날 수 있어 5 분마다 view 다시 (최대 6 h) — rc 4 재시도 3 회 한도에 안 걸리게 job 안에서 기다린다
+        miss = {}
+        for x in arms_:
+            if a.shard == 0 and a.cstage == "full":   # view 를 쓰는 건 shard 0 하나 (동시 쓰기 방지), 나머지는 읽어서 확인만
+                n_, m_ = build_view(x, a.seed, farms[x]); m_ = len(m_)
+            else:
+                E = evsrc(); E._cache.clear(); m_ = sum(1 for n in ns if not os.path.isfile(E.path(farms[x], n, "pred"))) if os.path.isfile(f"{farms[x]}/evsrc.json") else len(ns)
+            if m_: miss[x] = m_
+        if not miss: break
+        log(f"steer 대기 ({it}): view 미완 {miss}"); time.sleep(300)
+    else:
+        raise SystemExit(4)
+    full = steer_full(); os.makedirs(full, exist_ok=True); open(f"{full}/names.txt", "w").write("\n".join(sorted(ns)) + "\n")
+    json.dump(dict(full=full, farms=farms, names_file=f"{full}/names.txt", ours=W("view", "REF")), open(f"{full}/swap.json", "w"), indent=1)
+    allf = {x: W("view", f"{x}_s{a.seed}") for x in BASE_ARMS}   # swap.json 은 arm 전부 (fullfin 이 a.farms 만 본다)
+    json.dump(dict(full=full, farms=allf, names_file=f"{full}/names.txt", ours=W("view", "REF")), open(f"{full}/swap.json", "w"), indent=1)
+    rc = subprocess.call([PL, "-u", f"{PIPE}/camsteer/run.py", "--set", a.set, "--stage", a.cstage, "--farms", ",".join(arms_), "--eta", "0.5764", "--bs", "32",
+                          "--shard", str(a.shard), "--nshard", str(a.nshard), "--swap_json", f"{full}/swap.json", "--gpu", "0"],
+                         cwd=f"{R}/tmp/camsteer", env={**os.environ, "CUDA_VISIBLE_DEVICES": "", "OMP_NUM_THREADS": "8"},
+                         stdout=open(W(f"s{a.seed}", f"steer_{a.cstage}_{a.shard}_{'+'.join(arms_)[:30]}.log"), "w"), stderr=subprocess.STDOUT)
+    log(f"steer {a.cstage} shard {a.shard}/{a.nshard} rc={rc}"); raise SystemExit(rc)
+
+
+# ---------------------------------------------------------------- J3
+def j3_dir(s):
+    return f"{R}/tmp/gj3/C/ms{s}/{a.set}_all"
+
+
+def st_j3():
+    sl = XS().SEG()
+    rc = subprocess.call([PL, "-u", f"{PIPE}/gj3/run.py", "--stage", "xinfer", "--data", a.set, "--part", "all" if a.set == "rc" else "fill", "--seed", str(a.seed), "--gpu", a.gpu,
+                          "--seglist", sl, "--out", j3_dir(a.seed)], cwd=R, env={**os.environ, "CUDA_VISIBLE_DEVICES": a.gpu},
+                         stdout=open(W(f"s{a.seed}", "j3.log"), "w"), stderr=subprocess.STDOUT)
+    log(f"j3 rc={rc}"); raise SystemExit(rc)
+
+
+def j3_view(s):
+    """J3 예측 view: seed 42 = gj3 eval/gj3_J3_<set> (+ segswap j3) · 그 밖 = j3_dir(s). ref·caption = REF."""
+    E = evsrc(); ns = names(); out = W("view", f"j3_s{s}"); c = SWC()
+    srcs = [f"{R}/tmp/gj3/eval/gj3_J3_{a.set}", f"{c['work']}/C/j3"] if s == 42 else [j3_dir(s)]
+    sm = {k: {} for k in ("pred", "ref", "caption")}
+    for n in ns:
+        p = next((E.path(d, n, "pred") for d in srcs if os.path.isfile(E.path(d, n, "pred"))), None)
+        r_, c_ = ref_of(n, "ref"), ref_of(n, "caption")
+        if p and r_ and c_:
+            sm["pred"][n], sm["ref"][n], sm["caption"][n] = os.path.realpath(p), r_, c_
+    ok = sorted(sm["pred"]); os.makedirs(out, exist_ok=True); E.write_paths(out, ok, sm, valid=ok); return out, ok
+
+
+def j3_changed(s):
+    """J3 ≠ Ours (같은 seed) 세그 — 위치 차 프레임 평균 > 1e-6 (나머지는 Ours pre 채점 그대로)."""
+    E = evsrc(); jv, ok = j3_view(s); ov = W("view", f"ours_s{s}"); ch = []
+    mats = lambda p: np.array([f["transform_matrix"] for f in json.load(open(p))["frames"]], np.float64)
+    for n in ok:
+        po = E.path(ov, n, "pred")
+        if not os.path.isfile(po): ch.append(n); continue
+        A, B = mats(E.path(jv, n, "pred")), mats(po)
+        if A.shape != B.shape or not np.isfinite(A).all() or np.abs(A - B).max() > 1e-6: ch.append(n)
+    f = W(f"s{s}", "j3_changed.txt"); os.makedirs(os.path.dirname(f), exist_ok=True); open(f, "w").write("\n".join(ch) + "\n"); return f, len(ch), len(ok)
+
+
+# ---------------------------------------------------------------- post (segswap 엔진)
+def base_src(arm, s):
+    """ms5 seed s 의 pre 세그별 채점 (xset st_score·st_inv 규칙) → segswap base dict. inview = inv_all 을 한 파일로 (라벨 lab)."""
+    X = XS(); X.a.arm, X.a.seed = arm, s; L_ = X.lab(arm, s); xb = X.xb(arm, s)
+    iv = X.inv_all(arm, s); f = W(f"s{s}", "base", f"{arm}_inv.csv"); os.makedirs(os.path.dirname(f), exist_ok=True)
+    with open(f, "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=["scene", "name", "arm", "inview_mean"]); w.writeheader()
+        for n, v in sorted(iv.items()):
+            w.writerow(dict(scene=n[len("dynpose_"):].rsplit("_", 1)[0], name=n, arm=L_, inview_mean=v))
+    return dict(preds=f"{xb}/mir/preds.npy", tag_preds=f"{R}/tmp/r931/ev/{L_}@tag/preds.npy", coll=[f"{xb}/score/scene/coll_esdf/per_entry.csv", L_],
+                box=[f"{xb}/score/boxsif/rows.csv", L_], inv=[f, L_])
+
+
+def seed_config(s):
+    c = SWC(); w = W(f"s{s}", "sw"); rows = []
+    for x in BASE_ARMS:
+        rows.append(dict(key=f"{x}_st", label=LABEL[x], new=f"{steer_full_s(s)}/{x}__C25x4", names=f"act+new:{steer_full_s(s)}/{x}__C25x4/steer_meta.json", base=base_src(x, s)))
+    jf, nch, nall = j3_changed(s)
+    rows.append(dict(key="j3", label=LABEL["j3"], new=W("view", f"j3_s{s}"), names=f"list+new:{jf}", base=base_src("ours", s)))
+    cfg = {k: c[k] for k in ("set", "corpus", "graph", "eval_data", "prompts", "track_file", "box_file") if k in c}
+    X = XS()
+    cfg.update(work=w, res=W(f"s{s}", "res"), seg_new=c.get("seg_new") if a.set == "rc" else "", ref_new=W("view", "REF"), drop=c.get("drop", []) if a.set == "rc" else [],
+               tagpre=f"mspost_{a.set}_s{s}", tag_dir=X.S["tag_td"], rows=rows, _why=f"mspost seed {s}: steer/J3 후 지표, J3 바뀐 세그 {nch}/{nall}")
+    f = W(f"s{s}", "segswap_cfg.json"); os.makedirs(os.path.dirname(f), exist_ok=True); json.dump(cfg, open(f, "w"), indent=1, ensure_ascii=False); return f
+
+
+def steer_full_s(s):
+    return W(f"s{s}", "steer")
+
+
+
+# ---------------------------------------------------------------- v6 (ms5 run.py 규칙: base = tmp/ms5/<arm>/s<s> · r878 채점 · steer = tmp/camsteer/ms5/v6/s<s> · J3 = tmp/gj3/eval/gj3_J3_v6_ms<s>)
+V6_GRAPH = f"{R}/camera_generation/dataset/out_dynpose_v5nd"; V6_ED = "/data1/cympyc1785/data/DynPose-100K-nd"
+J3_V6_OFFICIAL = f"{R}/results/20261113_guidance_j3_official"
+
+
+def base_src_v6(arm, s):
+    M_ = V6(); M_.a.arm, M_.a.seed = arm, s; b = M_.base(arm, s); L_ = M_.lab(arm, s)
+    iv = M_.inv_rows(arm, s); f = W(f"s{s}", "base", f"{arm}_inv.csv"); os.makedirs(os.path.dirname(f), exist_ok=True)
+    with open(f, "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=["scene", "name", "arm", "inview_mean"]); w.writeheader()
+        for n, v in sorted(iv.items()):
+            w.writerow(dict(scene=n[len("dynpose_"):].rsplit("_", 1)[0], name=n, arm=f"{L_}@vlm", inview_mean=v))
+    return dict(preds=f"{b}/score/parts/{L_}@vlm/ev_v6/preds.npy", tag_preds=f"{R}/tmp/r931/ev/{M_.tagname(arm, s)}@tag/preds.npy",
+                coll=[f"{b}/score/v6/scene_vlm/coll_esdf/per_entry.csv", f"{L_}@vlm"], box=[f"{b}/boxsif/rows.csv", f"{L_}@vlm"], inv=[f, f"{L_}@vlm"])
+
+
+def j3_changed_v6(s):
+    E = evsrc(); M_ = V6(); M_.a.arm, M_.a.seed = "ours", s; od = M_.ev("ours", s); jd = f"{R}/tmp/gj3/eval/gj3_J3_v6_ms{s}"; ns = names(); ch = []
+    mats = lambda p: np.array([fr["transform_matrix"] for fr in json.load(open(p))["frames"]], np.float64)
+    for n in ns:
+        pj, po = E.path(jd, n, "pred"), E.path(od, n, "pred")
+        if not os.path.isfile(pj): continue
+        if not os.path.isfile(po): ch.append(n); continue
+        A, B = mats(pj), mats(po)
+        if A.shape != B.shape or not np.isfinite(A).all() or np.abs(A - B).max() > 1e-6: ch.append(n)
+    f = W(f"s{s}", "j3_changed.txt"); os.makedirs(os.path.dirname(f), exist_ok=True); open(f, "w").write("\n".join(ch) + "\n"); return f, len(ch)
+
+
+def seed_config_v6(s):
+    w = W(f"s{s}", "sw"); st = f"{R}/tmp/camsteer/ms5/v6/s{s}"; rows = []
+    for x in BASE_ARMS:
+        rows.append(dict(key=f"{x}_st", label=LABEL[x], new=f"{st}/{x}__C25x4", names=f"act+new:{st}/{x}__C25x4/steer_meta.json", base=base_src_v6(x, s),
+                         only=["clatr", "tag", "coll", "inv"]))
+    if s != 42:
+        jf, nch = j3_changed_v6(s)
+        rows.append(dict(key="j3", label=LABEL["j3"], new=f"{R}/tmp/gj3/eval/gj3_J3_v6_ms{s}", names=f"list+new:{jf}", base=base_src_v6("ours", s), only=["clatr", "tag", "coll", "inv"]))
+    cfg = dict(set="v6", corpus=V6().C6, graph=V6_GRAPH, eval_data=V6_ED, prompts="prompts_vlmfin.json", track_file="target_track_oc.npz", box_file="subject_box_oc.npz",
+               work=w, res=W(f"s{s}", "res"), seg_new="", ref_new=V6().OURS42, drop=[], tagpre=f"mspost_v6_s{s}", tag_dir="", rows=rows,
+               _why=f"mspost v6 seed {s}: steer (C25x4, tmp/camsteer/ms5/v6) · J3 (gj3 ms{s}) 후 지표, 바뀐 세그만 채점")
+    f = W(f"s{s}", "segswap_cfg.json"); os.makedirs(os.path.dirname(f), exist_ok=True); json.dump(cfg, open(f, "w"), indent=1, ensure_ascii=False); return f
+
+def st_post():
+    """seed 하나: config → segswap score (바뀐 세그만, GPU 병렬) · merge (swap_scores --jobs). row_names 에 'act+new:' · 'list+new:' 분기를 덧댄다 (segswap 파일은 안 고침)."""
+    if a.set == "v6":
+        return post_v6()
+    X = XS(); sc_ents = set(X.lines(X.ents("sc")))
+    for it in range(144):   # pre 채점 (scene·box·tag·inview) 이 다 찰 때까지 10 분마다 (최대 24 h) — 펌프가 inview 조각 job 을 늦게 넣는다
+        lack = {}
+        for x in BASE_ARMS + ["ours"]:
+            X.a.arm, X.a.seed = x, a.seed; xb = X.xb(x, a.seed); L_ = X.lab(x, a.seed)
+            need = [f"{xb}/mir/preds.npy", f"{R}/tmp/r931/ev/{L_}@tag/preds.npy", f"{xb}/score/scene/coll_esdf/per_entry.csv", f"{xb}/score/boxsif/rows.csv"]
+            nv = len(set(X.inv_all(x, a.seed)) & sc_ents); pv = len([n for n in sc_ents if os.path.isfile(evsrc().path(W("view", f"{x}_s{a.seed}"), n, "pred"))])
+            if not all(os.path.isfile(p) for p in need) or nv < 0.98 * max(pv - 2, 1):
+                lack[x] = dict(files=[os.path.basename(p) for p in need if not os.path.isfile(p)], inv=f"{nv}/{pv}")
+        if not lack: break
+        log(f"post 대기 ({it}): pre 채점 미완 {lack}"); time.sleep(600)
+    else:
+        raise SystemExit(4)
+    cf = seed_config(a.seed); SW = _load("segswap", f"{PIPE}/segswap/run.py"); SW.C = json.load(open(cf))
+    SW.a = argparse.Namespace(config=cf, stage="score,merge", gpu=a.gpu, rows="", swap_workers=6, gpus=a.gpus or a.gpu, div_mu=False, sanity=False)
+    orig = SW.row_names
+    def row_names(k):
+        r = next((r for r in SW.C["rows"] if r["key"] == k), {}); spec = r.get("names", "new")
+        if spec.startswith("act+new:"):
+            return sorted(set(J(spec[8:], {}).get("act_names", [])) | set(SW.new_names()))
+        if spec.startswith("list+new:"):
+            return sorted(set(open(spec[9:]).read().split()) | set(SW.new_names()))
+        return orig(k)
+    SW.row_names = row_names
+    if not SW.C.get("seg_new"):
+        SW.new_names = lambda: []
+    SW.src_key = lambda k: k
+    for st in ("score", "merge"):
+        getattr(SW, f"st_{st}")()
+    log(f"post done → {SW.W('merged.json')}")
+
+
+
+def _run_segswap(cf):
+    SW = _load("segswap", f"{PIPE}/segswap/run.py"); SW.C = json.load(open(cf))
+    SW.a = argparse.Namespace(config=cf, stage="score,merge", gpu=a.gpu, rows="", swap_workers=6, gpus=a.gpus or a.gpu, div_mu=False, sanity=False)
+    orig = SW.row_names
+    def row_names(k):
+        r = next((r for r in SW.C["rows"] if r["key"] == k), {}); spec = r.get("names", "new"); nw = set(SW.new_names()) if SW.C.get("seg_new") else set()
+        if spec.startswith("act+new:"):
+            return sorted(set(J(spec[8:], {}).get("act_names", [])) | nw)
+        if spec.startswith("list+new:"):
+            return sorted(set(open(spec[9:]).read().split()) | nw)
+        return orig(k)
+    SW.row_names = row_names
+    if not SW.C.get("seg_new"):
+        SW.new_names = lambda: []
+    SW.src_key = lambda k: k
+    real_aim = SW.aim
+    if a.set == "v6":   # v6 SiF visible 채점 대상은 subject-centric 전체 (aim 무관) — segswap score 는 look_at 만 고르므로 score 동안만 sc 로, 표 (merge) 는 실제 aim
+        sc = set(open(f"{R}/tmp/r948/ent_inv_all.txt").read().split()); SW.aim = lambda n: "look_at" if n in sc else "free"
+    SW.st_score(); SW.aim = real_aim; SW.st_merge()
+    log(f"post done → {SW.W('merged.json')}")
+
+
+def post_v6():
+    nsc = len(open(f"{R}/tmp/r948/ent_inv_all.txt").read().split())
+    for it in range(288):   # J3 (seed≠42) 결합 · pre 채점 (tag · inview 조각) 이 다 찰 때까지 10 분마다 (최대 48 h)
+        lack = {}
+        if a.seed != 42 and not os.path.isfile(f"{R}/tmp/gj3/eval/gj3_J3_v6_ms{a.seed}/test_valid.txt"): lack["j3"] = "gj3_J3_v6_ms 없음"
+        for x in BASE_ARMS + (["ours"] if a.seed != 42 else []):
+            b_ = base_src_v6(x, a.seed); miss = [k for k, v in b_.items() if not os.path.isfile(v if isinstance(v, str) else v[0])]
+            ninv = sum(1 for _ in open(b_["inv"][0])) - 1
+            if miss or ninv < 0.98 * nsc: lack[x] = dict(files=miss, inv=f"{ninv}/{nsc}")
+        if not lack: break
+        log(f"post v6 대기 ({it}): {lack}"); time.sleep(600)
+    else:
+        raise SystemExit(4)
+    _run_segswap(seed_config_v6(a.seed))
+
+# ---------------------------------------------------------------- table
+def st_table():
+    K = [("FD", "FD ↓"), ("Cov", "Coverage ↑"), ("Tag", "CLaTr-Tag ↑"), ("F1", "F1 ↑"), ("esdf_all", "ESDF all"), ("esdf_static", "ESDF static"), ("esdf_dyn", "ESDF dyn"),
+         ("sif_sc", "SiF visible (sc) ↑"), ("sif_la", "SiF visible (look_at) ↑")]
+    per = {s: J(W(f"s{s}", "sw", "merged.json"), {}) for s in SEEDS}
+    if a.set == "v6" and LABEL["j3"] not in per[42]:   # v6 seed 42 Ours + J3 = 공식 단일 seed 행 (results/20261113_guidance_j3_official/v6_pct.csv · SOTA 표 SiF look_at 78.80) — 다시 채점 안 함
+        per[42][LABEL["j3"]] = dict(n=6027, FD="4.5711", Cov="0.9243", Tag="72.9531", F1="0.6880", esdf_all="0.55", esdf_static="0.50", esdf_dyn="0.20", sif_sc="77.61", sif_la="78.80",
+                                    src="results/20261113_guidance_j3_official/v6_pct.csv")
+    # [11-14 main] 보고 표 6 행 순서 고정, VLM+fitting 은 따로 저장 · ESDF 는 원값 (격자 밖 = 충돌 없음, N/A 안 씀)
+    for of_, labs in ((f"{RES}/{a.set}_post.csv", [LABEL[x] for x in ("pm3", "et_rel", "et_ss300", "gd_rel", "gdv54")] + [LABEL["j3"]]),
+                      (f"{RES}/{a.set}_post_vlmfit.csv", [LABEL["vlmfit"]])):
+        _table(per, labs, K, of_)
+    json.dump({str(s): per[s] for s in SEEDS}, open(f"{RES}/{a.set}_post_per_seed.json", "w"), indent=1, ensure_ascii=False)
+
+
+def _table(per, labs, K, of):
+    rows = [["model", "seeds"] + [h for _, h in K] + ["n"]]
+    for lab in labs:
+        vs = {s: per[s].get(lab) for s in SEEDS if per[s].get(lab)}
+        line = [lab, ",".join(map(str, vs))]
+        for k, _ in K:
+            xs = [float(v[k]) for v in vs.values() if v.get(k) not in (None, "-", "N/A")]
+            line.append("-" if not xs else (f"{np.mean(xs):.4f} ± {np.std(xs):.4f}" if k in ("FD", "Cov", "Tag", "F1") else f"{np.mean(xs):.2f} ± {np.std(xs):.2f}"))
+        line.append("/".join(str(v.get("n", "-")) for v in vs.values())); rows.append(line)
+    os.makedirs(RES, exist_ok=True)
+    with open(of, "w", newline="") as fh:
+        csv.writer(fh).writerows(rows)
+    log(f"table → {of}"); print(open(of).read())
+
+
+# ---------------------------------------------------------------- enqueue
+def _qids():
+    ids = set()
+    for l in open(f"{Q}/queue.jsonl"):
+        try: ids.add(json.loads(l)["id"])
+        except Exception: pass   # noqa: BLE001
+    return ids
+
+
+def waitcmd(ids, hours=30):
+    if not ids: return ""
+    return "".join(f't=0; until [ -f {Q}/done/{i} ]; do sleep 60; t=$((t+1)); [ $t -gt {hours * 60} ] && exit 3; done; [ "$(cat {Q}/done/{i})" = 0 ] || exit 4; ' for i in ids)
+
+
+def pre_jobs(s):
+    """seed s 의 pre 채점 job id (ms5 xset 펌프가 넣는 이름) — 큐에 있는 것만."""
+    have = _qids(); out = []
+    for arm in BASE_ARMS + ["ours"]:
+        for i in (f"ms5{a.set}_{arm}_s{s}_infer_score", f"ms5{a.set}_{arm}_s{s}_score"):
+            if i in have: out.append(i)
+    return out
+
+
+def inv_jobs(s):
+    """seed s 의 pre SiF visible 조각 job (base 의 inview 가 다 차야 post 표가 맞다)."""
+    have = _qids(); return sorted(i for i in have if i.startswith(f"ms5{a.set}_") and f"_s{s}_inv" in i and i.split("_")[1] in BASE_ARMS + ["ours"])
+
+
+def st_enqueue():
+    me = f"{PL} -u {PIPE}/mspost/run.py --set {a.set}"; jobs = []; have = _qids()
+    for s in SEEDS:
+        pre = pre_jobs(s); sid = [f"mspost_{a.set}_s{s}_steer{i}" for i in range(NSHARD)]
+        for i in range(NSHARD):
+            jobs.append(dict(id=sid[i], cmd=f"cd {R} && {waitcmd(pre)}{me} --stage steer --seed {s} --cstage full --shard {i} --nshard {NSHARD}", mem_gb=0, gpus="0123", prio=6,
+                             train=False, cwd=R, desc=f"mspost {a.set} s{s} C25x4 steer shard {i}/{NSHARD} (CPU)"))
+        fin = f"mspost_{a.set}_s{s}_steerfin"
+        jobs.append(dict(id=fin, cmd=f"cd {R} && {waitcmd(sid)}{me} --stage steer --seed {s} --cstage fullfin --shard 0 --nshard 1", mem_gb=0, gpus="0123", prio=6, train=False, cwd=R,
+                         desc=f"mspost {a.set} s{s} steer fullfin (CPU)"))
+        j3 = []
+        if s != 42:
+            j3 = [f"mspost_{a.set}_s{s}_j3"]
+            jobs.append(dict(id=j3[0], cmd=f"cd {R} && {waitcmd(pre)}{me} --stage j3 --seed {s} --gpu {{GPU}}", mem_gb=28, gpus="0123", prio=7, train=False, cwd=R,
+                             desc=f"mspost {a.set} s{s} Ours + J3 생성 (gj3 xinfer --seed)"))
+        jobs.append(dict(id=f"mspost_{a.set}_s{s}_post", cmd=f"cd {R} && {waitcmd([fin] + j3 + pre + inv_jobs(s))}{me} --stage post --seed {s} --gpu {{GPU}}", mem_gb=16, gpus="0123", prio=6,
+                         train=False, cwd=R, desc=f"mspost {a.set} s{s} steer·J3 후 채점 (바뀐 세그만) + 병합"))
+    jobs.append(dict(id=f"mspost_{a.set}_table", cmd=f"cd {R} && {waitcmd([f'mspost_{a.set}_s{s}_post' for s in SEEDS])}{me} --stage table", mem_gb=0, gpus="0123", prio=6,
+                     train=False, cwd=R, desc=f"mspost {a.set} 표 (mean ± std)"))
+    new = [j for j in jobs if j["id"] not in have]
+    if a.dry:
+        print(json.dumps(new, ensure_ascii=False, indent=1)[:3000]); return
+    with open(f"{Q}/queue.jsonl", "a") as fh:
+        for j in new:
+            fh.write(json.dumps(j, ensure_ascii=False) + "\n")
+    log(f"enqueue {len(new)} job: {[j['id'] for j in new]}")
+
+
+
+# ---------------------------------------------------------------- diversity (μ 잠재) — [11-14 main] CLaTr 추출이 잠재를 샘플링해 같은 궤적도 L2 ≈ 15.5 → APD·Var emb 바닥 잡음.
+# diversity 는 +model.sample_mean=true (μ, 결정적) 로 다시 추출 (SOTA 지표 FD·Cov·Tag·F1 은 예전 추출 그대로). pos·rot 은 궤적에서 직접이라 그대로.
+DIV_ARMS = {"v6": ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "pm3", "vlmfit"], "cs": ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "pm3", "vlmfit"],
+            "tru": ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "pm3"]}
+
+
+def V6():
+    if "v6" not in _MEMO:
+        M_ = _load("ms5v6", f"{PIPE}/ms5/run.py"); M_.a = argparse.Namespace(set="v6", arm="ours", seed=42, limit=0); _MEMO["v6"] = M_
+    return _MEMO["v6"]
+
+
+def div_ctx():
+    """(names, ev(arm, s), ref 폴더, scale(n))."""
+    if a.set == "v6":
+        M_ = V6(); ns = ["dynpose_" + "_".join(l.split("/")[1:]) for l in M_.v6_lines()]
+        sc = lambda n: float(json.load(open(f"{M_.C6}/dynpose/{n[len('dynpose_'):].rsplit('_', 1)[0]}/da3/avg_scale_context_first_cam/{n.rsplit('_', 1)[1]}.json")))
+        def ev(x, s_):
+            M_.a.arm, M_.a.seed = x, s_; return M_.ev(x, s_)
+        return ns, ev, M_.OURS42, sc
+    X = XS()
+    def ev(x, s_):
+        X.a.arm, X.a.seed = x, s_; return X.ev(x, s_)
+    return names(), ev, X.REF(), X.scale_of
+
+
+def st_divx():
+    """(set, arm, seed) 하나의 μ 잠재 추출 → <W>/divmu/<arm>_s<s>/preds.npy. 예측이 다 생길 때까지 10 분마다 (최대 24 h) 기다린다."""
+    E = evsrc(); ns, ev, ref, _ = div_ctx(); q = W("divmu", f"{a.arm}_s{a.seed}")
+    if os.path.isfile(f"{q}/preds.npy"): log(f"divx {a.arm} s{a.seed} 있음"); return
+    for it in range(144):
+        d = ev(a.arm, a.seed); E._cache.clear()
+        have = [n for n in ns if os.path.isfile(E.path(d, n, "pred"))]
+        if len(have) >= len(ns) - 2: break
+        log(f"divx 대기 ({it}) {a.arm} s{a.seed}: 예측 {len(have)}/{len(ns)}"); time.sleep(600)
+    else:
+        raise SystemExit(4)
+    sm = {"pred": {n: os.path.realpath(E.path(d, n, "pred")) for n in have}}
+    for kk in ("ref", "caption"):
+        sm[kk] = {n: os.path.realpath(E.path(ref, n, kk)) for n in have}
+    os.makedirs(q, exist_ok=True); E.write_paths(q, have, sm, valid=have)
+    rc = subprocess.call([PL, "scripts/eval/clatr_score_dir.py", f"divmu_{a.set}_{a.arm}_s{a.seed}={q}", "--ckpt", CLATR_V6VLM, "--standardization", "dynpose49_d200", "--force",
+                          "--out_json", f"{q}.json"], cwd=LC, env={**os.environ, "PYTHONPATH": ".:main", "CLATR_EXTRA": "+model.sample_mean=true", "CUDA_VISIBLE_DEVICES": a.gpu},
+                         stdout=open(f"{q}.log", "w"), stderr=subprocess.STDOUT)
+    log(f"divx {a.arm} s{a.seed} n={len(have)} rc={rc}"); raise SystemExit(rc)
+
+
+def st_divagg():
+    sys.path.insert(0, f"{PIPE}/ms5"); import divmetrics as DM
+    E = evsrc(); ns, ev, ref, sc = div_ctx(); res = {}
+    for x in DIV_ARMS[a.set]:
+        Em, Ps, Rs, miss = {}, {}, {}, []
+        for s_ in SEEDS:
+            f = W("divmu", f"{x}_s{s_}", "preds.npy")
+            if not os.path.isfile(f): miss.append(s_); continue
+            d = np.load(f, allow_pickle=True).item(); lat = d["m_pred_latents"]; lat = lat.numpy() if hasattr(lat, "numpy") else np.asarray(lat)
+            Em[s_] = dict(zip([os.path.basename(p).split("_transforms_pred")[0] for p in d["pred_filenames"]], lat)); Ps[s_], Rs[s_] = {}, {}
+            dd = ev(x, s_)
+            for n in ns:
+                p = E.path(dd, n, "pred")
+                if os.path.isfile(p):
+                    X_ = np.array([fr["transform_matrix"] for fr in json.load(open(p))["frames"]], np.float64); A_ = np.linalg.inv(X_[0])[None] @ X_
+                    Ps[s_][n], Rs[s_][n] = A_[:, :3, 3], A_[:, :3, :3]
+        if miss: res[x] = dict(missing_seeds=miss); continue
+        er = [DM.seg_emb([Em[s_][n] for s_ in SEEDS]) for n in ns if all(n in Em[s_] for s_ in SEEDS)]
+        tr = [DM.seg_traj([Ps[s_][n] for s_ in SEEDS], [Rs[s_][n] for s_ in SEEDS], sc(n)) for n in ns if all(n in Ps[s_] for s_ in SEEDS)]
+        res[x] = DM.aggregate(er, tr); log(f"divmu {x} {res[x]}")
+    os.makedirs(RES, exist_ok=True); json.dump(dict(res=res, emb="mu (+model.sample_mean=true)", seeds=SEEDS, n=len(ns)), open(f"{RES}/{a.set}_diversity_mu.json", "w"), indent=1)
+
+
+def st_enqueue_div():
+    me = f"{PL} -u {PIPE}/mspost/run.py --set {a.set}"; have = _qids(); jobs = []; ids = []
+    for x in DIV_ARMS[a.set]:
+        for s_ in SEEDS:
+            i = f"mspost_divmu_{a.set}_{x}_s{s_}"; ids.append(i)
+            jobs.append(dict(id=i, cmd=f"cd {R} && {me} --stage divx --arm {x} --seed {s_} --gpu {{GPU}}", mem_gb=10, gpus="0123", prio=9, train=False, cwd=R,
+                             desc=f"mspost μ 잠재 diversity 추출 {a.set} {x} s{s_}"))
+    jobs.append(dict(id=f"mspost_divmu_{a.set}_agg", cmd=f"cd {R} && {waitcmd(ids, hours=48)}{me} --stage divagg", mem_gb=0, gpus="0123", prio=9, train=False, cwd=R,
+                     desc=f"mspost μ diversity 집계 {a.set}"))
+    new = [j for j in jobs if j["id"] not in have]
+    with open(f"{Q}/queue.jsonl", "a") as fh:
+        for j in new:
+            fh.write(json.dumps(j, ensure_ascii=False) + "\n")
+    log(f"enqueue_div {len(new)} job")
+
+
+def st_cpusteer():
+    """[11-14] steer (CPU) 를 배정기 밖에서 바로: 배정기는 GPU 여유 메모리가 0 이하면 mem 0 job 도 못 올린다 (CPU job 이 GPU 자리를 기다림).
+    seed 마다 shard NSHARD 개 병렬 → fullfin. 큐의 같은 id 에 started/ 를 먼저 써서 배정기가 두 번 안 돌리고, 끝나면 done/<id> = rc (의존 job 이 이어서 돈다)."""
+    import threading
+    def mark(i, kind, val=""):
+        open(f"{Q}/{kind}/{i}", "w").write(val)
+    def run_seed(s_):
+        sid = [f"mspost_{a.set}_s{s_}_steer{i}" for i in range(NSHARD)]; fin = f"mspost_{a.set}_s{s_}_steerfin"
+        for i in sid + [fin]:
+            mark(i, "started")
+        rcs = [0] * NSHARD
+        for grp in ("et_rel,et_ss300,gd_rel,gdv54", "pm3,vlmfit"):   # pm3·vlmfit 는 새 세그 예측 (seed 별 VLM 고르기) 이 늦어서 따로 (view 가 찰 때까지 기다림)
+            ps = [subprocess.Popen([PL, "-u", __file__, "--set", a.set, "--stage", "steer", "--seed", str(s_), "--cstage", "full", "--shard", str(i), "--nshard", str(NSHARD),
+                                    "--farms", grp], cwd=R, env={**os.environ, "OMP_NUM_THREADS": "4"}, stdout=open(W(f"cpusteer_s{s_}_{i}_{grp[:6]}.out"), "w"),
+                                   stderr=subprocess.STDOUT) for i in range(NSHARD)]
+            rcs = [max(r0, p.wait()) for r0, p in zip(rcs, ps)]
+        for i, rc in zip(sid, rcs):
+            mark(i, "done", str(rc))
+        rc = subprocess.call([PL, "-u", __file__, "--set", a.set, "--stage", "steer", "--seed", str(s_), "--cstage", "fullfin", "--shard", "0", "--nshard", "1"], cwd=R,
+                             stdout=open(W(f"cpusteer_s{s_}_fin.out"), "w"), stderr=subprocess.STDOUT) if not any(rcs) else 4
+        mark(fin, "done", str(rc)); log(f"cpusteer s{s_} shards {rcs} fin {rc}")
+    th = [threading.Thread(target=run_seed, args=(s_,)) for s_ in (a.seeds_list or SEEDS)]
+    [t.start() for t in th]; [t.join() for t in th]
+
+
+def st_enqueue_v6():
+    me = f"{PL} -u {PIPE}/mspost/run.py --set v6"; have = _qids(); jobs = []
+    for s_ in SEEDS:
+        jobs.append(dict(id=f"mspost_v6_s{s_}_post", cmd=f"cd {R} && {me} --stage post --seed {s_} --gpu {{GPU}} --gpus {{GPU}}", mem_gb=16, gpus="0123", prio=4, train=False, cwd=R,
+                         desc=f"mspost v6 s{s_}: steer (C25x4) · J3 후 지표 — 바뀐 세그만 채점 + 병합 (pre 채점·J3 이 찰 때까지 job 안에서 기다림)"))
+    jobs.append(dict(id="mspost_v6_table", cmd=f"cd {R} && {waitcmd([f'mspost_v6_s{s_}_post' for s_ in SEEDS], hours=60)}{me} --stage table", mem_gb=0, gpus="0123", prio=4,
+                     train=False, cwd=R, desc="mspost v6 표 (mean ± std)"))
+    new = [j for j in jobs if j["id"] not in have]
+    with open(f"{Q}/queue.jsonl", "a") as fh:
+        for j in new:
+            fh.write(json.dumps(j, ensure_ascii=False) + "\n")
+    log(f"enqueue_v6 {[j['id'] for j in new]}")
+
+
+# ---------------------------------------------------------------- TRUMANS 6k (ms5 xset tru): steer = camsteer --set tru --ms5_seed s · J3 = gj3 infer --data tru --seed s (6k ∩ shard 목록)
+TRU_ARMS = ["et_rel", "et_ss300", "gd_rel", "gdv54", "pm3"]; TRU_NSH = 6
+
+
+def st_trusteer():
+    """seed 하나 · shard 하나 (CPU): arm 전부의 seed 생성이 6k 의 98% 이상 찰 때까지 10 분마다 (최대 48 h) 기다린 뒤 camsteer --ms5_seed."""
+    X = XS(); E = evsrc(); ns = names()
+    for it in range(288):
+        cnt = {}
+        for x in TRU_ARMS:
+            X.a.arm, X.a.seed = x, a.seed; d = X.ev(x, a.seed); E._cache.clear()
+            cnt[x] = sum(1 for n in ns if os.path.isfile(E.path(d, n, "pred")))
+        if all(v >= 0.98 * len(ns) for v in cnt.values()): break
+        log(f"trusteer 대기 ({it}) s{a.seed}: {cnt}/{len(ns)}"); time.sleep(600)
+    else:
+        raise SystemExit(4)
+    rc = subprocess.call([PL, "-u", f"{PIPE}/camsteer/run.py", "--set", "tru", "--ms5_seed", str(a.seed), "--eta", "0.5764", "--farms", ",".join(TRU_ARMS), "--stage", a.cstage,
+                          "--shard", str(a.shard), "--nshard", str(a.nshard), "--gpu", "0"], cwd=f"{R}/tmp/camsteer",
+                         env={**os.environ, "CUDA_VISIBLE_DEVICES": "", "OMP_NUM_THREADS": "8", "LCV_NOLINK": "0"},
+                         stdout=open(W(f"s{a.seed}", f"trusteer_{a.cstage}_{a.shard}.log"), "w"), stderr=subprocess.STDOUT)
+    log(f"trusteer {a.cstage} s{a.seed} shard {a.shard} rc={rc}"); raise SystemExit(rc)
+
+
+def st_enqueue_tru():
+    sub = set(open(f"{R}/tmp/ms5/tru_subset6k.txt").read().split()); me = f"{PL} -u {PIPE}/mspost/run.py --set tru"; have = _qids(); jobs = []
+    os.makedirs(W("sl"), exist_ok=True)
+    for s_ in SEEDS:
+        sid = [f"mspost_tru_s{s_}_steer{i}" for i in range(TRU_NSH)]
+        for i in range(TRU_NSH):
+            jobs.append(dict(id=sid[i], cmd=f"cd {R} && {me} --stage trusteer --seed {s_} --cstage full --shard {i} --nshard {TRU_NSH}", mem_gb=0, gpus="0123", prio=5, train=False,
+                             cwd=R, desc=f"mspost TRUMANS 6k s{s_} C25x4 steer shard {i}/{TRU_NSH} (CPU, 생성 대기 포함)"))
+        jobs.append(dict(id=f"mspost_tru_s{s_}_steerfin", cmd=f"cd {R} && {waitcmd(sid, hours=60)}{me} --stage trusteer --seed {s_} --cstage fullfin --shard 0 --nshard 1", mem_gb=0,
+                         gpus="0123", prio=5, train=False, cwd=R, desc=f"mspost TRUMANS s{s_} steer fullfin"))
+        if s_ == 42:
+            continue   # J3 seed 42 = 기존 gj3_J3_tru (10,914 ⊇ 6k)
+        inf = []
+        for part in ("oc", "free"):
+            for i in range(TRU_NSH):
+                src = f"{R}/tmp/gj3/sl/tru_{part}_s{i}.txt"; sl = W("sl", f"tru_{part}_s{i}.txt")
+                open(sl, "w").write("\n".join(l for l in open(src).read().split() if l in sub) + "\n")
+                j = f"mspost_tru_s{s_}_j3_{part}{i}"; inf.append(j)
+                jobs.append(dict(id=j, cmd=f"cd {R} && {waitcmd([f'ms5tru_ours_s{s_}_infer_score'], hours=48)}{PV} -u {PIPE}/gj3/run.py --stage infer --data tru --part {part} --shard {i} "
+                                           f"--seed {s_} --seglist {sl} --out {R}/tmp/gj3/C/ms{s_}/tru_{part}_s{i} --gpu {{GPU}} --batch 16", mem_gb=28, gpus="0123", prio=5,
+                                 train=False, cwd=R, desc=f"mspost TRUMANS 6k Ours + J3 s{s_} {part} shard {i}"))
+        jobs.append(dict(id=f"mspost_tru_s{s_}_j3comb", cmd=f"cd {R} && {waitcmd(inf, hours=60)}{PV} -u {PIPE}/gj3/run.py --stage combine --data tru --seed {s_} --allow_missing 99999",
+                         mem_gb=0, gpus="0123", prio=5, train=False, cwd=R, desc=f"mspost TRUMANS J3 s{s_} 합치기 → tmp/gj3/eval/gj3_J3_tru_ms{s_}"))
+    new = [j for j in jobs if j["id"] not in have]
+    with open(f"{Q}/queue.jsonl", "a") as fh:
+        for j in new:
+            fh.write(json.dumps(j, ensure_ascii=False) + "\n")
+    log(f"enqueue_tru {len(new)} job")
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(); ap.add_argument("--set", required=True, choices=["rc", "cs", "v6", "tru"]); ap.add_argument("--stage", required=True); ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--gpu", default="1"); ap.add_argument("--gpus", default=""); ap.add_argument("--shard", type=int, default=0); ap.add_argument("--nshard", type=int, default=1)
+    ap.add_argument("--cstage", default="full"); ap.add_argument("--arm", default="ours"); ap.add_argument("--seeds", default=""); ap.add_argument("--farms", default=""); ap.add_argument("--dry", action="store_true")
+    a = ap.parse_args(); a.seeds_list = [int(x) for x in a.seeds.split(",") if x]
+    for st in a.stage.split(","):
+        globals()[f"st_{st}"]()

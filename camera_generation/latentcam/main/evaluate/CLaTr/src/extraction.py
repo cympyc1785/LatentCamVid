@@ -50,6 +50,14 @@ def main(config: DictConfig) -> Optional[float]:
         logger=False,
     )
 
+    # [11-14 사용자 "통일해줘"] CLaTr 잠재를 평균 (μ) 으로 — 같은 궤적을 다시 채점해도 FD·PRDC·CLaTr·F1·임베딩이 같은 값 (결정적).
+    #   원 프로토콜 복원: E.T. (DIRECTOR configs/diffuser/clatr/temos.yaml) · GenDoP (evaluate/eval/configs/diffuser/clatr/temos.yaml) ·
+    #   우리 main/evaluate/eval/configs/diffuser/clatr/temos.yaml 모두 sample_mean: true 인데, 이 추출 경로만 temos.py 기본 False 를 써 왔다.
+    #   예전 (무작위 샘플) 은 CLATR_SAMPLE=1 로만. "+model.sample_mean=..." 을 직접 주면 그 값이 이긴다.
+    if os.environ.get("CLATR_SAMPLE") != "1" and "sample_mean" not in config.model:
+        from omegaconf import open_dict
+        with open_dict(config):
+            config.model.sample_mean = True
     model = instantiate(config.model)
 
     dataset = instantiate(config.dataset)
@@ -89,6 +97,9 @@ def main(config: DictConfig) -> Optional[float]:
     pred_filename = Path(f"{config.data_dir}/preds.npy")
     pred_filename.parent.mkdir(parents=True, exist_ok=True)
     np.save(pred_filename, preds)
+    import json   # [11-14] 잠재 방식 기록 — μ (sample_mean) 판인지 나중에 병합·재사용 때 확인 (예전 preds.npy 에는 이 파일이 없다 = 샘플 판)
+    with open(f"{config.data_dir}/preds_meta.json", "w") as fh:
+        json.dump({"sample_mean": bool(config.model.get("sample_mean", False)), "checkpoint_path": str(config.checkpoint_path)}, fh)
 
     CONSOLE.print(f"Predictions saved at {pred_filename}.")
 

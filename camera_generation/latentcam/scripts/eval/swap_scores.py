@@ -30,9 +30,19 @@ def _name(fn):   # 'test/dynpose_x_1_transforms_pred.' → 'dynpose_x_1'
     return b
 
 
+def latent_mode(p):
+    """preds.npy 의 CLaTr 잠재 방식 — 옆의 preds_meta.json (11-14 부터 extraction 이 씀) 의 sample_mean. 파일이 없으면 예전 (샘플) 판."""
+    m = os.path.join(os.path.dirname(p), "preds_meta.json")
+    return bool(json.load(open(m)).get("sample_mean")) if os.path.isfile(m) else False
+
+
 def swap_preds(base, adds, drop, replace_from_add=True):
     """preds.npy dict 들을 세그 단위로 합친다. 순서 = base 순서 (drop 제외) + add 에만 있는 세그. add 와 겹치는 base 세그는 add 값으로 교체."""
     import torch
+    # [11-14 μ 통일] μ 판과 샘플 판을 섞으면 지표가 조용히 틀린다 → 기본은 거부 (CLATR_SAMPLE=1 이면 샘플 판끼리 예전처럼)
+    want_mu = os.environ.get("CLATR_SAMPLE") != "1"; bad = [p for p in [base, *adds] if latent_mode(p) != want_mu]
+    if bad and os.environ.get("CLATR_ALLOW_MIXED") != "1":
+        raise SystemExit(f"[swap_scores] CLaTr 잠재 방식 불일치 (want {'mu' if want_mu else 'sampled'}): {bad} — μ 로 다시 추출하거나 CLATR_SAMPLE=1")
     B = np.load(base, allow_pickle=True).item(); A = [np.load(x, allow_pickle=True).item() for x in adds]
     keyf = "pred_filenames" if "pred_filenames" in B else "ref_filenames"
     bn = [_name(x) for x in B[keyf]]; add_idx = {}

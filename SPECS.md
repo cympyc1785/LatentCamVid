@@ -194,7 +194,7 @@
 
 > 이 섹션이 답하는 질문: "표의 각 열은 무엇을, 어떤 세그에서, 어떤 코드로 계산했고 단위는 무엇인가?"
 
-공통: 표 값 = 세그 값의 평균 (median 대표값 안 씀). 충돌·SiF 는 % (×100), FD·Coverage·F1·CLaTr 은 원 값. 본 표 seed = 42 (GenDoP release·영상 = 0), multi-seed = 42·0·1.
+공통: 표 값 = 세그 값의 평균 (median 대표값 안 씀). **CLaTr 잠재 = 평균 (μ, `sample_mean=true`, 11-14 부터 `src/extraction` 기본)** — E.T.·GenDoP·우리 eval config (diffuser/clatr/temos.yaml) 의 원 프로토콜. 예전 (무작위 샘플, 실행마다 FD·Cov·F1 흔들림) 은 `CLATR_SAMPLE=1` 로만, 11-14 이전 표는 샘플 판. 충돌·SiF 는 % (×100), FD·Coverage·F1·CLaTr 은 원 값. 본 표 seed = 42 (GenDoP release·영상 = 0), multi-seed = 42·0·1.
 채점 드라이버 = `tmp/r878/run.py score` (CLaTr·ESDF·traj) + `dataset/eval/box_sif.py` + `tmp/r931/tagclatr.py` (CLaTr-Tag) + `dataset/eval/subject_inview.py` (SiF visible). 예측·지표 보존은 §3.
 
 | 열 | 정의 | 대상 세그 | 코드 |

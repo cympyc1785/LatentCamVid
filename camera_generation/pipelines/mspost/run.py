@@ -28,6 +28,43 @@ NSHARD = 4
 a = None
 
 
+# [11-14 CLaTr μ 통일] 예전 (샘플 잠재) 채점 view 의 preds.npy 를 base 로 쓰면 swap_scores 가 섞임을 거부한다 →
+# 같은 pred·ref·caption 을 가리키는 매니페스트 view 를 새로 만들어 μ 로 다시 추출 (예측·원 폴더는 그대로). 이미 μ 판이면 그대로.
+CK_TAG = f"{LC}/main/evaluate/CLaTr/results/clatr_dynpose_v5f_r10m_tagtext/2026-11-05-13-50-52/trajectory-clip/cvksvej9/checkpoints/last.ckpt"
+
+
+def mu_base(p, kind):
+    """p = 예전 preds.npy · kind = vlm|tag → μ 판 preds.npy 경로 (없으면 만든다, 이 job 의 GPU 로)."""
+    sys.path.insert(0, f"{LC}/scripts/eval"); import evsrc as E, swap_scores as SW, hashlib
+    if os.environ.get("CLATR_SAMPLE") == "1" or not os.path.isfile(p) or SW.latent_mode(p): return p
+    d = os.path.dirname(p); key = hashlib.md5(os.path.realpath(d).encode()).hexdigest()[:12]; q = f"{O}/mu/{key}"
+    if os.path.isfile(f"{q}/preds.npy") and SW.latent_mode(f"{q}/preds.npy"): return f"{q}/preds.npy"
+    ns = open(f"{d}/test_valid.txt").read().split(); sm = {k: {} for k in ("pred", "ref", "caption")}
+    for n in ns:
+        for k in sm:
+            x = E.path(d, n, k); sm[k][n] = os.path.realpath(x) if x and os.path.isfile(x) else None
+    ok = [n for n in ns if all(sm[k][n] for k in sm)]; sm = {k: {n: v[n] for n in ok} for k, v in sm.items()}
+    os.makedirs(q, exist_ok=True); E.write_paths(q, ok, sm, valid=ok)
+    fe0 = os.path.realpath(E.feat_dir(d))   # 원 view 의 CLIP caption feature 가 다 있으면 그대로 (같은 caption 파일 → 같은 feature, 새 파일 0 · inode 절약)
+    if all(os.path.isfile(f"{fe0}/{x}/test/{n}_caption.npy") for n in ok for x in ("seq", "token")):
+        fe = fe0
+    else:
+        fe = f"{O}/mu/feat_{key}"; [os.makedirs(f"{fe}/{x}", exist_ok=True) for x in ("seq", "token")]
+    m = json.load(open(f"{q}/evsrc.json")); m["feat"] = fe; json.dump(m, open(f"{q}/evsrc.json", "w"))
+    json.dump(dict(src=d, kind=kind, n=len(ok), n_src=len(ns)), open(f"{q}/mu_info.json", "w"))
+    rc = subprocess.call([PL, "scripts/eval/clatr_score_dir.py", f"mu_{key}={q}", "--ckpt", CLATR_V6VLM if kind == "vlm" else CK_TAG, "--standardization", "dynpose49_d200",
+                          "--force", "--out_json", f"{q}/clatr_mu.json"], cwd=LC, env={**os.environ, "PYTHONPATH": ".:main",
+                                                                                         "CLATR_SEG_CACHE": f"{R}/tmp/clatr_seg_cache.sqlite"},
+                         stdout=open(f"{q}/score.log", "w"), stderr=subprocess.STDOUT)
+    if rc: raise RuntimeError(f"mu_base {p} rc={rc} → {q}/score.log")
+    return f"{q}/preds.npy"
+
+
+def mu_src(b):
+    """base dict 의 preds·tag_preds 를 μ 판으로."""
+    return dict(b, preds=mu_base(b["preds"], "vlm"), tag_preds=mu_base(b["tag_preds"], "tag"))
+
+
 def W(*x):
     return os.path.join(O, a.set, *x)
 
@@ -221,8 +258,8 @@ def base_src(arm, s):
         w = csv.DictWriter(fh, fieldnames=["scene", "name", "arm", "inview_mean"]); w.writeheader()
         for n, v in sorted(iv.items()):
             w.writerow(dict(scene=n[len("dynpose_"):].rsplit("_", 1)[0], name=n, arm=L_, inview_mean=v))
-    return dict(preds=f"{xb}/mir/preds.npy", tag_preds=f"{R}/tmp/r931/ev/{L_}@tag/preds.npy", coll=[f"{xb}/score/scene/coll_esdf/per_entry.csv", L_],
-                box=[f"{xb}/score/boxsif/rows.csv", L_], inv=[f, L_])
+    return mu_src(dict(preds=f"{xb}/mir/preds.npy", tag_preds=f"{R}/tmp/r931/ev/{L_}@tag/preds.npy", coll=[f"{xb}/score/scene/coll_esdf/per_entry.csv", L_],
+                       box=[f"{xb}/score/boxsif/rows.csv", L_], inv=[f, L_]))
 
 
 def seed_config(s):
@@ -255,8 +292,8 @@ def base_src_v6(arm, s):
         w = csv.DictWriter(fh, fieldnames=["scene", "name", "arm", "inview_mean"]); w.writeheader()
         for n, v in sorted(iv.items()):
             w.writerow(dict(scene=n[len("dynpose_"):].rsplit("_", 1)[0], name=n, arm=f"{L_}@vlm", inview_mean=v))
-    return dict(preds=f"{b}/score/parts/{L_}@vlm/ev_v6/preds.npy", tag_preds=f"{R}/tmp/r931/ev/{M_.tagname(arm, s)}@tag/preds.npy",
-                coll=[f"{b}/score/v6/scene_vlm/coll_esdf/per_entry.csv", f"{L_}@vlm"], box=[f"{b}/boxsif/rows.csv", f"{L_}@vlm"], inv=[f, f"{L_}@vlm"])
+    return mu_src(dict(preds=f"{b}/score/parts/{L_}@vlm/ev_v6/preds.npy", tag_preds=f"{R}/tmp/r931/ev/{M_.tagname(arm, s)}@tag/preds.npy",
+                       coll=[f"{b}/score/v6/scene_vlm/coll_esdf/per_entry.csv", f"{L_}@vlm"], box=[f"{b}/boxsif/rows.csv", f"{L_}@vlm"], inv=[f, f"{L_}@vlm"]))
 
 
 def j3_changed_v6(s):

@@ -7,7 +7,7 @@ depth < z − 0.02·S 면 가림 (`occlusion_series` 와 같은 여유). 분모�
 렌더가 드니 depth 는 1/`--occl_down` (기본 4) 해상도, `--frame_stride K` (기본 4, R885 SiF 와 같은 0,K,2K,…+마지막) 프레임만 잰다. --occlusion 0 = 투영만 (렌더 없음, 49 프레임).
 세그 값 = 프레임 평균 (subject 점이 0 인 프레임은 뺀다), 표 값 = 세그 평균 ([[sif-report-means]] 규칙).
 카메라 = eval json → OpenCV c2w (`load_c2w`), K = 점군의 원 K (`renderer.K_src[f]`), 해상도 = 점군 원 해상도. 씬 열기·앵커 = `eval_subject_in_frame.open_scene` / `entry_subject` 그대로.
-출력 <out>/rows.csv (scene · name · arm · inview_mean · inview_min · n_frames) · summary.json (arm 별 평균·세그 수).
+출력 <out>/rows.csv (scene · name · arm · inview_mean · inview_min · n_frames · inview_last = 마지막 프레임) · summary.json (arm 별 평균·세그 수).
 
 env: vista4d. 예:
     cd camera_generation/dataset && python eval/subject_inview.py --arm Ours=<eval_dir> --arm ET=<eval_dir> --ref_eval_dir <eval_dir> \
@@ -79,7 +79,8 @@ def scene_rows(item):
             s = inview_series(renderer, poses, sub, occl=bool(A.occlusion), scale=float(graph["scale"]["S"]), frames=fr, down=A.occl_down)
             if np.all(np.isnan(s)):
                 skipped.append(f"{name}/{label}: subject 점 0"); continue
-            rows.append(dict(scene=scene, name=name, arm=label, inview_mean=float(np.nanmean(s)), inview_min=float(np.nanmin(s)), n_frames=int(np.isfinite(s).sum())))
+            rows.append(dict(scene=scene, name=name, arm=label, inview_mean=float(np.nanmean(s)), inview_min=float(np.nanmin(s)), n_frames=int(np.isfinite(s).sum()),
+                             inview_last=float(s[-1])))   # [11-14] 마지막 프레임 값 (seed 고르기: "마지막 프레임 SiF 높게")
     return rows, skipped
 
 
@@ -112,7 +113,7 @@ def main():
             if i % 20 == 0:
                 print(f"[{i + 1}/{len(by)}] rows {len(rows)}", flush=True)
     with open(osp.join(a.out, "rows.csv"), "w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=["scene", "name", "arm", "inview_mean", "inview_min", "n_frames"]); w.writeheader(); w.writerows(rows)
+        w = csv.DictWriter(f, fieldnames=["scene", "name", "arm", "inview_mean", "inview_min", "n_frames", "inview_last"]); w.writeheader(); w.writerows(rows)
     summ = {lab: dict(n=len(v := [r["inview_mean"] for r in rows if r["arm"] == lab]), inview_mean=float(np.mean(v)) if v else None) for lab in a.arms}
     json.dump({"summary": summ, "skipped": skipped}, open(osp.join(a.out, "summary.json"), "w"), indent=1, ensure_ascii=False)
     print(json.dumps(summ), "skipped", len(skipped))

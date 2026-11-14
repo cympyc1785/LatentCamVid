@@ -54,6 +54,9 @@ if EXP == "r1003b":   # [R1003b] joint_acc 세 reg 모두 (framing oc 0.1 · λ_
 if EXP == "r1003c":   # [11-14 ablation] 충돌 항만 — J3_3x_w31_v18 와 같은 코드 경로 (normalized one-step, joint_acc, 보폭 3x) 에서 reg 계수만 0 (λ_wacc · λ_vacc 0, oc framing 없음). 사용자 "no guidance · only collision · collision + reg"
     JA = lambda w: {**COMMON, "mode": "mpgd", "opt": "norm", "iters": 1, "w": w, "k": 25, "norm_reg": "joint_acc"}
     _c = {**JA(2.4267), "lam_wacc": 0.0, "lam_vacc": 0.0}; SPLIT = {"C_3x": (dict(_c), dict(_c))}
+    # [11-14 (a)] 보폭 10x (w 8.089 = 0.8089×10) 에서 충돌 항만 vs 충돌 + J3 reg (λ_wacc 3.1 · λ_vacc 1.8 · oc framing) — reg 역할을 보이는 판
+    _c10 = {**JA(8.089), "lam_wacc": 0.0, "lam_vacc": 0.0}; SPLIT["C_10x"] = (dict(_c10), dict(_c10))
+    _j10 = {**JA(8.089), "lam_wacc": 3.1, "lam_vacc": 1.8}; SPLIT["J3_10x_w31_v18"] = ({**_j10, **OC}, dict(_j10))
 if EXP == "r1003iso":   # [camsteer iso] J3_3x_w31_v18 와 같은 reg (λ_f .1 oc · λ_wacc 3.1 · λ_vacc 1.8), 보폭만 5·8·12·20x (1x = 0.8089) — one-step normalized 그대로 (Adam·반복 없음)
     JA = lambda w: {**COMMON, "mode": "mpgd", "opt": "norm", "iters": 1, "w": w, "k": 25, "norm_reg": "joint_acc"}
     SPLIT = {}

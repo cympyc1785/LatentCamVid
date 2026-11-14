@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- `cinesync/newsubj.py`: `seeds` 단계 (`--seeds`) — Ours seed 파밍 (eval_testset --sample-seeds, 모델 1 회 로드) 후 seed 별 depth warp.
 - `cinesync/prep.py`: recam·cinescene `text_tag` = SOTA release 채점 때 GT 카메라를 tagging 한 문장 (eval 폴더 caption) — 이제 600/600. 영상 목록 없이 부르면 그 데이터셋 전체 (전에는 아무것도 안 함).
 - `pipelines/r1000`: pred 를 직접 여는 곳 (nanfix · dC) 도 evsrc 로 풂. `R_EXP=r1003c` 충돌 항만 arm `C_3x` · 보폭 10x 의 `C_10x` · `J3_10x_w31_v18` (J3_3x_w31_v18 와 같은 경로, reg 계수 0) — guidance ablation 3 행용. `pipelines/r969` `link_dir`: 출처가 evsrc 매니페스트 폴더여도 실파일로 풀고, `LCV_NOLINK=1` 이면 symlink 대신 매니페스트. `pipelines/{r1000,gj3}`: run969 를 tmp 원본이 아니라 승격본에서 import.
 - `cinesync/newsubj.py`: item `camera_text` (사용자 지정 카메라 문장 — preset 목록에 없는 조합, 예 track_push_in_crane_up) 이면 템플릿 대신 그 문장. `subjects_dir` 을 줘도 meta.json 은 데이터셋 폴더에서 읽음 (렌더 실패 수정).

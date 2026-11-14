@@ -223,6 +223,28 @@ def st_ours():
                 *sum([["--set", s] for s in sets], [])], cwd=LC, env={"EVAL_T5_DEVICE": "cpu"})
 
 
+def st_seeds():
+    """[11-14] Ours seed 파밍 — --seeds 의 seed 마다 생성 (eval_testset --sample-seeds, 모델 1 회 로드) → seed 별 Ours 만 depth warp → 마지막 프레임 격자."""
+    C = W("corpus"); sets = [f"dl3dv_root={C}", f"meta_csv={C}/meta_dynpose.csv", f"train_seg_list={C}/segs.txt", f"test_seg_list={C}/segs.txt", "prompts_file=prompts_vlmfin.json",
+                            "text_emb_cache_path=null", "prompts_file_mix=null", "text_emb_cache_mix_path=null"]
+    sh("ours_seeds", [PL, "scripts/eval_testset.py", "--run", RUN, "--ckpt", "last.pth", "--sample-seeds", a.seeds, "--gpu", a.gpu, "--out", W("eval", "ours_s{seed}"), "--skip-clatr",
+                      *sum([["--set", s] for s in sets], [])], cwd=LC, env={"EVAL_T5_DEVICE": "cpu"})
+    T = json.load(open(W("text.json"))); out = f"{REPO}/results/keeper/{a.tag}"
+    for it in items():
+        n = it["name"]; m = json.load(open(f"{ROOT}/{ds(it)}/{it['video']}/meta.json")); cloud = (m.get("src") or {}).get("cloud"); extra = ds(it) != "v6"
+        croot = f"{BUILD}/out" if extra else (os.path.dirname(os.path.dirname(cloud)) if cloud else f"{DS}/out_dynpose_v5nd")
+        for s in a.seeds.split(","):
+            od = f"{out}/{it['video']}/seed{s}"; os.makedirs(od, exist_ok=True)
+            if glob.glob(f"{od}/{n}__warp.mp4"): continue
+            try:
+                sh(f"warp_{n}_s{s}", [PV, f"{REPO}/tmp/r992/warp_lowmem.py", "--video", it["video"], "--no_gt", "--eval_dir", f"Ours seed {s}={W('eval', f'ours_s{s}')}",
+                                      "--corpus_root", W("corpus"), "--cloud_root", croot, "--entries", it["key"], "--name_prefix", "dynpose",
+                                      "--eval_data", f"{BUILD}/data" if extra else "/data1/cympyc1785/data/DynPose-100K", "--cloud_source", "npz" if (cloud and not extra) else "memory",
+                                      "--no_reel", "--out_dir", od, "--footer", f"{it['preset']}  |  seed {s}  |  {T[n]['text'][:80]}"], cwd=DS)
+            except RuntimeError as ex:
+                log(f"!! {ex}")
+
+
 def write_pred(name, arm, cv):
     ref = W("eval", "ours_s42", "test"); d = W("eval", arm, "test"); os.makedirs(d, exist_ok=True)
     js = json.load(open(f"{ref}/{name}_transforms_ref.json"))
@@ -315,7 +337,8 @@ def st_render():
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("--stage", required=True); ap.add_argument("--items", required=True); ap.add_argument("--tag", required=True)
-    ap.add_argument("--gpu", default="0"); a = ap.parse_args(); a.items = os.path.abspath(a.items)
+    ap.add_argument("--gpu", default="0"); ap.add_argument("--seeds", default="0,1,2,3,4,5,6,7,42", help="seeds 단계의 seed 목록")
+    a = ap.parse_args(); a.items = os.path.abspath(a.items)
     assert a.gpu in (open(f"{REPO}/tmp/gpuq/allowed").read().strip() or "0123"), "GPU allowed 밖"
     os.makedirs(W(), exist_ok=True)
     for s in a.stage.split(","):

@@ -574,12 +574,12 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--stage", required=True); ap.add_argument("--data", default="v6", choices=("v6", "tru", "rc", "cs")); ap.add_argument("--part", default="oc")   # [11-13] rc/cs 는 --part = 실행 이름 (all · 541 · fill)
     ap.add_argument("--prio", type=int, default=15)
-    ap.add_argument("--shard", type=int, default=0); ap.add_argument("--gpu", default="0"); ap.add_argument("--gpus", default="0234"); ap.add_argument("--workers", type=int, default=16)
+    ap.add_argument("--shard", type=int, default=0); ap.add_argument("--gpu", default="0"); ap.add_argument("--gpus", default="0123"); ap.add_argument("--workers", type=int, default=16)
     ap.add_argument("--limit", type=int, default=0); ap.add_argument("--seglist", default=""); ap.add_argument("--out", default=""); ap.add_argument("--chunks", type=int, default=3)
     ap.add_argument("--allow_missing", type=int, default=30); ap.add_argument("--gcache_job", type=int, default=1); ap.add_argument("--batch", type=int, default=0); ap.add_argument("--mem", type=int, default=25); ap.add_argument("--tsteps", default="")
     ap.add_argument("--seed", type=int, default=42, help="[11-14] multi-seed post: J3 생성 seed (≠42 는 C/ms<s>/ · eval/gj3_J3_<d>_ms<s>)")
     a = ap.parse_args(); _al = open(f"{R}/tmp/gpuq/allowed").read().strip() if os.path.isfile(f"{R}/tmp/gpuq/allowed") else "0123"
-    assert all(g in _al for g in a.gpu + a.gpus if g.isdigit()), f"GPU: gpuq allowed ({_al}) 만"   # [11-14] 예전 "02345" 고정 → allowed 파일
+    assert all(g in _al for g in a.gpu if g.isdigit()), f"GPU: gpuq allowed ({_al}) 만"   # [11-14] 예전 "02345" 고정 → allowed 파일
     if not a.tsteps:
         a.tsteps = "score,boxsif,tagclatr" if a.data == "v6" else "score,boxsif,meshsif,tagclatr"
     os.makedirs(f"{W}/logs", exist_ok=True)

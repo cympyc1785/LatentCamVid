@@ -10,6 +10,8 @@
 ## [Unreleased]
 
 ### Added
+- `cinesync/usvista.py`: baseline job frame0 검사 완화 (E.T. 예측 frame0 이 소스와 ~1 m 어긋나 batch 전체가 멈췄다) · vLLM 기동 PATH (`usfinal.py` 도).
+- CLaTr caption 지표 `CLATR_SEG_CACHE` (sqlite, 기본 꺼짐 = 예전과 같음): 궤적별 분할·세그별 P/R/F 캐시, 세그 교체 병합 때 바뀐 세그만 계산. `swap_scores.py` 가 기본으로 켠다. 600 세그 eval_only 64 s → 34 s, metrics·per-seg 결과 바이트 동일.
 - `viz/render_pred_depth_warp.py` `--hole_color` (기본 magenta = 예전과 같음): depth warp 빈 곳 색. `cinesync/keeper.py` · `cinesync/usfinal.py` 에도 `--hole_color` 를 넘긴다 (user study 흰 배경).
 - `cinesync/usvista.py`: user study 로 고른 세그의 4 종 카메라를 Vista4D 로 생성 (items · link · prompt (Qwen3-VL 장면 한 문장) · gen · grid).
 - `cinesync/usfinal.py`: job `prebuilt` (4 열이 이미 있는 job 은 렌더만) · `gdrel` (GenDoP release eval 폴더 지정).

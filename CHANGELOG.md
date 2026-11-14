@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- `pipelines/ms5/divmetrics.py`: diversity 지표 공용 모듈 — average pairwise distance (CLaTr 임베딩 · 위치/S · 회전 deg) 와 seed 간 variance (임베딩 · 위치/S² · 회전 deg²). `ms5/run.py` (v6) · `ms5/xset.py` (rc·cs·tru) 가 같이 씀, 예전 키 div_clatr · div_pos_over_S 는 그대로.
 - `pipelines/gj3`: `--seed s` — multi-seed post 용 J3 생성 (≠42 는 C/ms<s>/ · eval/gj3_J3_<d>_ms<s>, NaN 대체 = 같은 seed ms5 Ours). GPU 검사를 gpuq allowed 로.
 - `pipelines/camsteer`: `--ms5_seed s` — multi-seed post 용 seed 별 baseline (ms5 eval 폴더) C25x4 steer, 출력 tmp/camsteer/ms5/<set>/s<s> (seed-42 full* 안 건드림). steer 가 pred 를 evsrc 로 읽음.
 - `dataset/viz/render_alpha.py`: 세그 하나의 모델별 예측 카메라로 점군을 지정 프레임에서 RGBA 렌더 (점 없는 픽셀 투명) + 체커보드 미리보기 — tmp/r991 · baab55ae 데모에 이어 세 번째 사용이라 승격, pred 는 evsrc 로 풂.

@@ -478,7 +478,7 @@ def st_div():
     import torch  # noqa: F401
     res = {}; ns = names(); Sx = {n: scale_of(n) for n in ns}
     for arm in ARMS[a.set]:
-        E, Pp, miss = {}, {}, []
+        E, Pp, Rp, miss = {}, {}, {}, []
         for s in SEEDS:
             f = f"{xb(arm, s)}/mir/preds.npy"
             if not os.path.isfile(f):
@@ -488,16 +488,13 @@ def st_div():
             for n in ns:
                 p = f"{ev(arm, s)}/test/{n}_transforms_pred.json"
                 if os.path.isfile(p):
-                    X = mats(p); Pp[s][n] = (np.linalg.inv(X[0])[None] @ X)[:, :3, 3]
+                    X = mats(p); A_ = np.linalg.inv(X[0])[None] @ X; Pp[s][n] = A_[:, :3, 3]; Rp.setdefault(s, {})[n] = A_[:, :3, :3]
         if miss:
             log(f"div {arm} seed {miss} 채점 없음 → 건너뜀"); res[arm] = dict(missing_seeds=miss); continue
-        de, dp = [], []
-        for n in ns:
-            if all(n in E[s] for s in SEEDS):
-                de.append(np.mean([np.linalg.norm(E[x][n] - E[y][n]) for x, y in itertools.combinations(SEEDS, 2)]))
-            if all(n in Pp[s] for s in SEEDS):
-                dp.append(np.mean([np.linalg.norm(Pp[x][n] - Pp[y][n], axis=1).mean() for x, y in itertools.combinations(SEEDS, 2)]) / Sx[n])
-        res[arm] = dict(div_clatr=float(np.mean(de)), n_clatr=len(de), div_pos_over_S=float(np.mean(dp)), n_pos=len(dp)); log(f"div {arm} {res[arm]}")
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import divmetrics as DM   # [11-14] APD·variance 공용 (run.py 와 같은 식)
+        er = [DM.seg_emb([E[s][n] for s in SEEDS]) for n in ns if all(n in E[s] for s in SEEDS)]
+        tr = [DM.seg_traj([Pp[s][n] for s in SEEDS], [Rp[s][n] for s in SEEDS], Sx[n]) for n in ns if all(n in Pp[s] for s in SEEDS)]
+        res[arm] = DM.aggregate(er, tr); log(f"div {arm} {res[arm]}")
     os.makedirs(S["out"], exist_ok=True); json.dump(res, open(f"{S['out']}/diversity.json", "w"), indent=1)
 
 

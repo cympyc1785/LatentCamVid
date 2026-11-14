@@ -347,7 +347,12 @@ def mats(p):
 
 def st_div():
     """주: 세그마다 5 궤적의 CLaTr traj embedding (v6vlm 채점기 m_pred_latents, preds.npy) 쌍별 L2 평균 → 세그 평균.
-    보조: 첫 카메라 기준 정렬 (inv(P0)·Pt) 위치의 프레임 평균 L2 쌍별 평균 / S (avg_scale_context_first_cam) → 세그 평균."""
+    보조: 첫 카메라 기준 정렬 (inv(P0)·Pt) 위치의 프레임 평균 L2 쌍별 평균 / S (avg_scale_context_first_cam) → 세그 평균.
+    [11-14 사용자 "average pairwise distance, variance 이런것도"] 같은 정렬 궤적에서 추가 (기존 두 키 그대로):
+      apd_rot_deg = 프레임별 회전 측지 각 (deg) 쌍별 평균 → 프레임 평균 → 세그 평균
+      var_emb     = seed 간 CLaTr 임베딩 분산 (seed 평균에서의 L2² 평균) → 세그 평균
+      var_pos_S2  = 프레임별 위치의 seed 간 분산 (seed 평균에서의 L2² 평균) / S² → 프레임 평균 → 세그 평균
+      var_rot_deg2= 프레임별 회전의 seed 간 분산 (chordal 평균 회전에서의 측지 각² 평균, deg²) → 프레임 평균 → 세그 평균"""
     import itertools, torch  # noqa: F401  (preds.npy 안 torch 텐서)
     res = {}; names = ["dynpose_" + "_".join(l.split("/")[1:]) for l in v6_lines()]; S = {}
     for n in names:
@@ -355,7 +360,7 @@ def st_div():
     for arm in ARMS:
         if arm in ("pm3", "vlmfit") and not all(os.path.isfile(f"{base(arm, s)}/score/parts/{lab(arm, s)}@vlm/ev_v6/preds.npy") for s in SEEDS):
             log(f"div {arm} 채점 파일 없음 → 건너뜀"); continue   # [11-13] pm3·vlmfit 만 (다른 arm 은 예전처럼 없으면 실패)
-        E, P = {}, {}
+        E, P, Rr = {}, {}, {}
         for s in SEEDS:
             d = np.load(f"{base(arm, s)}/score/parts/{lab(arm, s)}@vlm/ev_v6/preds.npy", allow_pickle=True).item()
             lat = d["m_pred_latents"].numpy(); fn = [os.path.basename(x)[:-len("_transforms_pred.")] for x in d["pred_filenames"]]
@@ -364,14 +369,11 @@ def st_div():
             for n in names:
                 f = f"{ev(arm, s)}/test/{n}_transforms_pred.json"
                 if os.path.isfile(f):
-                    X = mats(f); P[s][n] = (np.linalg.inv(X[0])[None] @ X)[:, :3, 3]
-        de, dp, ne, npos = [], [], 0, 0
-        for n in names:
-            if all(n in E[s] for s in SEEDS):
-                de.append(np.mean([np.linalg.norm(E[x][n] - E[y][n]) for x, y in itertools.combinations(SEEDS, 2)])); ne += 1
-            if all(n in P[s] for s in SEEDS):
-                dp.append(np.mean([np.linalg.norm(P[x][n] - P[y][n], axis=1).mean() for x, y in itertools.combinations(SEEDS, 2)]) / S[n]); npos += 1
-        res[arm] = dict(div_clatr=float(np.mean(de)), n_clatr=ne, div_pos_over_S=float(np.mean(dp)), n_pos=npos)
+                    X = mats(f); A_ = np.linalg.inv(X[0])[None] @ X; P[s][n] = A_[:, :3, 3]; Rr.setdefault(s, {})[n] = A_[:, :3, :3]
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import divmetrics as DM   # [11-14] APD·variance 공용 (xset.py 와 같은 식)
+        er = [DM.seg_emb([E[s][n] for s in SEEDS]) for n in names if all(n in E[s] for s in SEEDS)]
+        tr = [DM.seg_traj([P[s][n] for s in SEEDS], [Rr[s][n] for s in SEEDS], S[n]) for n in names if all(n in P[s] for s in SEEDS)]
+        res[arm] = DM.aggregate(er, tr)
         log(f"div {arm} {res[arm]}")
     json.dump(res, open(f"{OUT}/diversity.json", "w"), indent=1)
 

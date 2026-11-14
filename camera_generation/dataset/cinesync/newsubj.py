@@ -78,7 +78,7 @@ DIR = {"up": r"\b(up|upward|rise|rising|raise|lift|higher|ascend\w*|elevat\w*)\b
 PRON = r"\b(he|she|him|her|his|hers|it|its|they|them|their|itself|himself|herself|themselves)\b"
 PFAM = {"it": {"it", "its", "itself"}, "them": {"they", "them", "their", "themselves"}, "him": {"he", "him", "his", "himself"}, "her": {"she", "her", "hers", "herself"}}
 PSEQ = {"it": ["it", "it", "its", "itself"], "them": ["they", "them", "their", "themselves"], "him": ["he", "him", "his", "himself"], "her": ["she", "her", "her", "herself"]}
-PERSON = r"\b(person|man|woman|men|women|boy|girl|child|kid|cyclist|rider|skier|skater|player|dancer|runner|surfer|biker|driver|people|athlete|lady|guy)\b"
+PERSON = r"\b(person|man|woman|men|women|boy|girl|child|kid|cyclist|rider|skier|skater|skateboarder|snowboarder|boarder|player|dancer|runner|surfer|biker|driver|people|athlete|lady|guy|hiker|climber)\b"   # [11-14] skateboarder 가 'it' 으로 나옴
 
 
 def need_dirs(p):
@@ -109,7 +109,7 @@ def st_text():
         if not c or not s:
             out[it["name"]] = dict(text=None, why="템플릿 없음" if not c else "지칭구 없음"); continue
         tgt = "them" if re.search(PERSON, s, re.I) else "it"
-        c = [x for x in c if x[3] in ("none", tgt) and not re.search(r"\bas (it|they|he|she|him|them)\b|\{S\} (is |are )?\w+ing\b", x[2], re.I)] or c   # 대명사 계열이 같고, 원 subject 의 동작 서술 ("as it walks") 이 없는 템플릿 우선
+        c = [x for x in c if x[3] in ("none", tgt) and not re.search(r"\bas (it|they|he|she|him|them)\b|\{S\} (is |are )?\w+ing\b|toward the camera|towards the camera", x[2], re.I)] or c   # [11-14] 'push in toward the camera' 같은 자기모순 템플릿 제외   # 대명사 계열이 같고, 원 subject 의 동작 서술 ("as it walks") 이 없는 템플릿 우선
         v, k, tpl, fam = random.Random(0).choice(c)
         t = tpl.replace("{S}", s); out[it["name"]] = dict(text=t[0].upper() + t[1:], tpl_from=f"{v}/{k}", subject=s, preset=it["preset"])
     os.makedirs(W(), exist_ok=True); json.dump(out, open(W("text.json"), "w"), indent=1, ensure_ascii=False)

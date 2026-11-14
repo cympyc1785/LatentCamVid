@@ -118,10 +118,15 @@ def infer(a):
 
 
 def link_dir(o, src_of, names):
+    sys.path.insert(0, f"{R}/camera_generation/latentcam/scripts/eval"); import evsrc   # noqa: E402  [11-14] 출처가 evsrc 매니페스트 폴더여도 실파일로 푼다
+    KIND = {"_transforms_pred.json": "pred", "_transforms_ref.json": "ref", "_caption.json": "caption"}
+    if evsrc.nolink():   # LCV_NOLINK=1 → symlink 대신 매니페스트 (파일 수 안 늘림). 기본 = 예전처럼 symlink
+        sm = {k: {n: os.path.realpath(evsrc.path(src_of(n), n, k) or f"{src_of(n)}/test/{n}{suf}") for n in names} for suf, k in KIND.items()}
+        evsrc.write_paths(o, names, sm, valid=names); return
     os.makedirs(f"{o}/test", exist_ok=True)
     for n in names:
         for suf in ("_transforms_pred.json", "_transforms_ref.json", "_caption.json"):
-            q = f"{o}/test/{n}{suf}"; s = os.path.realpath(f"{src_of(n)}/test/{n}{suf}")
+            q = f"{o}/test/{n}{suf}"; s = os.path.realpath(evsrc.path(src_of(n), n, KIND[suf]) or f"{src_of(n)}/test/{n}{suf}")
             if os.path.lexists(q):
                 if os.path.realpath(q) == s:
                     continue

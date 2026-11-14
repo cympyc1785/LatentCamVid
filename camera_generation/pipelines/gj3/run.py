@@ -18,7 +18,7 @@ TRUMANS GT = ptworld (pan/tilt 751 ref = tmp/trupt/ref_ptworld). v6 대조 = R96
 import argparse, csv, glob, json, os, subprocess, sys, time
 import numpy as np
 R = "/data1/cympyc1785/LatentCamVid"; W = f"{R}/tmp/gj3"; R3 = f"{R}/tmp/r893"; W9 = f"{R}/tmp/r969"; Q = f"{R}/tmp/gpuq"
-sys.path.insert(0, W9); import run969 as R969   # noqa: E402  (정의만: RUN · CK · COMMON · FR · PL · PV · DS · C)
+sys.path.insert(0, f"{R}/camera_generation/pipelines/r969"); import run969 as R969   # [11-14] 승격본 (W9 = tmp/r969 는 데이터 폴더)   # noqa: E402  (정의만: RUN · CK · COMMON · FR · PL · PV · DS · C)
 PL, PV, DS, C6, RUN, CK = R969.PL, R969.PV, R969.DS, R969.C, R969.RUN, R969.CK
 LC = f"{R}/camera_generation/latentcam"; OUT = f"{R}/results/20261113_guidance_j3_official"
 SEG = {"v6": f"{C6}/seg_list_dynpose_test_v6.txt", "tru": f"{C6}/seg_list_dynpose_test_truall_trackh01.txt"}

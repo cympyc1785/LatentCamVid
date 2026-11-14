@@ -14,7 +14,7 @@ stages (쉼표): seglists · infer (--jobs arm 목록, claim 으로 worker 간 �
 import argparse, csv, json, os, subprocess, sys, time
 import numpy as np
 R = "/data1/cympyc1785/LatentCamVid"; EXP = os.environ.get("R_EXP", "r1000"); W = f"{R}/tmp/{EXP}"; W10 = f"{R}/tmp/r1000"; W103 = f"{R}/tmp/r1003"; W9 = f"{R}/tmp/r969"; R3 = f"{R}/tmp/r893"
-sys.path.insert(0, W9); import run969 as R969   # noqa: E402
+sys.path.insert(0, f"{R}/camera_generation/pipelines/r969"); import run969 as R969   # [11-14] 승격본 (W9 = tmp/r969 는 데이터 폴더)   # noqa: E402
 PL, PV, DS, RUN, CK = R969.PL, R969.PV, R969.DS, R969.RUN, R969.CK
 BASE = R969.BASE; COLL_EN = R969.COLL_EN; COLL_SL = R969.COLL_SL; SEGS = R969.SEGS
 ent, link_dir = R969.ent, R969.link_dir
@@ -51,6 +51,9 @@ if EXP == "r1003b":   # [R1003b] joint_acc 세 reg 모두 (framing oc 0.1 · λ_
                 _c = {**JA(_w), "lam_wacc": _lw, "lam_vacc": _lv}
                 SPLIT[f"J3_{_ws}_w{str(_lw).replace('.', '')}_v{str(_lv).replace('.', '')}"] = ({**_c, **OC}, dict(_c))
     _c = {**JA(2.4267), "lam_wacc": 9.3, "lam_vacc": 0.0}; SPLIT["JA_3x_wb"] = ({**_c, **OC}, dict(_c))   # R1003 JA_3x_wb 재생성 (채점 링크가 지워져 같은 흐름으로 다시)
+if EXP == "r1003c":   # [11-14 ablation] 충돌 항만 — J3_3x_w31_v18 와 같은 코드 경로 (normalized one-step, joint_acc, 보폭 3x) 에서 reg 계수만 0 (λ_wacc · λ_vacc 0, oc framing 없음). 사용자 "no guidance · only collision · collision + reg"
+    JA = lambda w: {**COMMON, "mode": "mpgd", "opt": "norm", "iters": 1, "w": w, "k": 25, "norm_reg": "joint_acc"}
+    _c = {**JA(2.4267), "lam_wacc": 0.0, "lam_vacc": 0.0}; SPLIT = {"C_3x": (dict(_c), dict(_c))}
 if EXP == "r1003iso":   # [camsteer iso] J3_3x_w31_v18 와 같은 reg (λ_f .1 oc · λ_wacc 3.1 · λ_vacc 1.8), 보폭만 5·8·12·20x (1x = 0.8089) — one-step normalized 그대로 (Adam·반복 없음)
     JA = lambda w: {**COMMON, "mode": "mpgd", "opt": "norm", "iters": 1, "w": w, "k": 25, "norm_reg": "joint_acc"}
     SPLIT = {}

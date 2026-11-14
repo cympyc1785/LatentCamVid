@@ -111,7 +111,7 @@ def serve():
         import urllib.request; urllib.request.urlopen(f"http://127.0.0.1:{a.port}/v1/models", timeout=3); return
     except Exception:   # noqa: BLE001
         pass
-    subprocess.call(["screen", "-dmS", "usfllm", "bash", "-c", f"CUDA_VISIBLE_DEVICES={a.gpu} /data1/cympyc1785/miniconda3/envs/vllm/bin/python -m vllm.entrypoints.openai.api_server "
+    subprocess.call(["screen", "-dmS", "usfllm", "bash", "-c", f"export VLLM_USE_V1=0 PATH=/data1/cympyc1785/miniconda3/envs/vllm/bin:$PATH; CUDA_VISIBLE_DEVICES={a.gpu} /data1/cympyc1785/miniconda3/envs/vllm/bin/python -m vllm.entrypoints.openai.api_server "
                      f"--model {LLM_PATH} --served-model-name {LLM_NAME} --port {a.port} --dtype bfloat16 --max-model-len 16384 --gpu-memory-utilization 0.85 > {W('logs', 'vllm.log')} 2>&1"])
     for _ in range(120):
         time.sleep(10)

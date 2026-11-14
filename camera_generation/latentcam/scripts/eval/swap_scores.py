@@ -58,7 +58,8 @@ def swap_preds(base, adds, drop, replace_from_add=True):
 
 def run_eval_only(pred_path):
     py = sys.executable
-    rc = subprocess.call([py, "-m", "src.eval_only", "--pred_path", pred_path], cwd=EVAL_DIR)
+    env = {**os.environ, "CLATR_SEG_CACHE": os.environ.get("CLATR_SEG_CACHE", "/data1/cympyc1785/LatentCamVid/tmp/clatr_seg_cache.sqlite")}   # [11-14] 세그 분할·P/R/F 캐시 (결과 동일, 바뀐 세그만 계산)
+    rc = subprocess.call([py, "-m", "src.eval_only", "--pred_path", pred_path], cwd=EVAL_DIR, env=env)
     d = os.path.dirname(pred_path); m = f"{d}/metrics.json"
     return rc, (json.load(open(m)) if os.path.isfile(m) else None)
 

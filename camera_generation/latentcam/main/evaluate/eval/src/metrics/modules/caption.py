@@ -1,3 +1,5 @@
+import json
+import os
 from itertools import product
 from typing import List, Tuple
 
@@ -391,6 +393,22 @@ def count_segments(lst):
 # ------------------------------------------------------------------------------------- #
 
 
+
+_SEG_DB = None
+
+
+def _seg_cache():
+    """[11-14] CLATR_SEG_CACHE 환경변수 (sqlite 파일) 가 있을 때만 켜지는 분할 캐시."""
+    global _SEG_DB
+    p = os.environ.get("CLATR_SEG_CACHE")
+    if not p:
+        return None
+    if _SEG_DB is None:
+        import sqlite3
+        _SEG_DB = sqlite3.connect(p, timeout=120)
+        _SEG_DB.execute("create table if not exists seg (k text primary key, v text)"); _SEG_DB.commit()
+    return _SEG_DB
+
 class CaptionMetrics(Metric):
     def __init__(self, num_classes: int, **kwargs):
         super().__init__(**kwargs)
@@ -413,6 +431,23 @@ class CaptionMetrics(Metric):
         self.add_state("target_segments", default=[], dist_reduce_fx="cat")
 
     def segment_camera_trajectories(
+        self, w2c_poses: TensorType["num_samples", 4, 4]
+    ) -> TensorType["num_samples"]:
+        # [11-14] CLATR_SEG_CACHE=<sqlite> 이면 궤적 바이트 md5 → 분할 결과를 재사용 (결정적 계산, 세그 교체 병합 때 바뀐 세그만 계산). 없으면 예전 그대로.
+        db = _seg_cache()
+        if db is None:
+            return self._segment_camera_trajectories(w2c_poses)
+        import hashlib
+        x = w2c_poses.detach().cpu().contiguous()
+        k = hashlib.md5(str(x.dtype).encode() + str(tuple(x.shape)).encode() + x.numpy().tobytes()).hexdigest()
+        r = db.execute("select v from seg where k=?", (k,)).fetchone()
+        if r is not None:
+            return torch.tensor(json.loads(r[0]), device=w2c_poses.device)
+        out = self._segment_camera_trajectories(w2c_poses)
+        db.execute("insert or replace into seg values (?, ?)", (k, json.dumps(out.cpu().tolist()))); db.commit()
+        return out
+
+    def _segment_camera_trajectories(
         self, w2c_poses: TensorType["num_samples", 4, 4]
     ) -> TensorType["num_samples"]:
         device = w2c_poses.device
@@ -444,6 +479,19 @@ class CaptionMetrics(Metric):
         cam_segments = torch.tensor(combine_segments, device=device)
         return cam_segments
     
+    def _prf_cached(self, p, t):
+        calc = lambda: [F.precision(p, t, **self.metric_kwargs).item(), F.recall(p, t, **self.metric_kwargs).item(), F.f1_score(p, t, **self.metric_kwargs).item()]
+        db = _seg_cache()
+        if db is None:
+            return calc()
+        import hashlib
+        k = "prf:" + hashlib.md5(json.dumps([p.cpu().tolist(), t.cpu().tolist(), sorted((str(a), str(b)) for a, b in self.metric_kwargs.items())]).encode()).hexdigest()
+        r = db.execute("select v from seg where k=?", (k,)).fetchone()
+        if r is not None:
+            return json.loads(r[0])
+        v = calc(); db.execute("insert or replace into seg values (?, ?)", (k, json.dumps(v))); db.commit()
+        return v
+
     def segment_to_text(self, segments):
         text_list = []
         for seg in segments:
@@ -479,9 +527,8 @@ class CaptionMetrics(Metric):
         for i in range(len(self.target_segments)):
             self.pred_segment_list.append(self.segment_to_text(self.pred_segments[i]))
             self.target_segment_list.append(self.segment_to_text(self.target_segments[i]))
-            self.precision_list.append(F.precision(self.pred_segments[i], self.target_segments[i], **self.metric_kwargs).item())
-            self.recall_list.append(F.recall(self.pred_segments[i], self.target_segments[i], **self.metric_kwargs).item())
-            self.fscore_list.append(F.f1_score(self.pred_segments[i], self.target_segments[i], **self.metric_kwargs).item())
+            prf = self._prf_cached(self.pred_segments[i], self.target_segments[i])   # [11-14] CLATR_SEG_CACHE 있으면 세그별 P/R/F 재사용, 없으면 예전 그대로 계산
+            self.precision_list.append(prf[0]); self.recall_list.append(prf[1]); self.fscore_list.append(prf[2])
         
         target_segments = dim_zero_cat(self.target_segments)
         pred_segments = dim_zero_cat(self.pred_segments)

@@ -81,7 +81,7 @@ def serve(port):
         try: urllib.request.urlopen(f"http://127.0.0.1:{port}/v1/models", timeout=3); return True
         except Exception: return False   # noqa: BLE001
     if up(): return
-    subprocess.call(["screen", "-dmS", "usvvlm", "bash", "-c", f"export VLLM_USE_V1=0; CUDA_VISIBLE_DEVICES={a.gpu} /data1/cympyc1785/miniconda3/envs/vllm/bin/python -m vllm.entrypoints.openai.api_server "
+    subprocess.call(["screen", "-dmS", "usvvlm", "bash", "-c", f"export VLLM_USE_V1=0 PATH=/data1/cympyc1785/miniconda3/envs/vllm/bin:$PATH; CUDA_VISIBLE_DEVICES={a.gpu} /data1/cympyc1785/miniconda3/envs/vllm/bin/python -m vllm.entrypoints.openai.api_server "
                      f"--model {VLM_PATH} --served-model-name {VLM_NAME} --host 127.0.0.1 --port {port} --dtype bfloat16 --gpu-memory-utilization 0.85 --max-model-len 16384 "
                      f"--max-num-seqs 8 > {O}/vlm.log 2>&1"])
     for _ in range(120):
@@ -115,7 +115,8 @@ def st_gen():
     for it in items():
         for k, cam in it["cams"].items():
             if cam: jobs.append(dict(video=it["video"], name=it["video"], camera=cam, tag=f"us_{it['name']}_{k}", prompt=P[it["video"]],
-                                     out_dir=f"{REPO}/results/{a.out}/vista"))
+                                     out_dir=f"{REPO}/results/{a.out}/vista", frame0_tol=0.2 if k == "ours" else 10.0))   # Ours: v6 밖 영상 corpus 는 recon 과 frame0 이 ~0.056 m 어긋남 (3c9b)
+            # baseline (E.T.·GenDoP) 은 frame0 을 회귀로 내서 소스 위치와 최대 ~1 m 어긋난다 → R866 처럼 job 별로 frame0 검사만 완화 (카메라는 예측 그대로)
     json.dump(jobs, open(f"{O}/batch.json", "w"), indent=1, ensure_ascii=False); log(f"gen {len(jobs)} job")
     rc = subprocess.call([PV, "exec/run_vista4d_gen.py", "--batch", f"{O}/batch.json", "--batch_name", "usvista_1114", "--gpu", a.gpu], cwd=DS,
                          stdout=open(f"{O}/gen.log", "a"), stderr=subprocess.STDOUT)

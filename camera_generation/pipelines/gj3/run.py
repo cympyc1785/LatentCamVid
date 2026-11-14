@@ -49,7 +49,8 @@ def shard_file(d, part, i):
 
 
 def cdir(d, part, i):
-    return f"{W}/C/{d}_{part}_s{i}"
+    sd = getattr(a, "seed", 42) if a is not None else 42   # [11-14] multi-seed post: seed≠42 는 C/ms<s>/ 아래 (seed-42 폴더 안 덮음)
+    return f"{W}/C/{d}_{part}_s{i}" if sd == 42 else f"{W}/C/ms{sd}/{d}_{part}_s{i}"
 
 
 def prep(a):
@@ -82,7 +83,7 @@ def gcache(a):   # v6 · tru 빠진 scene 을 한 번에 (build_status.json 은 
 
 
 def infer(a):
-    sl = os.path.abspath(a.seglist or shard_file(a.data, a.part, a.shard)); out = os.path.abspath(a.out or cdir(a.data, a.part, a.shard)); d = f"{out}/seed42"   # infer.sh 가 cd 하므로 절대 경로
+    sl = os.path.abspath(a.seglist or shard_file(a.data, a.part, a.shard)); out = os.path.abspath(a.out or cdir(a.data, a.part, a.shard)); d = f"{out}/seed{a.seed}"   # infer.sh 가 cd 하므로 절대 경로
     if os.path.isfile(f"{d}/test_valid.txt") and not a.out:
         log(f"skip {out} (있음)"); return
     miss = sorted({s.split("/")[1] for s in open(sl).read().split()} - {os.path.basename(p)[:-4] for p in glob.glob(f"{R3}/gcache/*.npz")})
@@ -95,7 +96,7 @@ def infer(a):
     for k, v in CFG[a.part].items():
         sets += ["--set", f"collision_guidance_{k}={v}"]
     os.makedirs(out, exist_ok=True); t0 = time.time(); log(f"infer {out} gpu{a.gpu} n={len(open(sl).read().split())}")
-    rc = subprocess.call(["bash", f"{R3}/infer.sh", a.gpu, out + "/seed{seed}", "42", *sets], env={**os.environ, "RUN": RUN},
+    rc = subprocess.call(["bash", f"{R3}/infer.sh", a.gpu, out + "/seed{seed}", str(a.seed), *sets], env={**os.environ, "RUN": RUN},
                          stdout=open(f"{W}/logs/infer_{os.path.basename(out)}.log", "w"), stderr=subprocess.STDOUT)
     wall = time.time() - t0; ok = os.path.isfile(f"{d}/test_valid.txt")
     json.dump({"out": out, "gpu": a.gpu, "wall": round(wall, 1), "rc": rc, "end": time.ctime()}, open(f"{out}/timing.json", "w"))
@@ -134,10 +135,11 @@ def combine(a):
     d = a.data; src = {}
     for part in ("oc", "free"):
         for i in range(NSH[d]):
-            q = f"{cdir(d, part, i)}/seed42"
+            q = f"{cdir(d, part, i)}/seed{a.seed}"
             if os.path.isfile(f"{q}/test_valid.txt"):
                 src.update({n: q for n in open(f"{q}/test_valid.txt").read().split()})
-    names = [n for n in map(ent, segs(d)) if n in src]; base = _base_src(d); bad, p10 = [], []
+    names = [n for n in map(ent, segs(d)) if n in src]; bad, p10 = [], []
+    base = _base_src(d) if a.seed == 42 else {n: f"{R}/tmp/ms5/ours/s{a.seed}/eval" for n in names}   # [11-14] seed≠42: 대조·NaN 대체 = 같은 seed 의 ms5 Ours 생성 결과
     for n in names:
         P = _P(src[n], n)
         if not np.isfinite(P).all():
@@ -146,12 +148,13 @@ def combine(a):
         if n in base and L(P) > 10 * max(L(_P(base[n], n)), 1e-6):
             p10.append(n)
     ref = (lambda n: f"{REF_PTW}/{n}_transforms_ref.json" if os.path.isfile(f"{REF_PTW}/{n}_transforms_ref.json") else None) if d == "tru" else None
-    link_dir(f"{W}/eval/{ARM[d]}", src.get, names, ref)
-    if d == "v6":
+    arm_dir = f"{W}/eval/{ARM[d]}" + ("" if a.seed == 42 else f"_ms{a.seed}")
+    link_dir(arm_dir, src.get, names, ref)
+    if d == "v6" and a.seed == 42:
         bn = [n for n in map(ent, segs("v6")) if n in base]; link_dir(f"{W}/eval/{BASE_V6}", base.get, bn)
     r = {"data": d, "segs": len(segs(d)), "valid": len(names), "missing": len(segs(d)) - len(names), "nan_fallback": bad, "path10x": p10,
          "ptworld_refs": sum(os.path.isfile(f"{REF_PTW}/{n}_transforms_ref.json") for n in names) if d == "tru" else 0}
-    json.dump(r, open(f"{W}/combine_{d}.json", "w"), indent=1)
+    json.dump(r, open(f"{W}/combine_{d}" + ("" if a.seed == 42 else f"_ms{a.seed}") + ".json", "w"), indent=1)
     log(f"combine {d} valid {len(names)}/{len(segs(d))} nan {len(bad)} path10x {len(p10)} ptw {r['ptworld_refs']}")
     if r["missing"] > a.allow_missing:
         sys.exit(1)
@@ -574,7 +577,9 @@ if __name__ == "__main__":
     ap.add_argument("--shard", type=int, default=0); ap.add_argument("--gpu", default="0"); ap.add_argument("--gpus", default="0234"); ap.add_argument("--workers", type=int, default=16)
     ap.add_argument("--limit", type=int, default=0); ap.add_argument("--seglist", default=""); ap.add_argument("--out", default=""); ap.add_argument("--chunks", type=int, default=3)
     ap.add_argument("--allow_missing", type=int, default=30); ap.add_argument("--gcache_job", type=int, default=1); ap.add_argument("--batch", type=int, default=0); ap.add_argument("--mem", type=int, default=25); ap.add_argument("--tsteps", default="")
-    a = ap.parse_args(); assert all(g in "02345" for g in a.gpu + a.gpus), "GPU 0·2·3·4·5 (1 예약 · 6·7 금지)"
+    ap.add_argument("--seed", type=int, default=42, help="[11-14] multi-seed post: J3 생성 seed (≠42 는 C/ms<s>/ · eval/gj3_J3_<d>_ms<s>)")
+    a = ap.parse_args(); _al = open(f"{R}/tmp/gpuq/allowed").read().strip() if os.path.isfile(f"{R}/tmp/gpuq/allowed") else "0123"
+    assert all(g in _al for g in a.gpu + a.gpus if g.isdigit()), f"GPU: gpuq allowed ({_al}) 만"   # [11-14] 예전 "02345" 고정 → allowed 파일
     if not a.tsteps:
         a.tsteps = "score,boxsif,tagclatr" if a.data == "v6" else "score,boxsif,meshsif,tagclatr"
     os.makedirs(f"{W}/logs", exist_ok=True)

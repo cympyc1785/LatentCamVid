@@ -37,6 +37,9 @@ for _ds, _root, _pr, _sfx in (("recam", "/data1/cympyc1785/data/r998_rc_first49_
                               ("cinescene", "/data1/cympyc1785/data/cs_first49_x600", "prompts_vlm.json", "_oc")):   # [11-14] 평가 전용 세트 (SOTA 표와 같은 문장·subject 판, scale05 보고서 규약)
     SRC[_ds] = dict(corpus=f"{_root}/corpus", seg=None, recon=None, scene=f"{_root}/graph", scene_fallback=f"{_root}/graph", clip=None, rgbd=None, tagtext=None,
                     prompts=_pr, track_sfx=(_sfx, "_oc", ""), splits={f"{_ds}_test": "seg_list_dynpose_test.txt", f"{_ds}_test_new": "seg_list_dynpose_test_new.txt"})
+# [11-14] recam·cinescene 의 tag 문장 = SOTA release 채점 때 GT 카메라를 tagging 한 문장 (eval 폴더 caption "Concise Interaction", 문장 판과 무관)
+SRC["recam"]["tagtext_evaldir"] = "/data1/cympyc1785/LatentCamVid/tmp/r998/sota_r998_rc_first49_x600/text_tag"
+SRC["cinescene"]["tagtext_evaldir"] = "/data1/cympyc1785/LatentCamVid/tmp/r998/sota_cs_first49_x600_n600/text_tag"
 SPLITS_TRU = {"trumans_trackh01": "seg_list_dynpose_test_truall_trackh01.txt", "trumans_all": "seg_list_dynpose_test_truall.txt"}
 SPLITS_V6 = {   # splits/<name>.txt ← 원 seg list (줄 = dynpose/<video>/<key>)
     "v6_train": "seg_list_dynpose_train_v6.txt", "v6_test": "seg_list_dynpose_test_v6.txt",
@@ -170,7 +173,7 @@ def st_segments(ds, v, force=False):
     m = get_meta(ds, v); da3 = f"{SRC[ds]['corpus']}/dynpose/{v}/da3"
     TT = f"{SRC[ds]['tagtext']}/{v}/da3/prompts_tagtext.json" if SRC[ds].get("tagtext") else None
     PF = SRC[ds].get("prompts", "prompts_vlmfin.json")
-    IN = [f"{da3}/{x}" for x in (PF, "target_poses.npz")] + ([TT] if TT else [])
+    IN = [f"{da3}/{x}" for x in (PF, "target_poses.npz")] + ([TT] if TT else []) + ([f"{SRC[ds]['tagtext_evaldir']}/test"] if SRC[ds].get("tagtext_evaldir") else [])
     if up_to_date(m, "segments", IN) and not force:
         return "skip"
     P = jload(f"{da3}/{PF}", {}); TG = jload(TT, {}) or {} if TT else {}   # tag 정본 = tagtext_r10m (SPECS §1.8)
@@ -180,9 +183,13 @@ def st_segments(ds, v, force=False):
     for k in keys:
         p = P.get(k, {}); vid = str(tp["variant_id"][keys.index(k)]); tg = TG.get(k, {}) if isinstance(TG, dict) else {}
         tag = (tg.get("prompt_camera_with_scene_video") or {}).get("concise") if isinstance(tg, dict) else None
+        tsrc = "tagtext_r10m" if tag else None
+        if not tag and SRC[ds].get("tagtext_evaldir"):   # [11-14] tagtext json 이 없는 세트 → SOTA 채점 eval 폴더의 tag caption
+            cj = jload(f"{SRC[ds]['tagtext_evaldir']}/test/dynpose_{v}_{k}_caption.json", {}) or {}
+            tag = cj.get("Concise Interaction"); tsrc = "sota_text_tag_evaldir" if tag else None
         segs.append(dict(key=k, frame_idx=p.get("frame_idx"), preset=p.get("preset"), aim=p.get("aim"), anchor=vid.split("__")[0],
                          anchor_label=p.get("anchor_label"), variant_id=vid, text_vlm=(p.get("prompt_camera_with_scene_video") or {}).get("concise"),
-                         text_tag=tag, text_tag_src="tagtext_r10m" if tag else None, S=m.get("S_per_key", {}).get(k),
+                         text_tag=tag, text_tag_src=tsrc, S=m.get("S_per_key", {}).get(k),
                          gt_src="target_poses.npz", hole_fraction=p.get("hole_fraction"), subject_visible_frac=p.get("subject_visible_frac")))
     save_npz(f"{vdir(ds, v)}/segments_gt.npz", **gt); write_json(f"{vdir(ds, v)}/segments.json", {"segments": segs})
     m.setdefault("inputs", {})["segments"] = fingerprint(IN)
@@ -315,6 +322,8 @@ def main():
         print("index rows", st_index()); return
     vids = [x for x in a.videos.split(",") if x] + ([l.strip().split("/")[-1] if l.count("/") < 2 else l.strip().split("/")[1] for l in open(a.video_list) if l.strip()] if a.video_list else [])
     vids = list(dict.fromkeys(vids))
+    if not vids and os.path.isdir(f"{ROOT}/{a.dataset}"):   # [11-14] 목록 없이 부르면 조용히 아무것도 안 했다 → 이미 CineSync 에 있는 영상 전부
+        vids = sorted(d for d in os.listdir(f"{ROOT}/{a.dataset}") if os.path.isfile(f"{ROOT}/{a.dataset}/{d}/meta.json")); print(f"영상 목록 없음 → {a.dataset} 전체 {len(vids)} 편", flush=True)
     stages = ["ingest", "subjects", "segments"] if a.stage == "all" else a.stage.split(",")
     with ProcessPoolExecutor(a.workers) as ex:
         for v, res in ex.map(run_one, [(a.dataset, v, stages, a.force) for v in vids]):

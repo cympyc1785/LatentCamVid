@@ -277,6 +277,7 @@ def merge_plan(name, b, k):
     jobs, outs = [], {}
     for kind, base in (("clatr", b["preds"]), ("tag", b["tag_preds"])):
         add = ([W("sub", k, "preds.npy")] if kind == "clatr" else [f"{R}/tmp/r931/ev/{C['tagpre']}_{k}@tag/preds.npy"]) if (k and kind in kinds(k)) else []
+        add = [x for x in add if os.path.isfile(x)]   # [11-15] 바뀐 세그 0 (steer act 없음) 이면 sub 채점이 없다 → 원래 값 그대로 (예전엔 FileNotFoundError 로 merge 전체 실패, rc s0 et_ss300)
         q = f"{M}/{kind}"; outs[kind] = q
         if not os.path.isfile(f"{q}/metrics.json"):
             jobs.append(dict(mode="clatr", base=base, add=add, drop=drop, out=q))

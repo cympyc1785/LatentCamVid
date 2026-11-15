@@ -18,7 +18,8 @@ FF = "/data1/cympyc1785/miniconda3/envs/latentcam/lib/python3.12/site-packages/i
 CS = "/data1/cympyc1785/data/CineSync"; C6 = "/data1/cympyc1785/data/DynPose-LBM/latentcam_dynpose_v6_full"
 VGEN = "/data1/cympyc1785/data/Vista4D-Eval-Data/eval_data/gen"; VRES = f"{REPO}/results/20261114_userstudy_final/vista"
 ARMS = ["ours", "et", "gdv", "gdrel"]; GAP = 4
-ATTN = ["71c36119_0", "dcd2c751_0"]   # attention: v6 test 세그 (GT 있음) 의 Q1 에 GT 카메라를 한 칸 넣은 추가 문항
+ATTN = ["71c36119_0", "dcd2c751_0"]
+EXCLUDE = {"5d78_man_track_crane_up_s10", "car_track_dolly_in_look_at"}   # [11-15 사용자] track 류 두 개 뺌 → 20 문항 (q 번호는 items.json 순서 그대로 유지)   # attention: v6 test 세그 (GT 있음) 의 Q1 에 GT 카메라를 한 칸 넣은 추가 문항
 sys.path.insert(0, f"{REPO}/camera_generation/latentcam/scripts/eval"); import evsrc  # noqa: E402
 a = None
 
@@ -126,7 +127,7 @@ def st_page():
     its = items()
     for i, it in enumerate(its):
         q = f"q{i + 1:02d}"
-        if not os.path.isfile(f"{V}/{q}_A.mp4"): continue
+        if it["name"] in EXCLUDE or not os.path.isfile(f"{V}/{q}_A.mp4"): continue
         has_v = all(os.path.isfile(f"{V}/{q}_v{L}.mp4") for L in "ABCD")
         pub.append(dict(id=q, n=i + 1, text=text_of(it), src=f"v/{q}_src.mp4", cam={L: f"v/{q}_{L}.mp4" for L in "ABCD"},
                         vista=({L: f"v/{q}_v{L}.mp4" for L in "ABCD"} if has_v else None)))
@@ -139,7 +140,9 @@ def st_page():
         if not os.path.isfile(f"{V}/{q0}_gt.mp4"): continue
         o = order(its[idx]); inv = {v: L for L, v in o.items()}
         cand = [("gt", f"v/{q0}_gt.mp4")] + [(arm, f"v/{q0}_{inv[arm]}.mp4") for arm in ("et", "gdv", "gdrel")]
-        random.Random("attn" + nmx).shuffle(cand); m = dict(zip("ABCD", cand)); qa = f"a{k + 1}"
+        rest = cand[1:]; random.Random("attn" + nmx).shuffle(rest)
+        pos = "ABCD".index(random.Random("attn_pos").sample("ABCD", len(ATTN))[k])   # GT 칸 위치를 attention 문항마다 다르게
+        cand = rest[:pos] + [cand[0]] + rest[pos:]; m = dict(zip("ABCD", cand)); qa = f"a{k + 1}"
         pub.append(dict(id=qa, n=90 + k + 1, text=text_of(its[idx]), src=f"v/{q0}_src.mp4", cam={L: u for L, (_, u) in m.items()}, vista=None, attn=True))
         priv[qa] = dict(attention=True, base=q0, name=nmx, order={L: arm for L, (arm, _) in m.items()}, expect_q1=next(L for L, (arm, _) in m.items() if arm == "gt"))
     json.dump(pub, open(f"{O}/public/items.json", "w"), indent=1, ensure_ascii=False)

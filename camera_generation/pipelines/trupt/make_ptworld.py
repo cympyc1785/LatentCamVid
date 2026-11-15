@@ -195,15 +195,23 @@ def st_rescore(a):   # arm 마다: 거울 폴더 (test/ 링크, 751 ref 만 ref_
         if a.seg_list:   # [11-12] 예 truall_trackh01 (10,914) — 이 목록 세그만
             keep = {"dynpose_" + "_".join(l.strip().split("/")[1:]) for l in open(a.seg_list) if l.strip()}; names = [n for n in names if n in keep]
         names = names[: a.limit or None]
-        for n in names:
-            for suf in ("_transforms_pred.json", "_transforms_ref.json", "_caption.json"):
-                q = f"{d}/test/{n}{suf}"; b = f"{n}{suf}"
-                if not os.path.lexists(q):
-                    os.symlink(f"{W}/ref_ptworld/test/{b}" if b in newref else os.path.realpath(f"{src}/test/{b}"), q)
+        sys.path.insert(0, "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/scripts/eval"); import evsrc as _E
+        if os.environ.get("LCV_NOLINK") == "1":   # [11-15] 매니페스트 (symlink 없음) — src 가 매니페스트 view (steer C25x4) 여도 실경로로
+            sm = {k: {} for k in ("pred", "ref", "caption")}
+            for n in names:
+                for k, suf in (("pred", "_transforms_pred.json"), ("ref", "_transforms_ref.json"), ("caption", "_caption.json")):
+                    b = f"{n}{suf}"; sm[k][n] = f"{W}/ref_ptworld/test/{b}" if (k == "ref" and b in newref) else os.path.realpath(_E.path(src, n, k))
+            _E.write_paths(d, names, sm, valid=names)
+        else:
+            for n in names:
+                for suf in ("_transforms_pred.json", "_transforms_ref.json", "_caption.json"):
+                    q = f"{d}/test/{n}{suf}"; b = f"{n}{suf}"
+                    if not os.path.lexists(q):
+                        os.symlink(f"{W}/ref_ptworld/test/{b}" if b in newref else os.path.realpath(f"{src}/test/{b}"), q)
         open(f"{d}/test_valid.txt", "w").write("\n".join(names) + "\n")
         part = f"{R970}/{sc}/parts/{lab}@vlm/ev_tru"   # 같은 캡션의 CLIP 캐시 (11,331) 재사용 → 새 파일 안 만듦
         if not glob.glob(f"{part}/seq/test/*_caption.npy"):   # 캐시가 비었으면 (gdv·tagllm) 캡션이 Ours 와 같을 때만 Ours 캐시
-            bad = [n for n in names if json.load(open(f"{src}/test/{n}_caption.json")) != json.load(open(f"{EV_OURS}/test/{n}_caption.json"))]
+            bad = [n for n in names if json.load(open(_E.path(src, n, "caption"))) != json.load(open(f"{EV_OURS}/test/{n}_caption.json"))]
             assert not bad, f"{lab} 캡션이 Ours 와 다름 {len(bad)} 예 {bad[:2]}"
             part = f"{R970}/score/parts/ours_truall@vlm/ev_tru"; print(f"[rescore] {lab} 캡션 = Ours ({len(names)}) → Ours CLIP 캐시", flush=True)
         for sub in ("seq", "token"):

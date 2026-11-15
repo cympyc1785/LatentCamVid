@@ -39,7 +39,7 @@ def mu_base(p, kind, fb=None, feats=()):
     feats = 같은 caption 출처의 기존 CLIP feature 폴더 후보 (원 view 것이 없을 때) — 새 feature 파일을 만들지 않으려고."""
     sys.path.insert(0, f"{LC}/scripts/eval"); import evsrc as E, swap_scores as SW, hashlib
     d = os.path.dirname(p)
-    if os.environ.get("CLATR_SAMPLE") == "1" or (os.path.isfile(p) and SW.latent_mode(p)): return p
+    if os.environ.get("CLATR_MEAN") != "1" or (os.path.isfile(p) and SW.latent_mode(p)): return p   # [11-15] 기본 = 예전 샘플 판 그대로 (평균 판은 CLATR_MEAN=1)
     if not os.path.isfile(p) and not os.path.isfile(f"{d}/test_valid.txt"): return p   # view 자체가 없음 (호출 쪽 miss 검사가 잡는다)
     # [11-15] preds.npy 가 없어도 view (test_valid · caption) 가 있으면 여기서 μ 로 만든다 — 예: ms5_pm3_s{0,1}@tag 는 11-13 23:36 tagclatr 가
     #   CLIP caption 인코딩 중 OOM (tmp/r931/logs/ms5_pm3_s0@tag.log, run.out rc=1) 이었는데 ms5 job 은 rc 를 안 봐서 done 0 으로 끝났다

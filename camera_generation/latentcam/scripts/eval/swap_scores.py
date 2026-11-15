@@ -39,10 +39,10 @@ def latent_mode(p):
 def swap_preds(base, adds, drop, replace_from_add=True):
     """preds.npy dict 들을 세그 단위로 합친다. 순서 = base 순서 (drop 제외) + add 에만 있는 세그. add 와 겹치는 base 세그는 add 값으로 교체."""
     import torch
-    # [11-14 μ 통일] μ 판과 샘플 판을 섞으면 지표가 조용히 틀린다 → 기본은 거부 (CLATR_SAMPLE=1 이면 샘플 판끼리 예전처럼)
-    want_mu = os.environ.get("CLATR_SAMPLE") != "1"; bad = [p for p in [base, *adds] if latent_mode(p) != want_mu]
+    # [11-14 μ 통일] μ 판과 샘플 판을 섞으면 지표가 조용히 틀린다 → 기본은 거부 (11-15 부터 기본 = 샘플 판끼리, CLATR_MEAN=1 이면 평균 판끼리)
+    want_mu = os.environ.get("CLATR_MEAN") == "1"; bad = [p for p in [base, *adds] if latent_mode(p) != want_mu]
     if bad and os.environ.get("CLATR_ALLOW_MIXED") != "1":
-        raise SystemExit(f"[swap_scores] CLaTr 잠재 방식 불일치 (want {'mu' if want_mu else 'sampled'}): {bad} — μ 로 다시 추출하거나 CLATR_SAMPLE=1")
+        raise SystemExit(f"[swap_scores] CLaTr 잠재 방식 불일치 (want {'mu' if want_mu else 'sampled'}): {bad} — [11-15 기본 = 샘플 판] 평균 판끼리는 CLATR_MEAN=1")
     B = np.load(base, allow_pickle=True).item(); A = [np.load(x, allow_pickle=True).item() for x in adds]
     keyf = "pred_filenames" if "pred_filenames" in B else "ref_filenames"
     bn = [_name(x) for x in B[keyf]]; add_idx = {}

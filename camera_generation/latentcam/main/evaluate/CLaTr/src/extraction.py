@@ -54,7 +54,9 @@ def main(config: DictConfig) -> Optional[float]:
     #   [11-15 정정] E.T. (DIRECTOR configs/diffuser/clatr/temos.yaml) 평가 config 는 sample_mean true. GenDoP 공식 추출 (README evaluate/CLaTr src.extraction) 은 sample_mean 없음 = 무작위 샘플 1 회 (seed 미적용) — 예전 우리 방식 (CLATR_SAMPLE=1) 과 같다.
     #   우리 main/evaluate/eval/configs/diffuser/clatr/temos.yaml 모두 sample_mean: true 인데, 이 추출 경로만 temos.py 기본 False 를 써 왔다.
     #   예전 (무작위 샘플) 은 CLATR_SAMPLE=1 로만. "+model.sample_mean=..." 을 직접 주면 그 값이 이긴다.
-    if os.environ.get("CLATR_SAMPLE") != "1" and "sample_mean" not in config.model:
+    # [11-15 사용자 "이전 방식대로 되돌려줘"] 기본 = GenDoP 공식과 같은 무작위 샘플 1 회 (sample_mean 안 건드림, temos.py 기본 False).
+    #   평균 잠재는 CLATR_MEAN=1 일 때만 (11-14~15 평균 판 표 = results/20261114_clatr_mu).
+    if os.environ.get("CLATR_MEAN") == "1" and "sample_mean" not in config.model:
         from omegaconf import open_dict
         with open_dict(config):
             config.model.sample_mean = True

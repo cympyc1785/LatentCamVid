@@ -122,6 +122,22 @@ def st_crop():
 
 
 # ------------------------------------------------------------------ page data
+def st_stack():
+    """[11-15 사용자 "렌더랑 비디오랑 sync가 안맞아 그냥 vertical concat"] 렌더 (12 fps) 와 Vista (10 fps) 를 프레임 단위로 맞춰 (둘 다 49 장 → 12 fps) 위아래로 붙인 클립 v/<q>_s<L>.mp4."""
+    import shutil
+    FF = shutil.which("ffmpeg") or "/data1/cympyc1785/miniconda3/envs/latentcam/lib/python3.12/site-packages/imageio_ffmpeg/binaries/ffmpeg-linux-x86_64-v7.0.2"
+    V = f"{O}/public/v"; n = 0
+    for f in sorted(glob.glob(f"{V}/q*_vA.mp4")):
+        q = os.path.basename(f)[:3]
+        for L in "ABCD":
+            r, v, o = f"{V}/{q}_{L}.mp4", f"{V}/{q}_v{L}.mp4", f"{V}/{q}_s{L}.mp4"
+            if os.path.isfile(o) or not (os.path.isfile(r) and os.path.isfile(v)): continue
+            subprocess.check_call([FF, "-v", "error", "-y", "-i", r, "-i", v, "-filter_complex",
+                                   "[0:v]setpts=N/12/TB,scale=480:270[a];[1:v]setpts=N/12/TB,scale=480:270[b];[a][b]vstack=inputs=2,fps=12[o]",
+                                   "-map", "[o]", "-frames:v", "49", "-c:v", "libx264", "-preset", "slow", "-crf", "30", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-an", o]); n += 1
+    log(f"stack {n} clips")
+
+
 def st_page():
     V = f"{O}/public/v"; pub, priv = [], {}
     its = items()
@@ -130,7 +146,8 @@ def st_page():
         if it["name"] in EXCLUDE or not os.path.isfile(f"{V}/{q}_A.mp4"): continue
         has_v = all(os.path.isfile(f"{V}/{q}_v{L}.mp4") for L in "ABCD")
         pub.append(dict(id=q, n=i + 1, text=text_of(it), src=f"v/{q}_src.mp4", cam={L: f"v/{q}_{L}.mp4" for L in "ABCD"},
-                        vista=({L: f"v/{q}_v{L}.mp4" for L in "ABCD"} if has_v else None)))
+                        vista=({L: f"v/{q}_v{L}.mp4" for L in "ABCD"} if has_v else None),
+                        stack=({L: f"v/{q}_s{L}.mp4" for L in "ABCD"} if all(os.path.isfile(f"{V}/{q}_s{L}.mp4") for L in "ABCD") else None)))   # [11-15] 렌더 위·Vista 아래 한 클립 (st_stack)
         priv[q] = dict(name=it["name"], video=it["video"], key=it["key"], pick=it["pick"], order=order(it), text=text_of(it), vista=has_v)
     # attention: GT 를 한 칸 (Q1 만), 나머지 세 칸 = 그 세그의 baseline 3 개
     for k, nmx in enumerate(ATTN):

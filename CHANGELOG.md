@@ -52,6 +52,7 @@
 - `camera_generation/registry/` (models.json · results.json · README): SOTA 표 행 → ckpt·설정, 세트×행 칸 → 예측·채점·표 출처와 최신 판정 (표준화 6·7번).
 
 ### Fixed
+- `cinesync/usbuild.py` `stack`: 후보마다 렌더 (12 fps) 와 Vista (10 fps) 를 프레임 단위로 맞춰 위아래로 붙인 한 클립 (`v/<q>_s<L>.mp4`) — 두 영상 재생이 어긋나던 문제. 페이지는 stack 이 있으면 그 클립 하나를 쓴다.
 - SPECS.md · CLaTr `extraction.py` 주석 정정: GenDoP 공식 추출 (README `evaluate/CLaTr` src.extraction) 은 평균 잠재가 아니라 무작위 샘플 1 회 (seed 미적용). 평균 잠재 (`sample_mean: true`) 는 E.T. (DIRECTOR) 평가 config 쪽.
 - `pipelines/mspost/run.py` `mu_base`·`base_src`: 예전 채점 view 의 test/ 링크가 지워져 세그를 못 찾으면 원 출처 (ms5 ev(arm, seed) · OURS42 · view 안 caption 실파일) 에서 다시 잡는다. 하나라도 못 찾으면 빈 view 로 진행하지 않고 오류. 실행 중이던 v6 post 작업은 시작 시 적재한 옛 ms5 모듈 때문에 SiF 0/3515 로 2 h 대기했던 것을 재기동.
 - `eval/subject_inview.py`: 장면 하나가 실패 (OOM 등) 해도 조각 전체를 버리지 않고, 실패 장면만 끝에 작업자 1 개로 다시 채점 (두 번째도 실패하면 예전처럼 종료).

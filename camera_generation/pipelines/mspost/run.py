@@ -628,7 +628,7 @@ def st_enqueue_v6():
 
 
 # ---------------------------------------------------------------- TRUMANS 6k (ms5 xset tru): steer = camsteer --set tru --ms5_seed s · J3 = gj3 infer --data tru --seed s (6k ∩ shard 목록)
-TRU_ARMS = ["et_rel", "et_ss300", "gd_rel", "gdv54", "pm3"]; TRU_NSH = 6
+TRU_ARMS = os.environ.get("LCV_TRU_ARMS", "et_rel,et_ss300,gd_rel,gdv54,pm3").split(","); TRU_NSH = 6   # [11-15] env 로 arm 목록 (사용자 "VLM+MathPreset 은 안 돌려도 됨" → et_rel,et_ss300,gd_rel,gdv54,vlmfit), 기본 = 예전 그대로
 
 
 def st_trusteer():
@@ -643,6 +643,7 @@ def st_trusteer():
         log(f"trusteer 대기 ({it}) s{a.seed}: {cnt}/{len(ns)}"); time.sleep(600)
     else:
         raise SystemExit(4)
+    os.makedirs(W(f"s{a.seed}"), exist_ok=True)   # [11-15] s0 steer 6 shard 가 로그 폴더 없음으로 FileNotFoundError
     rc = subprocess.call([PL, "-u", f"{PIPE}/camsteer/run.py", "--set", "tru", "--ms5_seed", str(a.seed), "--eta", "0.5764", "--farms", ",".join(TRU_ARMS), "--stage", a.cstage,
                           "--shard", str(a.shard), "--nshard", str(a.nshard), "--gpu", "0"], cwd=f"{R}/tmp/camsteer",
                          env={**os.environ, "CUDA_VISIBLE_DEVICES": "", "OMP_NUM_THREADS": "8", "LCV_NOLINK": "0"},

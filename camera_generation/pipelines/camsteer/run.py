@@ -435,7 +435,7 @@ def _pp(d, n):   # [11-14] pred 경로 (evsrc 매니페스트 폴더면 실파�
 MS5_MODE = False
 
 
-def use_ms5(st, s):
+def use_ms5(st, s, farms=None):
     """[11-14] multi-seed post: seed s 의 baseline 생성 결과 (ms5 eval 폴더) 를 C25x4 로 steer — 출력 tmp/camsteer/ms5/<set>/s<s> (seed-42 full* 은 안 건드림).
     사용자 11-14 "diversity 는 생성한 거에서, sota 표 metric 은 steering 적용 후"."""
     g = globals(); g["MS5_MODE"] = True
@@ -448,12 +448,13 @@ def use_ms5(st, s):
     src = open(f"{P}/run.py" if st == "v6" else f"{P}/xset.py").read().split('\nif __name__ == "__main__":')[0]
     m = {"__name__": "ms5x", "__file__": f"{P}/run.py"}; exec(compile(src, "ms5", "exec"), m)
     m["a"] = _ap.Namespace(arm=None, seed=s, limit=0, set=st)
-    arms = ["et_rel", "et_ss300", "gd_rel", "gdv54", "pm3"] + ([] if st == "tru" else ["vlmfit"])
+    arms = ["et_rel", "et_ss300", "gd_rel", "gdv54", "pm3", "vlmfit"]   # [11-15] tru 도 vlmfit (multi-seed VLM+fitting, 경로 = ms5 xset ev) — 실제로 steer 할 arm 은 --farms
     F = {x: m["ev"](x, s) for x in arms}
     base = sorted(open(NAMES_FILE).read().split()) if st == "v6" else sorted(open(f"{m['ev']('ours', 42)}/test_valid.txt").read().split())
-    if st == "tru":   # tru6k subset
+    if st == "tru" and os.environ.get("LCV_TRU6K") == "1":   # tru6k subset ([11-15] 기본 = 전체 trackh01, 사용자 11-14 "전체로")
         sub = set(open(f"{R}/tmp/ms5/tru_subset6k.txt").read().split()); base = [n for n in base if n in sub] or sorted(sub)
-    ns = [n for n in base if all(os.path.isfile(_pp(F[x], n) or "") for x in arms)]
+    fa = [x for x in (farms.split(",") if farms else arms) if x in F]   # [11-15] 세그 교집합은 실제 steer 하는 arm 만 (없는 arm 이 있으면 0 세그가 됐다)
+    ns = [n for n in base if all(os.path.isfile(_pp(F[x], n) or "") for x in fa)]
     full_ = f"{L}/ms5/{st}/s{s}"; os.makedirs(full_, exist_ok=True); nf = f"{full_}/names.txt"; open(nf, "w").write("\n".join(ns) + "\n")
     g.update(FULL=full_, FARMS=F, NAMES_FILE=nf)
     log(f"use_ms5 {st} s{s}: names {len(ns)}/{len(base)} arms {list(F)}")
@@ -753,7 +754,7 @@ if __name__ == "__main__":
     a = ap.parse_args(); assert a.gpu in tuple(open("/data1/cympyc1785/LatentCamVid/tmp/gpuq/allowed").read().strip() if os.path.isfile("/data1/cympyc1785/LatentCamVid/tmp/gpuq/allowed") else "0123"), "GPU: gpuq allowed 만 (11-13 사용자 0~5)"
     os.makedirs(f"{L}/logs", exist_ok=True)
     if a.ms5_seed is not None:   # [11-14] multi-seed post steer
-        use_ms5(a.set, a.ms5_seed)
+        use_ms5(a.set, a.ms5_seed, getattr(a, "farms", None))
     elif a.set == "tru":
         use_tru()
     elif a.set in ("rc", "cs"):

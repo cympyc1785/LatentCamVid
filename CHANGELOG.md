@@ -11,6 +11,7 @@
 
 ### Added
 - `pipelines/mspost/run.py` divpos: ReCam (`rc`) 추가, TRUMANS 에 VLM+fitting arm 추가 (카메라 공간 APD).
+- `pipelines/mspost/run.py` trusteer: env `LCV_TRU_ARMS` 로 steer arm 목록 (기본 예전 그대로) · 로그 폴더 생성. `pipelines/camsteer/run.py` use_ms5: TRUMANS 기본 = 전체 trackh01 (`LCV_TRU6K=1` 이면 예전 6k), 세그 교집합은 `--farms` arm 만, tru 도 vlmfit 경로.
 - `pipelines/r1002/run.py`: TRUMANS multi-seed VLM+fitting — `--data tru` 면 multiseed 파일 접미사를 `_tru_vlm_ms` (재사용 세대 `_tru_vlm`) 로 갈라 v6 `_vlm_ms` 파일을 덮지 않는다 (msprep·msfix·llmfit).
 - `pipelines/datascale/run.py`: 데이터량 곡선 (v6 train 25·50·100%) 평가 — heldout (512 세그, ckpt 마다) · select (held-out 기준 ckpt 고르기) · test · score · table. tmp/datascale/run.py 학습 단계를 승격.
 - CLaTr caption feature 저장소 `scripts/eval/featstore.py` (문장 키 sqlite 하나, 기본 켬 · `CLATR_FEAT_PERSEG=1` 이면 예전 세그별 파일): `clatr_score_dir.py` · CLaTr `caption_dataset.py` · `eval_testset.py` 가 사용. 50·600 세그 view 에서 metrics.json 바이트 동일, view 당 새 파일 106/1,206 → 6/6. (`eval_testset.py` 에 같이 남아 있던 R1010 `EVAL_TEXT_OVERRIDE` · timing-v2 기록 변경도 이 커밋에 포함.)

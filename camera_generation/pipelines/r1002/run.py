@@ -35,7 +35,7 @@ def set_src(a):   # --src vlm: 사용자 11-12 "LLM+fitting 을 … VLM 으로" 
         PRED = a.pred_file; MS = a.tag; X = f"_vlm_{a.tag}"; ARM["lf"] = f"VLMFit_r1002_{a.tag}"
 
 
-MS = ""; MSX = "_vlm_ms"   # [multiseed] MSX = seed 공유 새 fit 세대의 파일 접미사 (anchor_ids_vlm_ms.json · cfg_<rt>_vlm_ms.json · hole_bank_r1002v_vlm_ms)
+MS = ""; MSX = "_vlm_ms"; VP = "_vlm"   # [11-15] VP = 기존 단일 seed VLM 세대 접미사 (v6 "_vlm" · tru "_tru_vlm") — tru 는 MSX 도 "_tru_vlm_ms" 로 갈라 v6 multiseed 파일을 덮지 않는다   # [multiseed] MSX = seed 공유 새 fit 세대의 파일 접미사 (anchor_ids_vlm_ms.json · cfg_<rt>_vlm_ms.json · hole_bank_r1002v_vlm_ms)
 _att = {}
 def attempted(sfx):   # [multiseed] 그 세대가 시도한 (영상, anchor, preset) — route 가 영상마다 anchor 목록 × 강제 preset 목록을 전부 fit (sfx "_vlm" 기존 · "_vlm_fix" 재fit · MSX · MSX+"_fix")
     if sfx not in _att:
@@ -53,9 +53,9 @@ TRU = False; REF_PTW = f"{R}/tmp/trupt/ref_ptworld/test"
 
 
 def set_data(a):
-    global TRU, SPLIT, REF, ROOTS, X, PRED, RC
+    global TRU, SPLIT, REF, ROOTS, X, PRED, RC, MSX, VP
     if a.data == "tru":
-        TRU = True; SPLIT = f"{C6}/seg_list_dynpose_test_truall_trackh01.txt"; X = "_tru" + X; ROOTS = {"tru": f"{DS}/out_trumans"}
+        TRU = True; SPLIT = f"{C6}/seg_list_dynpose_test_truall_trackh01.txt"; X = "_tru" + X; MSX = "_tru_vlm_ms"; VP = "_tru_vlm"; ROOTS = {"tru": f"{DS}/out_trumans"}
         REF = f"{R}/camera_generation/latentcam/eval_my/20261109_223712_dsv6only_vlm_nodyn_nodrop_TSG_molmo2_l21_noprobe_fm_vaeCrepenclin_zstd_track3d_box3d_mmdit_dense_dp_trackxattn_oc__last__seed42__truall_vlm"
         PRED = f"{R}/tmp/r981/pred_vlmvid_r3_once_tru.jsonl"
         for k in ARM:
@@ -302,11 +302,11 @@ def msprep(a):   # [11-13 multiseed] seed 별 prov (segs_vlm_ms<s>.json) 를 모
     anc, frc, vids, rep_ = collections.defaultdict(list), collections.defaultdict(list), collections.defaultdict(set), {}
     for s in a.ms_seeds.split(","):
         c = collections.Counter(); new = set()
-        for e in json.load(open(f"{L}/segs_vlm_ms{s}.json")):
+        for e in json.load(open(f"{L}/segs{VP}_ms{s}.json")):
             if e["match"] or e["pred"] is None or not e["root"]:
                 c["gt" if e["match"] else ("none_answer" if e["pred"] is None else "no_source_bank")] += 1; continue
             key = (e["v"], e["anchor"], e["pred_fit"])
-            if key in attempted("_vlm"):
+            if key in attempted(VP):
                 c["reuse"] += 1; continue
             c["new"] += 1; new.add(key)
             anc[e["v"]] += [e["anchor"]] if e["anchor"] not in anc[e["v"]] else []; frc[e["v"]] += [e["pred_fit"]] if e["pred_fit"] not in frc[e["v"]] else []; vids[e["root"]].add(e["v"])
@@ -341,9 +341,9 @@ def bankfix(a):   # [11-13 사용자] VLM+fitting 실패 세그 (no_variant · r
 def msfix(a):   # [11-13 multiseed] seed 별 llmfit (use_fix 0) 실패 중 기존 재fit 세대 (_vlm_fix) 가 시도 안 한 조합만 → bankfix 와 같은 재fit cfg (세대 r1002vfix_vlm_ms)
     W, seen = [], set()
     for s in a.ms_seeds.split(","):
-        for e in json.load(open(f"{L}/llmfit_vlm_ms{s}_segs.json")):
+        for e in json.load(open(f"{L}/llmfit{VP}_ms{s}_segs.json")):
             key = (e["v"], e["anchor"], e["pred_fit"])
-            if (e.get("fail") or "").startswith(("no_variant", "no_hole_bank")) and e.get("root") and key not in attempted("_vlm_fix") and key not in seen:
+            if (e.get("fail") or "").startswith(("no_variant", "no_hole_bank")) and e.get("root") and key not in attempted(VP + "_fix") and key not in seen:
                 seen.add(key); W.append(e)
     _fixcfg(W, MSX)
 
@@ -389,8 +389,8 @@ def llmfit(a):
                 why = "none_answer"
             gb, gf = f"{GEN}{tag}", f"{GEN}fix{tag}"
             if MS and not RC and not why:   # [11-14 ms5x] rc·cs 는 seed 별 세대 (gb = r1002v_<data>_vlm_ms<s>) 그대로 · [multiseed] 기존 세대가 이미 시도한 조합은 그 결과 (성공·실패 그대로) 재사용, 새 조합만 공유 ms 세대
-                key = (e["v"], e["anchor"], e["pred_fit"]); e["reuse"] = key in attempted("_vlm"); e["reuse_fix"] = key in attempted("_vlm_fix")
-                gb = f"{GEN}_vlm" if e["reuse"] else f"{GEN}{MSX}"; gf = f"{GEN}fix_vlm" if e["reuse_fix"] else f"{GEN}fix{MSX}"; cnt["ms_reuse" if e["reuse"] else "ms_new"] += 1
+                key = (e["v"], e["anchor"], e["pred_fit"]); e["reuse"] = key in attempted(VP); e["reuse_fix"] = key in attempted(VP + "_fix")
+                gb = f"{GEN}{VP}" if e["reuse"] else f"{GEN}{MSX}"; gf = f"{GEN}fix{VP}" if e["reuse_fix"] else f"{GEN}fix{MSX}"; cnt["ms_reuse" if e["reuse"] else "ms_new"] += 1
             if not why:
                 cams, rows = _bank_rows(ROOTS[e["root"]], e["v"], gb)
                 if cams is None:

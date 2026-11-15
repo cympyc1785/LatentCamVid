@@ -136,7 +136,7 @@ def write(d, names_, pred, ref=None, caption=None, feat=None, valid=None, files=
         m["feat"] = feat
     if files:
         m["files"] = files
-    tmp = osp.join(d, MANIFEST + ".tmp"); json.dump(m, open(tmp, "w")); os.replace(tmp, osp.join(d, MANIFEST))
+    tmp = osp.join(d, f"{MANIFEST}.{os.getpid()}.tmp"); json.dump(m, open(tmp, "w")); os.replace(tmp, osp.join(d, MANIFEST))   # [11-15] pid 별 tmp (같은 폴더 동시 기록 경쟁 → FileNotFoundError, ms5cs vlmfit s42)
     _cache.pop(osp.abspath(d), None)
     if valid is not None:
         open(osp.join(d, "test_valid.txt"), "w").write("\n".join(valid) + ("\n" if valid else ""))

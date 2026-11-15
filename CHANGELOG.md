@@ -10,6 +10,8 @@
 ## [Unreleased]
 
 ### Added
+- `pipelines/mspost/run.py` divpos: ReCam (`rc`) 추가, TRUMANS 에 VLM+fitting arm 추가 (카메라 공간 APD).
+- `pipelines/r1002/run.py`: TRUMANS multi-seed VLM+fitting — `--data tru` 면 multiseed 파일 접미사를 `_tru_vlm_ms` (재사용 세대 `_tru_vlm`) 로 갈라 v6 `_vlm_ms` 파일을 덮지 않는다 (msprep·msfix·llmfit).
 - `pipelines/datascale/run.py`: 데이터량 곡선 (v6 train 25·50·100%) 평가 — heldout (512 세그, ckpt 마다) · select (held-out 기준 ckpt 고르기) · test · score · table. tmp/datascale/run.py 학습 단계를 승격.
 - CLaTr caption feature 저장소 `scripts/eval/featstore.py` (문장 키 sqlite 하나, 기본 켬 · `CLATR_FEAT_PERSEG=1` 이면 예전 세그별 파일): `clatr_score_dir.py` · CLaTr `caption_dataset.py` · `eval_testset.py` 가 사용. 50·600 세그 view 에서 metrics.json 바이트 동일, view 당 새 파일 106/1,206 → 6/6. (`eval_testset.py` 에 같이 남아 있던 R1010 `EVAL_TEXT_OVERRIDE` · timing-v2 기록 변경도 이 커밋에 포함.)
 - `evsrc.py` `convert_symlink_view` · `drop_shadow_links`: 예전 symlink 평가 폴더를 같은 대상을 가리키는 매니페스트로 바꾸고 symlink 를 지운다 (세그·kind 마다 대상이 같은지 확인, 다르면 되돌림). TRUMANS pre view 7 · 채점 분할 10 · gj3 J3 cs 에 적용 → symlink 약 59 만 개 회수.
@@ -52,6 +54,7 @@
 - `camera_generation/registry/` (models.json · results.json · README): SOTA 표 행 → ckpt·설정, 세트×행 칸 → 예측·채점·표 출처와 최신 판정 (표준화 6·7번).
 
 ### Fixed
+- `scripts/eval/evsrc.py` write: 매니페스트 임시 파일을 pid 별로 (같은 폴더 동시 기록 시 FileNotFoundError — CineScene VLM+fitting s42 실패 원인).
 - `cinesync/usbuild.py` `stack`: 후보마다 렌더 (12 fps) 와 Vista (10 fps) 를 프레임 단위로 맞춰 위아래로 붙인 한 클립 (`v/<q>_s<L>.mp4`) — 두 영상 재생이 어긋나던 문제. 페이지는 stack 이 있으면 그 클립 하나를 쓴다.
 - SPECS.md · CLaTr `extraction.py` 주석 정정: GenDoP 공식 추출 (README `evaluate/CLaTr` src.extraction) 은 평균 잠재가 아니라 무작위 샘플 1 회 (seed 미적용). 평균 잠재 (`sample_mean: true`) 는 E.T. (DIRECTOR) 평가 config 쪽.
 - `pipelines/mspost/run.py` `mu_base`·`base_src`: 예전 채점 view 의 test/ 링크가 지워져 세그를 못 찾으면 원 출처 (ms5 ev(arm, seed) · OURS42 · view 안 caption 실파일) 에서 다시 잡는다. 하나라도 못 찾으면 빈 view 로 진행하지 않고 오류. 실행 중이던 v6 post 작업은 시작 시 적재한 옛 ms5 모듈 때문에 SiF 0/3515 로 2 h 대기했던 것을 재기동.

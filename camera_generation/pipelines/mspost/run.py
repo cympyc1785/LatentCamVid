@@ -504,7 +504,8 @@ def st_enqueue():
 # ---------------------------------------------------------------- diversity (μ 잠재) — [11-14 main] CLaTr 추출이 잠재를 샘플링해 같은 궤적도 L2 ≈ 15.5 → APD·Var emb 바닥 잡음.
 # diversity 는 +model.sample_mean=true (μ, 결정적) 로 다시 추출 (SOTA 지표 FD·Cov·Tag·F1 은 예전 추출 그대로). pos·rot 은 궤적에서 직접이라 그대로.
 DIV_ARMS = {"v6": ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "pm3", "vlmfit"], "cs": ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "pm3", "vlmfit"],
-            "tru": ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "pm3"]}
+            "rc": ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "pm3", "vlmfit"],   # [11-15] rc 도 divpos (cs 와 같은 arm)
+            "tru": ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "pm3", "vlmfit"]}   # [11-15] tru 도 VLM+fitting (seed 별 r1def, 공유 세대 r1002v_tru_vlm_ms)
 
 
 def V6():

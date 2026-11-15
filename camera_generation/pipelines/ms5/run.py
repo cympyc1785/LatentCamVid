@@ -49,6 +49,7 @@ INV_REUSE = {("ours", 42): (f"{R}/tmp/r948/inview_sota_[AB]/rows.csv", "Ours_TSG
 INV_NP = 3   # arm-seed 당 조각 수
 OURS_BS = 32                        # smoke 실측으로 정함 (8 → 32, --noise-per-entry 라 batch 무관 확인)
 a = None
+INV_T = os.environ.get("LCV_INV_THREADS", "12")   # [11-15 가속] SiF inview 의 CPU 단계 (점군 굽기) 스레드 4 → 12 (서버 124 코어, load ~22)
 
 
 # ------------------------------------------------------------------ 경로
@@ -296,7 +297,7 @@ def st_inview():   # SiF visible (subject_inview) — [11-13 사용자 확정] s
     ents = open(INV_ENTS).read().split(); ch = f"{M}/inview/{lab()}/ents_p{a.part}of{a.nparts}.txt"; os.makedirs(os.path.dirname(ch), exist_ok=True)
     open(ch, "w").write("\n".join(ents[a.part:: a.nparts]) + "\n")
     sh("inview", [PV, "-u", "eval/subject_inview.py", "--arm", f"{lab()}={ev()}", "--ref_eval_dir", OURS42, "--entries", ch,
-                  "--out", f"{M}/inview/{lab()}/c{a.part}", "--gpu", a.gpu, "--workers", str(a.inv_workers), "--threads", "4"], env={"OMP_NUM_THREADS": "4"}, gpu=False)
+                  "--out", f"{M}/inview/{lab()}/c{a.part}", "--gpu", a.gpu, "--workers", str(a.inv_workers), "--threads", INV_T], env={"OMP_NUM_THREADS": INV_T}, gpu=False)
 
 
 def st_invall():
@@ -310,7 +311,7 @@ def st_invall():
         log(f"invall c{a.part} 있음"); return
     ef = f"{d}/ents_p{a.part}of{a.nparts}.txt"; open(ef, "w").write("\n".join(ch) + "\n"); log(f"invall c{a.part}/{a.nparts} 영상 {len(mine)} 세그 {len(ch)} arm {len(pairs)}")
     sh("invall", [PV, "-u", "eval/subject_inview.py", *arms, "--ref_eval_dir", OURS42, "--entries", ef, "--out", f"{d}/c{a.part}", "--gpu", a.gpu,
-                  "--workers", str(a.inv_workers), "--threads", "4"], env={"OMP_NUM_THREADS": "4"}, gpu=False)
+                  "--workers", str(a.inv_workers), "--threads", INV_T], env={"OMP_NUM_THREADS": INV_T}, gpu=False)
 
 
 def inv_rows(arm, s):

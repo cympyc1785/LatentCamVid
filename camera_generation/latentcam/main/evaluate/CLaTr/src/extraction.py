@@ -51,7 +51,7 @@ def main(config: DictConfig) -> Optional[float]:
     )
 
     # [11-14 사용자 "통일해줘"] CLaTr 잠재를 평균 (μ) 으로 — 같은 궤적을 다시 채점해도 FD·PRDC·CLaTr·F1·임베딩이 같은 값 (결정적).
-    #   원 프로토콜 복원: E.T. (DIRECTOR configs/diffuser/clatr/temos.yaml) · GenDoP (evaluate/eval/configs/diffuser/clatr/temos.yaml) ·
+    #   [11-15 정정] E.T. (DIRECTOR configs/diffuser/clatr/temos.yaml) 평가 config 는 sample_mean true. GenDoP 공식 추출 (README evaluate/CLaTr src.extraction) 은 sample_mean 없음 = 무작위 샘플 1 회 (seed 미적용) — 예전 우리 방식 (CLATR_SAMPLE=1) 과 같다.
     #   우리 main/evaluate/eval/configs/diffuser/clatr/temos.yaml 모두 sample_mean: true 인데, 이 추출 경로만 temos.py 기본 False 를 써 왔다.
     #   예전 (무작위 샘플) 은 CLATR_SAMPLE=1 로만. "+model.sample_mean=..." 을 직접 주면 그 값이 이긴다.
     if os.environ.get("CLATR_SAMPLE") != "1" and "sample_mean" not in config.model:

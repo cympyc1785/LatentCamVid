@@ -376,6 +376,8 @@ def st_post():
     SW.src_key = lambda k: k
     for st in ("score", "merge"):
         getattr(SW, f"st_{st}")()
+    if not J(SW.W("merged.json"), {}):   # [11-16] merge 가 행을 하나도 못 읽으면 실패로 (예전엔 rc 0 으로 지나가 빈 표 — v6 tag_dir · rc act 0)
+        log("post: merged.json 비었음 → rc 5"); raise SystemExit(5)
     log(f"post done → {SW.W('merged.json')}")
 
 

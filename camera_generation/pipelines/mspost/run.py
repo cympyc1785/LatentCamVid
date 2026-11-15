@@ -81,7 +81,8 @@ def mu_src(b, fb=None, feats_vlm=(), feats_tag=()):
 
 
 def W(*x):
-    return os.path.join(O, a.set, *x)
+    p = os.path.join(O, a.set, *x); os.makedirs(os.path.dirname(p), exist_ok=True)   # [11-15] 부모 폴더 없어서 로그 open 이 FileNotFoundError (rc j3 · tru steer)
+    return p
 
 
 def log(m):
@@ -211,10 +212,12 @@ def st_steer():
             else:
                 E = evsrc(); E._cache.clear(); m_ = sum(1 for n in ns if not os.path.isfile(E.path(farms[x], n, "pred"))) if os.path.isfile(f"{farms[x]}/evsrc.json") else len(ns)
             if m_: miss[x] = m_
-        if not miss: break
+        if not miss or sum(miss.values()) <= int(os.environ.get("LCV_STEER_TOL", "0")): break   # [11-15] TOL = 빠진 세그 몇 개는 빼고 진행 (rc 599/600) — 기본 0 = 예전 그대로
         log(f"steer 대기 ({it}): view 미완 {miss}"); time.sleep(300)
     else:
         raise SystemExit(4)
+    if miss:   # [11-15] TOL 로 넘어온 경우: 모든 arm 에 pred 가 있는 세그만
+        E = evsrc(); E._cache.clear(); ns = [n for n in ns if all(os.path.isfile(E.path(farms[x], n, "pred") or "") for x in arms_)]; log(f"steer TOL: 빠진 {miss} → {len(ns)} 세그")
     full = steer_full(); os.makedirs(full, exist_ok=True); open(f"{full}/names.txt", "w").write("\n".join(sorted(ns)) + "\n")
     json.dump(dict(full=full, farms=farms, names_file=f"{full}/names.txt", ours=W("view", "REF")), open(f"{full}/swap.json", "w"), indent=1)
     allf = {x: W("view", f"{x}_s{a.seed}") for x in BASE_ARMS}   # swap.json 은 arm 전부 (fullfin 이 a.farms 만 본다)

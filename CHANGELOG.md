@@ -11,6 +11,7 @@
 
 ### Added
 - `pipelines/mspost/run.py` divpos: ReCam (`rc`) 추가, TRUMANS 에 VLM+fitting arm 추가 (카메라 공간 APD).
+- `pipelines/mspost/run.py` W(): 부모 폴더 생성 (rc J3 로그 FileNotFoundError) · steer: env `LCV_STEER_TOL` (빠진 세그 N 개까지 빼고 진행, 기본 0 = 예전).
 - `pipelines/mspost/run.py` enqueue_truscore: TRUMANS multi-seed steer (C25x4)·Ours+J3 seed 별 채점 job (r878 충돌·traj·box SiF · mesh SiF · trurescore+tagclatr · fullinv · trutable) — `camsteer` 에 multi-seed 라벨 접미사 `_ms<s>`·seed 별 표 (`results/20261115_multiseed_tru/steer_s<s>`)·`LCV_J3_DIR`·`LCV_INV_TAG` 분기 (single-seed 경로 그대로). trusteer 기본 `LCV_NOLINK=1`.
 - `pipelines/mspost/run.py` trusteer: env `LCV_TRU_ARMS` 로 steer arm 목록 (기본 예전 그대로) · 로그 폴더 생성. `pipelines/camsteer/run.py` use_ms5: TRUMANS 기본 = 전체 trackh01 (`LCV_TRU6K=1` 이면 예전 6k), 세그 교집합은 `--farms` arm 만, tru 도 vlmfit 경로.
 - `pipelines/r1002/run.py`: TRUMANS multi-seed VLM+fitting — `--data tru` 면 multiseed 파일 접미사를 `_tru_vlm_ms` (재사용 세대 `_tru_vlm`) 로 갈라 v6 `_vlm_ms` 파일을 덮지 않는다 (msprep·msfix·llmfit).

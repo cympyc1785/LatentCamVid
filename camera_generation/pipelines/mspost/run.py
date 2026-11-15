@@ -736,6 +736,37 @@ def st_enqueue_truscore():
     log(f"enqueue_truscore {len(new)} job")
 
 
+def st_truagg():
+    """[11-15] 이 코드가 답하는 질문: TRUMANS multi-seed steer 후 지표의 seed 평균 ± 표준편차는? — results/20261115_multiseed_tru/steer_s<s>/table.csv (camsteer trutable, seed 별) 를
+    행 이름별로 모아 숫자 열마다 mean ± std (np.std, v6 _table 과 같은 식). 출력 table_mean_std.csv · VLM+MathPreset 행은 사용자 11-15 지시로 뺀다."""
+    base = f"{R}/results/20261115_multiseed_tru"; per = {}
+    for s_ in SEEDS:
+        f = f"{base}/steer_s{s_}/table.csv"
+        if not os.path.isfile(f):
+            log(f"truagg: {f} 없음"); continue
+        rows = list(csv.reader(open(f))); H = rows[0]
+        for r in rows[1:]:
+            per.setdefault(r[0], {})[s_] = dict(zip(H, r))
+    out = [["model", "seeds"] + H[1:]]
+    for nm, d in per.items():
+        if "MathPreset" in nm:
+            continue
+        line = [nm, ",".join(map(str, d))]
+        for h in H[1:]:
+            xs = []
+            for v in d.values():
+                try:
+                    xs.append(float(v[h]))
+                except (ValueError, KeyError):
+                    pass
+            line.append("-" if not xs else (str(int(xs[0])) if h == "n" else f"{np.mean(xs):.4f} ± {np.std(xs):.4f}" + ("" if len(xs) == len(SEEDS) else f" ({len(xs)} seed)")))   # 빠진 seed 는 표시
+        out.append(line)
+    of = f"{base}/table_mean_std.csv"
+    with open(of, "w", newline="") as fh:
+        csv.writer(fh).writerows(out)
+    log(f"truagg → {of}"); print(open(of).read())
+
+
 def st_divpos():
     """[11-14 사용자] 주 diversity = 카메라 공간 (첫 카메라 정렬) APD·Var — divmetrics.seg_traj (apd_pos_S · apd_rot_deg · var_pos_S2 · var_rot_deg2), 생성 (steer 전) 카메라, CPU.
     CLaTr 임베딩 APD·Var 는 부록 (μ 잠재판, divagg) — 여기서 기다리지 않는다."""

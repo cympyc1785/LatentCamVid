@@ -1,4 +1,4 @@
-"""이 코드가 답하는 질문: 고른 user study 세그 (tmp/usvista/items.json) 를 4 종 카메라 블라인드 설문 (depth warp 로 Q1 지시 이행·Q2 촬영 품질, Vista 로 Q3 자연스러움) 으로 어떻게 내보이나?
+"""이 코드가 답하는 질문: 고른 user study 세그 (tmp/usvista/items.json) 를 4 종 카메라 블라인드 설문 (한 화면: 열마다 depth warp 위 · Vista 아래, Q1–3 카메라 · Q4–6 영상) 으로 어떻게 내보이나?
 
 [11-14 사용자] "카메라 생성 자체도 평가해야하니 기존처럼 텍스트 주고 depth warp 영상을 줘야 정확하게 평가" · "vista4d … artifact 나 hallucination" ·
 "자연스러움, 저런 hallucination 같은걸 총체적으로 보라고" · "화질도 렉 안걸리게 저번처럼 적당히 낮추고" (tmp/userstudy_cf 와 같은 480 px · crf 30).
@@ -144,7 +144,7 @@ def st_page():
         pos = "ABCD".index(random.Random("attn_pos").sample("ABCD", len(ATTN))[k])   # GT 칸 위치를 attention 문항마다 다르게
         cand = rest[:pos] + [cand[0]] + rest[pos:]; m = dict(zip("ABCD", cand)); qa = f"a{k + 1}"
         pub.append(dict(id=qa, n=90 + k + 1, text=text_of(its[idx]), src=f"v/{q0}_src.mp4", cam={L: u for L, (_, u) in m.items()}, vista=None, attn=True))
-        priv[qa] = dict(attention=True, base=q0, name=nmx, order={L: arm for L, (arm, _) in m.items()}, expect_q1=next(L for L, (arm, _) in m.items() if arm == "gt"))
+        priv[qa] = dict(attention=True, base=q0, name=nmx, order={L: arm for L, (arm, _) in m.items()}, expect_q1=next(L for L, (arm, _) in m.items() if arm == "gt"), check_q=1)   # 확인 문항 = Q1 만
     json.dump(pub, open(f"{O}/public/items.json", "w"), indent=1, ensure_ascii=False)
     json.dump(priv, open(f"{O}/order.json", "w"), indent=1, ensure_ascii=False)
     log(f"page items {sum(1 for p in pub if not p.get('attn'))} (vista {sum(1 for p in pub if p.get('vista'))}) + attention {sum(1 for p in pub if p.get('attn'))}")

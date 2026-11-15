@@ -65,6 +65,7 @@
 - `camera_generation/dataset/cinesync/keeper.py`: CineSync 목록 (`<dataset>/<video>/<key>`) → 모델 열 depth warp 비교 영상. 예측이 이미 있는 세그는 추론 없이 렌더만, 영상 단위·이어하기·shard. 출력 results/keeper/<tag>/.
 
 ### Changed
+- `cinesync/usbuild.py`: user study v2 한 화면 구성 — 후보 A–D 열마다 depth warp 렌더 위·Vista 영상 아래 (동기 재생), 질문 6 개 (Q1 지시 이행 · Q2 피사체 프레이밍 · Q3 카메라 움직임 · Q4 영상 화질 · Q5 렌더·원본 일관성 · Q6 영상 속 카메라), 흰 영역 안내.
 - `cinesync/usbuild.py`: user study v2 — 본 문항 20 (track 2 제외) 중 참가자마다 10 + attention 2 (배정 목록 서버 기록), 카메라 용어 그림 (지침·문항 화면), attention 정답 위치 무작위, /api/export 는 EXPORT_KEY 일치 때만.
 - CLaTr 추출 기본을 예전 (GenDoP 공식과 같은 무작위 샘플 1 회) 으로 되돌림 — 평균 잠재는 `CLATR_MEAN=1` 일 때만 (`extraction.py` · `mspost` mu_base · `swap_scores` 섞임 검사 기본 = 샘플 판). 11-14~15 평균 판 표는 results/20261114_clatr_mu 에 그대로 둠.
 - CLaTr 추출 평균 잠재 기본 (`main/evaluate/CLaTr/src/extraction.py`, `CLATR_SAMPLE=1` 이면 예전 샘플링) — E.T.·GenDoP 원 평가 config (`sample_mean: true`) 와 같은 결정적 프로토콜. `swap_scores.py` 는 잠재 방식이 다른 결과의 병합을 거부, `mspost` base 도 평균 잠재. 기존 표 재채점판 results/20261114_clatr_mu.

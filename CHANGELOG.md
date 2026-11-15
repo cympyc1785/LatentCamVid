@@ -51,6 +51,7 @@
 - `camera_generation/registry/` (models.json · results.json · README): SOTA 표 행 → ckpt·설정, 세트×행 칸 → 예측·채점·표 출처와 최신 판정 (표준화 6·7번).
 
 ### Fixed
+- `pipelines/mspost/run.py` `mu_base`·`base_src`: 예전 채점 view 의 test/ 링크가 지워져 세그를 못 찾으면 원 출처 (ms5 ev(arm, seed) · OURS42 · view 안 caption 실파일) 에서 다시 잡는다. 하나라도 못 찾으면 빈 view 로 진행하지 않고 오류. 실행 중이던 v6 post 작업은 시작 시 적재한 옛 ms5 모듈 때문에 SiF 0/3515 로 2 h 대기했던 것을 재기동.
 - `eval/subject_inview.py`: 장면 하나가 실패 (OOM 등) 해도 조각 전체를 버리지 않고, 실패 장면만 끝에 작업자 1 개로 다시 채점 (두 번째도 실패하면 예전처럼 종료).
 - `cinesync/newsubj.py` text: 사람 판정에 skateboarder 등 추가 (전에는 'it' 대명사), 'toward the camera' 같은 자기모순 템플릿 제외.
 - `cinesync/keeper.py`: 목록에 Ours 예측이 없는 세그 (test 밖 key) 가 섞이면 영상 전체를 건너뛰던 것 → 그 세그만 빼고 렌더.

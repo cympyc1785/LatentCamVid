@@ -646,7 +646,7 @@ def st_trusteer():
     os.makedirs(W(f"s{a.seed}"), exist_ok=True)   # [11-15] s0 steer 6 shard 가 로그 폴더 없음으로 FileNotFoundError
     rc = subprocess.call([PL, "-u", f"{PIPE}/camsteer/run.py", "--set", "tru", "--ms5_seed", str(a.seed), "--eta", "0.5764", "--farms", ",".join(TRU_ARMS), "--stage", a.cstage,
                           "--shard", str(a.shard), "--nshard", str(a.nshard), "--gpu", "0"], cwd=f"{R}/tmp/camsteer",
-                         env={**os.environ, "CUDA_VISIBLE_DEVICES": "", "OMP_NUM_THREADS": "8", "LCV_NOLINK": "0"},
+                         env={**os.environ, "CUDA_VISIBLE_DEVICES": "", "OMP_NUM_THREADS": "8", "LCV_NOLINK": os.environ.get("LCV_NOLINK", "1")},   # [11-15] 기본 매니페스트 (symlink 금지 — 3 seed × arm × 10,914 링크면 inode 한도)
                          stdout=open(W(f"s{a.seed}", f"trusteer_{a.cstage}_{a.shard}.log"), "w"), stderr=subprocess.STDOUT)
     log(f"trusteer {a.cstage} s{a.seed} shard {a.shard} rc={rc}"); raise SystemExit(rc)
 
@@ -680,6 +680,57 @@ def st_enqueue_tru():
         for j in new:
             fh.write(json.dumps(j, ensure_ascii=False) + "\n")
     log(f"enqueue_tru {len(new)} job")
+
+
+def st_enqueue_truscore():
+    """[11-15] 이 코드가 답하는 질문: TRUMANS multi-seed 의 steer (C25x4) · Ours + J3 결과를 seed 별로 채점하면? — single-seed camsteer_tru_* 채점 (r878 score+box_sif · mesh SiF ·
+    trurescore+tagclatr · fullinv · trutable) 과 같은 명령을 seed 폴더 (tmp/camsteer/ms5/tru/s<s>) · 라벨 tru_<arm>_c25x4_ms<s> 로. 표 = results/20261115_multiseed_tru/steer_s<s>."""
+    me_cs = f"cd {R}/tmp/camsteer && {PL} -u run.py --set tru"; OURS_T = f"{R}/camera_generation/latentcam/eval_my/20261109_223712_dsv6only_vlm_nodyn_nodrop_TSG_molmo2_l21_noprobe_fm_vaeCrepenclin_zstd_track3d_box3d_mmdit_dense_dp_trackxattn_oc__last__seed42__truall_vlm"
+    ENTS = f"{R}/tmp/etss300/tru/ents_oc_th01.txt"; DSD = f"{R}/camera_generation/dataset"; have = _qids(); jobs = []
+    C6 = "/data1/cympyc1785/data/DynPose-LBM/latentcam_dynpose_v6_full"
+    TX = ["--tru", "1", "--cloud_source", "memory", "--graph_root", f"{DSD}/out_trumans", "--eval_data", "/data1/cympyc1785/data/TRUMANS-Lite", "--ref_eval_dir", OURS_T]
+    arms4 = ["et_rel", "et_ss300", "gd_rel", "gdv54"]
+    for s_ in SEEDS:
+        F = f"{R}/tmp/camsteer/ms5/tru/s{s_}"; J3D = f"{R}/tmp/gj3/eval/gj3_J3_tru" + ("" if s_ == 42 else f"_ms{s_}")
+        dep = {x: [f"mspost_tru_s{s_}_steerfin"] for x in arms4}; dep["vlmfit"] = [f"mspost_tru_s{s_}_vsteerfin"]; dep["j3"] = [] if s_ == 42 else [f"mspost_tru_s{s_}_j3comb"]
+        tabdep, tabdep_fast = [], []
+        for x in arms4 + ["vlmfit", "j3"]:
+            C = J3D if x == "j3" else f"{F}/{x}__C25x4"; lab = f"tru_{x}_c25x4_ms{s_}"; ids = [f"mstru_s{s_}_{k}_{x}" for k in ("score", "mesh", "clatr")]
+            jobs.append(dict(id=ids[0], cmd=f"cd {R} && export LCV_NOLINK=1 && {waitcmd(dep[x], hours=72)}{PV} -u tmp/r878/run.py score --tag camsteer_tru_{x}_ms{s_} --arms {lab}@vlm={C} "
+                             f"--score_work {F}/score_{x} --res {F}/res_{x} --stages split,traj,scene,table --ckpts v6vlm --sif 0 --mesh 1 --clatr_full 0 --coll esdf --gpu {{GPU}} --scene_workers 8 "
+                             f"&& printf '{lab}={C}\\n' > {F}/arms_box_{x}.txt && cd {DSD} && {PV} -u eval/box_sif.py --arms_file {F}/arms_box_{x}.txt --entries {ENTS} --out {F}/boxsif_{x} --workers 16",
+                             mem_gb=12, gpus="0123", prio=6, train=False, cwd=R, desc=f"TRUMANS ms s{s_} {x} 충돌·traj (r878) · box SiF"))
+            jobs.append(dict(id=ids[1], cmd=f"cd {DSD} && export LCV_NOLINK=1 && {waitcmd(dep[x], hours=72)}OMP_NUM_THREADS=8 CUDA_VISIBLE_DEVICES={{GPU}} {PV} -u eval/scene_score.py --arm {lab}@vlm={C} "
+                             f"--out {F}/meshsif_{x} --mesh_meta_recon 1 --graph_root {DSD}/out_trumans --eval_data /data1/cympyc1785/data/TRUMANS-Lite --corpus {C6} --prompts_name prompts_vlmfin.json "
+                             f"--ref_eval_dir {OURS_T} --coll '' --sif mesh --entries {ENTS} --workers 8", mem_gb=8, gpus="0123", prio=7, train=False, cwd=R, desc=f"TRUMANS ms s{s_} {x} mesh SiF"))
+            jobs.append(dict(id=ids[2], cmd=f"cd {R} && export LCV_NOLINK=1 LCV_J3_DIR={J3D} && {waitcmd(dep[x], hours=72)}{me_cs} --ms5_seed {s_} --farms {x} --stage trurescore --gpu {{GPU}} "
+                             f"&& cd {R}/tmp/r931 && {PL} tagclatr.py --arms camsteer_{lab}={C} --texts tag --gpu {{GPU}} --tag_dir {R}/tmp/r990/tagtext_tru",
+                             mem_gb=12, gpus="0123", prio=6, train=False, cwd=R, desc=f"TRUMANS ms s{s_} {x} CLaTr·FD·F1 (ptworld) · CLaTr-Tag"))
+            tabdep += ids; tabdep_fast += [ids[0], ids[2]] if x != "vlmfit" else []
+        for tag, xs, dd in (("", ",".join(arms4), [f"mspost_tru_s{s_}_steerfin"]), ("v", "vlmfit", [f"mspost_tru_s{s_}_vsteerfin"])):
+            for i in range(3):
+                j = f"mstru_s{s_}_inv{tag}{i}"; tabdep.append(j)
+                jobs.append(dict(id=j, cmd=f"cd {R} && export LCV_NOLINK=1 LCV_INV_TAG={tag} && {waitcmd(dd, hours=72)}{me_cs} --ms5_seed {s_} --farms {xs} --stage fullinv --shard {i} --nshard 3 --gpu {{GPU}}",
+                                 mem_gb=20, gpus="0123", prio=40, train=False, cwd=R, desc=f"TRUMANS ms s{s_} steer 후 SiF visible ({xs}) 조각 {i}/3"))
+        for i in range(3):
+            j = f"mstru_s{s_}_invj3_{i}"; tabdep.append(j); ef = f"{F}/inv_j3/ents_{i}.txt"
+            jobs.append(dict(id=j, cmd=f"cd {DSD} && export LCV_NOLINK=1 && {waitcmd(dep['j3'], hours=72)}mkdir -p {F}/inv_j3 && sed -n '{i + 1}~3p' {ENTS} > {ef} && OMP_NUM_THREADS=4 {PV} -u eval/subject_inview.py "
+                             f"--arm tru_j3_c25x4_ms{s_}={J3D} {' '.join(TX)} --entries {ef} --out {F}/inv_j3/c{i} --gpu {{GPU}} --workers 2 --threads 4",
+                             mem_gb=20, gpus="0123", prio=40, train=False, cwd=R, desc=f"TRUMANS ms s{s_} Ours + J3 SiF visible 조각 {i}/3"))
+        farms = ",".join(arms4 + ["vlmfit", "j3"])
+        jobs.append(dict(id=f"mstru_s{s_}_table_fast", cmd=f"cd {R} && export LCV_NOLINK=1 && {waitcmd(tabdep_fast, hours=72)}{me_cs} --ms5_seed {s_} --farms {farms} --stage trutable",
+                         mem_gb=0, gpus="0123", prio=6, train=False, cwd=R, desc=f"TRUMANS ms s{s_} 표 (SiF 제외 먼저)"))
+        jobs.append(dict(id=f"mstru_s{s_}_table", cmd=f"cd {R} && export LCV_NOLINK=1 && {waitcmd(tabdep, hours=96)}{me_cs} --ms5_seed {s_} --farms {farms} --stage trutable",
+                         mem_gb=0, gpus="0123", prio=6, train=False, cwd=R, desc=f"TRUMANS ms s{s_} 표 (전부)"))
+    new = [j for j in jobs if j["id"] not in have]
+    if getattr(a, "dry", False):
+        for j in new[:4]:
+            print(j["id"], j["cmd"][-300:])
+        log(f"enqueue_truscore (dry) {len(new)}"); return
+    with open(f"{Q}/queue.jsonl", "a") as fh:
+        for j in new:
+            fh.write(json.dumps(j, ensure_ascii=False) + "\n")
+    log(f"enqueue_truscore {len(new)} job")
 
 
 def st_divpos():

@@ -411,7 +411,7 @@ def fullinv(a):
     act = sorted({n for x in xs for n in json.load(open(f"{FULL}/{x}__C25x4/steer_meta.json"))["act_names"]} & ent)[a.shard::a.nshard]
     d = f"{FULL}/inv_post"; os.makedirs(d, exist_ok=True); ef = f"{d}/ents_{a.shard}.txt"; open(ef, "w").write("\n".join(act) + "\n")
     cmd = [PV, "-u", "eval/subject_inview.py", *sum([["--arm", f"v6f_{x}_c25x4={FULL}/{x}__C25x4"] for x in xs], []), "--ref_eval_dir", OURS, "--entries", ef,
-           "--out", f"{d}/c{a.shard}", "--gpu", a.gpu, "--workers", "2", "--threads", "4", *INV_EXTRA]
+           "--out", f"{d}/c{a.shard}{os.environ.get('LCV_INV_TAG', '')}", "--gpu", a.gpu, "--workers", "2", "--threads", "4", *INV_EXTRA]   # [11-15] LCV_INV_TAG = 나중 arm (vlmfit) 조각이 앞 조각 rows 를 덮지 않게
     rc = subprocess.call(cmd, cwd=DS, env={**os.environ, "OMP_NUM_THREADS": "4"}); log(f"fullinv s{a.shard} n={len(act)} rc={rc}"); raise SystemExit(rc)
 
 
@@ -433,12 +433,13 @@ def _pp(d, n):   # [11-14] pred 경로 (evsrc 매니페스트 폴더면 실파�
 
 
 MS5_MODE = False
+SSFX = ""; MS5_SEED = None; MS5_X = None   # [11-15] multi-seed: 라벨 접미사 _ms<s> (seed 끼리 덮지 않게) · ms5 xset 모듈 (seed 별 원래 SiF)
 
 
 def use_ms5(st, s, farms=None):
     """[11-14] multi-seed post: seed s 의 baseline 생성 결과 (ms5 eval 폴더) 를 C25x4 로 steer — 출력 tmp/camsteer/ms5/<set>/s<s> (seed-42 full* 은 안 건드림).
     사용자 11-14 "diversity 는 생성한 거에서, sota 표 metric 은 steering 적용 후"."""
-    g = globals(); g["MS5_MODE"] = True
+    g = globals(); g["MS5_MODE"] = True; g["SSFX"] = f"_ms{s}"; g["MS5_SEED"] = s
     import importlib.util, argparse as _ap
     if st == "tru":
         use_tru()
@@ -447,7 +448,7 @@ def use_ms5(st, s, farms=None):
     P = f"{R}/camera_generation/pipelines/ms5"
     src = open(f"{P}/run.py" if st == "v6" else f"{P}/xset.py").read().split('\nif __name__ == "__main__":')[0]
     m = {"__name__": "ms5x", "__file__": f"{P}/run.py"}; exec(compile(src, "ms5", "exec"), m)
-    m["a"] = _ap.Namespace(arm=None, seed=s, limit=0, set=st)
+    m["a"] = _ap.Namespace(arm=None, seed=s, limit=0, set=st); g["MS5_X"] = m
     arms = ["et_rel", "et_ss300", "gd_rel", "gdv54", "pm3", "vlmfit"]   # [11-15] tru 도 vlmfit (multi-seed VLM+fitting, 경로 = ms5 xset ev) — 실제로 steer 할 arm 은 --farms
     F = {x: m["ev"](x, s) for x in arms}
     base = sorted(open(NAMES_FILE).read().split()) if st == "v6" else sorted(open(f"{m['ev']('ours', 42)}/test_valid.txt").read().split())
@@ -455,7 +456,9 @@ def use_ms5(st, s, farms=None):
         sub = set(open(f"{R}/tmp/ms5/tru_subset6k.txt").read().split()); base = [n for n in base if n in sub] or sorted(sub)
     fa = [x for x in (farms.split(",") if farms else arms) if x in F]   # [11-15] 세그 교집합은 실제 steer 하는 arm 만 (없는 arm 이 있으면 0 세그가 됐다)
     ns = [n for n in base if all(os.path.isfile(_pp(F[x], n) or "") for x in fa)]
-    full_ = f"{L}/ms5/{st}/s{s}"; os.makedirs(full_, exist_ok=True); nf = f"{full_}/names.txt"; open(nf, "w").write("\n".join(ns) + "\n")
+    full_ = f"{L}/ms5/{st}/s{s}"; os.makedirs(full_, exist_ok=True); nf = f"{full_}/names.txt"
+    if fa or not os.path.isfile(nf):   # [11-15] steer 안 하는 arm (j3 채점) 만 줄 때는 steer 가 쓴 names.txt 를 덮지 않는다
+        open(nf, "w").write("\n".join(ns) + "\n")
     g.update(FULL=full_, FARMS=F, NAMES_FILE=nf)
     log(f"use_ms5 {st} s{s}: names {len(ns)}/{len(base)} arms {list(F)}")
 
@@ -477,14 +480,14 @@ def trurescore(a):   # camera_generation/pipelines/trupt/make_ptworld.py st_resc
     exec(compile(open(f"{R}/camera_generation/pipelines/trupt/make_ptworld.py").read().split('\nif __name__ == "__main__":')[0], "make_ptworld", "exec"), MP.__dict__)
     os.environ["CUDA_VISIBLE_DEVICES"] = a.gpu
     for x in a.farms.split(","):
-        labs = {f"tru_{x}_pre": f"{FULL}/{x}__pre", f"tru_{x}_c25x4": f"{FULL}/{x}__C25x4"}
+        labs = {f"tru_{x}_pre": f"{FULL}/{x}__pre", f"tru_{x}_c25x4": f"{FULL}/{x}__C25x4"} if not MS5_MODE else {f"tru_{x}_c25x4{SSFX}": (os.environ["LCV_J3_DIR"] if x == "j3" else f"{FULL}/{x}__C25x4")}   # [11-15] j3 = gj3 seed 별 eval (LCV_J3_DIR) · multi-seed = C25x4 만 (원래 pred 는 ms5 scoreall)
         MP.ARMS = {**MP.ARMS, **{k: (v, "score") for k, v in labs.items()}}
         MP.st_rescore(argparse.Namespace(arms=",".join(labs), tag="_camsteer", limit=0, seg_list=TH01)); log(f"trurescore {x} done")
 
 
 def trutable(a):
     """[TRUMANS 표] results/20261113_camsteer_trumans/table.csv — make_ptworld st_table 과 같은 열 (ptworld CLaTr · CLaTr-Tag · box SiF · SiF visible · mesh SiF · ESDF·mesh 충돌) + act · jerk."""
-    out = f"{R}/results/20261113_camsteer_trumans"; os.makedirs(out, exist_ok=True)
+    out = f"{R}/results/20261113_camsteer_trumans" if not MS5_MODE else f"{R}/results/20261115_multiseed_tru/steer_s{MS5_SEED}"; os.makedirs(out, exist_ok=True)
     keep = {"dynpose_" + "_".join(l.strip().split("/")[1:]) for l in open(TH01) if l.strip()}
     J = lambda f: json.load(open(f)) if os.path.isfile(f) else {}
     M = lambda xs: (sum(xs) / len(xs)) if xs else None
@@ -500,10 +503,15 @@ def trutable(a):
          "SiF mesh visible", "ESDF all", "ESDF static", "ESDF dyn", "mesh all", "mesh static", "mesh dyn", "act 세그", "jerk_t 비", "jerk_r 비"]
     rows = [H]; info = {}
     for x in a.farms.split(","):
-        d, lb = TINV.get(x, (f"{FULL}/inv_pre", f"tru_{x}_pre")); pre = inv(d, lb); post = {**pre, **inv(f"{FULL}/inv_post", f"v6f_{x}_c25x4")}
+        if MS5_MODE and x == "j3":   # [11-15] Ours + J3 (gj3 seed 별) — 전 세그 SiF 를 inv_j3 에서
+            pre = {}; post = inv(f"{FULL}/inv_j3", f"tru_j3_c25x4{SSFX}")
+        elif MS5_MODE:   # [11-15] seed 별 원래 SiF = ms5 invall (영상당 한 번), 바뀐 세그만 inv_post
+            pre = MS5_X["inv_all"](x, MS5_SEED); post = {**pre, **inv(f"{FULL}/inv_post", f"v6f_{x}_c25x4")}
+        else:
+            d, lb = TINV.get(x, (f"{FULL}/inv_pre", f"tru_{x}_pre")); pre = inv(d, lb); post = {**pre, **inv(f"{FULL}/inv_post", f"v6f_{x}_c25x4")}
         meta = J(f"{FULL}/{x}__C25x4/steer_meta.json")
-        for v, iv, nm in (("pre", pre, FLAB[x]), ("c25x4", post, FLAB[x] + " + camera steering (C25x4)")):
-            lab = f"tru_{x}_{v}"; c = J(f"{R}/tmp/trupt/rescore_camsteer/v6vlm__{lab}@vlm.json").get(f"{lab}@vlm", {})
+        for v, iv, nm in ((("pre", pre, FLAB[x]),) if not MS5_MODE else ()) + (("c25x4", post, "Ours + J3" if x == "j3" else FLAB[x] + " + camera steering (C25x4)"),):
+            lab = f"tru_{x}_{v}" + (SSFX if v == "c25x4" else ""); c = J(f"{R}/tmp/trupt/rescore_camsteer/v6vlm__{lab}@vlm.json").get(f"{lab}@vlm", {})
             pf = f"{R}/tmp/r931/ev/camsteer_{lab}@tag/preds_pcf.csv"
             tg = M([float(r["captions/score"]) for r in csv.DictReader(open(pf)) if r["filename"][5:-len("_transforms_ref.")] in keep]) if os.path.isfile(pf) else None
             bf = f"{FULL}/boxsif_{x}/rows.csv"; B = [r for r in csv.DictReader(open(bf)) if r["arm"] == lab and r["name"] in keep] if os.path.isfile(bf) else []

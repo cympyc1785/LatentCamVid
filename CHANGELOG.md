@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- `pipelines/datascale/run.py`: 데이터량 곡선 (v6 train 25·50·100%) 평가 — heldout (512 세그, ckpt 마다) · select (held-out 기준 ckpt 고르기) · test · score · table. tmp/datascale/run.py 학습 단계를 승격.
 - CLaTr caption feature 저장소 `scripts/eval/featstore.py` (문장 키 sqlite 하나, 기본 켬 · `CLATR_FEAT_PERSEG=1` 이면 예전 세그별 파일): `clatr_score_dir.py` · CLaTr `caption_dataset.py` · `eval_testset.py` 가 사용. 50·600 세그 view 에서 metrics.json 바이트 동일, view 당 새 파일 106/1,206 → 6/6. (`eval_testset.py` 에 같이 남아 있던 R1010 `EVAL_TEXT_OVERRIDE` · timing-v2 기록 변경도 이 커밋에 포함.)
 - `evsrc.py` `convert_symlink_view` · `drop_shadow_links`: 예전 symlink 평가 폴더를 같은 대상을 가리키는 매니페스트로 바꾸고 symlink 를 지운다 (세그·kind 마다 대상이 같은지 확인, 다르면 되돌림). TRUMANS pre view 7 · 채점 분할 10 · gj3 J3 cs 에 적용 → symlink 약 59 만 개 회수.
 - `cinesync/usbuild.py`: user study v2 빌드 (라벨 없는 depth warp 다시 굽기 → 칸별 crop · 480px crf30 · 문항 manifest · 페이지). Q1 지시 이행 · Q2 촬영 품질 (depth warp) · Q3 종합 (Vista, 자연스러움 + 카메라 반영), attention 2, 끝낸 뒤 답 수정만 허용. 출력 tmp/userstudy_cf2 (배포 전).

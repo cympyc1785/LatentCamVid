@@ -688,7 +688,7 @@ def st_enqueue_tru():
 def st_enqueue_truscore():
     """[11-15] 이 코드가 답하는 질문: TRUMANS multi-seed 의 steer (C25x4) · Ours + J3 결과를 seed 별로 채점하면? — single-seed camsteer_tru_* 채점 (r878 score+box_sif · mesh SiF ·
     trurescore+tagclatr · fullinv · trutable) 과 같은 명령을 seed 폴더 (tmp/camsteer/ms5/tru/s<s>) · 라벨 tru_<arm>_c25x4_ms<s> 로. 표 = results/20261115_multiseed_tru/steer_s<s>."""
-    me_cs = f"cd {R}/tmp/camsteer && {PL} -u run.py --set tru"; OURS_T = f"{R}/camera_generation/latentcam/eval_my/20261109_223712_dsv6only_vlm_nodyn_nodrop_TSG_molmo2_l21_noprobe_fm_vaeCrepenclin_zstd_track3d_box3d_mmdit_dense_dp_trackxattn_oc__last__seed42__truall_vlm"
+    me_cs = f"cd {R}/tmp/camsteer && {PL} -u {PIPE}/camsteer/run.py --set tru";   # [11-15] tmp/camsteer/run.py 는 예전 사본 (--ms5_seed 없음) OURS_T = f"{R}/camera_generation/latentcam/eval_my/20261109_223712_dsv6only_vlm_nodyn_nodrop_TSG_molmo2_l21_noprobe_fm_vaeCrepenclin_zstd_track3d_box3d_mmdit_dense_dp_trackxattn_oc__last__seed42__truall_vlm"
     ENTS = f"{R}/tmp/etss300/tru/ents_oc_th01.txt"; DSD = f"{R}/camera_generation/dataset"; have = _qids(); jobs = []
     C6 = "/data1/cympyc1785/data/DynPose-LBM/latentcam_dynpose_v6_full"
     TX = ["--tru", "1", "--cloud_source", "memory", "--graph_root", f"{DSD}/out_trumans", "--eval_data", "/data1/cympyc1785/data/TRUMANS-Lite", "--ref_eval_dir", OURS_T]

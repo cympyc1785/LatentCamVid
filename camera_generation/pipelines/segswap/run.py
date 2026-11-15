@@ -224,7 +224,7 @@ def st_score():
                                           "--force", "--out_json", f"{SC}/clatr_{'+'.join(cl)[:80]}.json"], cwd=LC, env={"PYTHONPATH": ".:main"})
     todo = [k for k in D if "tag" in kinds(k) and not os.path.isfile(f"{R}/tmp/r931/ev/{C['tagpre']}_{k}@tag/preds.npy")]
     if todo:
-        sh("tagclatr", [PL, "tagclatr.py", "--arms", ",".join(f"{C['tagpre']}_{k}={D[k]}" for k in todo), "--texts", "tag", "--gpu", a.gpu, "--tag_dir", C.get("tag_dir") or W("text_tag")],
+        sh("tagclatr", [PL, "tagclatr.py", "--arms", ",".join(f"{C['tagpre']}_{k}={D[k]}" for k in todo), "--texts", "tag", "--gpu", a.gpu, "--tag_dir", C.get("tag_dir") or (W("text_tag") if os.path.isdir(W("text_tag")) else "")],   # [11-15] v6 = text_tag 폴더 없음 → "" (tagclatr 기본 tagtext_r10m). 예전엔 없는 폴더를 넘겨 세그 0 → merge 실패
            cwd=f"{R}/tmp/r931")
     X = ["--graph_root", C["graph"], "--eval_data", C["eval_data"], "--corpus", C["corpus"], "--prompts_name", C["prompts"], "--ref_eval_dir", C["ref_new"]]
     def done_old(f, k, col="arm"):   # 첫 실행의 묶음 파일에 이 행이 이미 있으면 다시 안 돈다 (재사용)

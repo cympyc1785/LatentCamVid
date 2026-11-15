@@ -158,3 +158,64 @@ def write_paths(d, names_, srcmap, pred=".", valid=None):
             if evdir(n, p) != base:
                 files.setdefault(n, {})[kind] = p
     return write(d, names_, pred=out.get("pred", pred), ref=out.get("ref", "."), caption=out.get("caption", "."), valid=valid, files=files)
+
+
+def convert_symlink_view(d, dry=False):
+    """[11-15] 예전 symlink view 폴더 d (test/<n><suffix> 가 symlink) → 같은 대상을 가리키는 매니페스트로 바꾸고 symlink 를 지운다.
+    검증: 바꾼 뒤 path(d, n, kind) 의 realpath 가 예전 symlink 대상과 모두 같아야 지운다. 깨진 symlink 가 하나라도 있으면 손대지 않는다.
+    반환 dict(dir, names, links, status)."""
+    d = osp.abspath(str(d)); t = osp.join(d, "test")
+    if load(d) is not None or not osp.isdir(t):
+        return dict(dir=d, status="skip(manifest or no test)")
+    vf = osp.join(d, "test_valid.txt")
+    names_ = open(vf).read().split() if osp.isfile(vf) else sorted(osp.basename(p)[:-len(SUF["pred"])] for p in _glob.glob(osp.join(t, "*" + SUF["pred"])))
+    srcmap, links, broken = {k: {} for k in SUF}, [], 0
+    for n in names_:
+        for k, sfx in SUF.items():
+            p = osp.join(t, n + sfx)
+            if osp.islink(p):
+                links.append(p); rp = osp.realpath(p)
+                if not osp.exists(rp):
+                    broken += 1
+                srcmap[k][n] = rp
+            elif osp.isfile(p):
+                srcmap[k][n] = p
+    if broken or not links:
+        return dict(dir=d, names=len(names_), links=len(links), status=f"skip(broken {broken})" if broken else "skip(no links)")
+    if dry:
+        return dict(dir=d, names=len(names_), links=len(links), status="dry")
+    before = {(n, k): p for k, mp in srcmap.items() for n, p in mp.items()}
+    others = [osp.join(t, x) for x in os.listdir(t) if not osp.islink(osp.join(t, x))]   # 실파일 (seq/token 등) 은 그대로
+    write_paths(d, names_, srcmap, valid=names_ if osp.isfile(vf) else None)
+    for l in links:
+        os.remove(l)   # 먼저 지우고 path() 가 매니페스트로 같은 곳을 가리키는지 확인 (아니면 되돌림)
+    bad = [(n, k) for (n, k), p in before.items() if osp.realpath(path(d, n, k)) != osp.realpath(p)]
+    if bad:
+        for (n, k), p in before.items():
+            q = osp.join(t, n + SUF[k])
+            if not osp.lexists(q):
+                os.symlink(p, q)
+        os.remove(osp.join(d, MANIFEST))
+        return dict(dir=d, names=len(names_), links=len(links), status=f"REVERTED mismatch {len(bad)}")
+    return dict(dir=d, names=len(names_), links=len(links), status="ok", kept_files=len(others))
+
+
+
+def drop_shadow_links(d, dry=False):
+    """[11-15] 매니페스트가 이미 있는데 test/ 에 예전 symlink 가 남은 폴더 — 각 symlink 대상이 path() 가 가리키는 파일과 같을 때만 지운다."""
+    d = osp.abspath(str(d)); t = osp.join(d, "test")
+    if load(d) is None or not osp.isdir(t):
+        return dict(dir=d, status="skip(no manifest)")
+    links = [osp.join(t, x) for x in os.listdir(t) if osp.islink(osp.join(t, x))]
+    bad = 0
+    for l in links:
+        b = osp.basename(l); k = next((k for k, s in SUF.items() if b.endswith(s)), None)
+        if k is None or osp.realpath(path(d, b[:-len(SUF[k])], k)) == osp.realpath(l):
+            continue
+        bad += 1
+    if bad:
+        return dict(dir=d, links=len(links), status=f"skip(mismatch {bad})")
+    if not dry:
+        for l in links:
+            os.remove(l)
+    return dict(dir=d, links=len(links), status="dry" if dry else "ok")

@@ -473,6 +473,11 @@ def main():
         camera_vae.eval()
 
     clip_model = T.load_clip_model(cfg.clip_version, device=device) if T._HAS_CLIP else None
+    try:   # [11-15] CLaTr caption feature 저장소 (scripts/eval/featstore.py)
+        sys.path.insert(0, osp.join(osp.dirname(osp.abspath(__file__)), "eval")); import featstore as _FS
+        os.environ["CLATR_CLIP"] = str(cfg.clip_version)
+    except Exception:   # noqa: BLE001
+        _FS = None
     if clip_model is None and not args.skip_clatr:
         raise SystemExit('clip_extraction unavailable -> CLaTr feats cannot be written')
 
@@ -565,6 +570,7 @@ def main():
         # [timing-bench] LCV_PURE_TIMING=N (N>=1): 배치마다 sample() 을 1+N 번 부른다 (첫 호출 = 결과로 쓰는 것·워밍업, 뒤 N 번 = 같은 x_T 로 재호출해
         # synchronize 로 감싼 sample() 구간만 잰다). 모델 로드·데이터로더·조건 GPU 전송·저장은 구간 밖. 미설정 = 예전 그대로.
         _pt_n = int(os.environ.get('LCV_PURE_TIMING') or 0); _pt_rec = []; _pt_t_loop = time.perf_counter()
+        _pt_mem0 = ({'t': time.time(), 'alloc': torch.cuda.memory_allocated(), 'resv': torch.cuda.memory_reserved()} if _pt_n else None)   # [timing-v2] 모델 로딩 직후 상주량 (루프 시작 시점)
         t0 = time.time()
         _t_data = time.time()
         with torch.no_grad():
@@ -578,6 +584,10 @@ def main():
                     step_times.clear()
                 data_name = data['data_name']
                 text_prompt = data['text_prompt']
+                if os.environ.get('EVAL_TEXT_OVERRIDE'):   # [R1010] {data_name: 문장} 으로 카메라 문장만 교체 (강건성 실험). env 없으면 예전 그대로
+                    if step == 0:
+                        _txt_ovr = json.load(open(os.environ['EVAL_TEXT_OVERRIDE']))
+                    text_prompt = [_txt_ovr.get(n, t) for n, t in zip(data_name, text_prompt)]
                 traj = data['cam_param'].to(device)
                 E0 = data['first_extrinsic'].to(device)
                 if step == 0:
@@ -682,7 +692,7 @@ def main():
                                 if _guide is not None:   # guidance 내부 구간 계측 (sync 가 끼어 느려진다) 은 마지막 반복에서만 — 앞 반복 = 순수 시간
                                     _CG._TIM_ON = bool(os.environ.get('LCV_CG_TIMING')) and _pt_r == _pt_n
                                     _CG.timing_reset()
-                                torch.cuda.synchronize(); _pt_s0 = time.perf_counter()
+                                torch.cuda.synchronize(); torch.cuda.reset_peak_memory_stats(); _pt_w0 = time.time(); _pt_s0 = time.perf_counter()   # [timing-v2] VRAM peak 은 sample() 구간만
                             _out = T.sample(model, noise_scheduler, traj_len, text_embeds, text_masks,
                                             pc_embeds, pc_masks, generator=_g, cond=_cond, video_kw=_vkw,
                                             step_cb=_sc,
@@ -692,7 +702,8 @@ def main():
                                 torch.cuda.synchronize()
                                 _pt_rec.append({'step': step, 'rep': _pt_r, 'B': int(B), 'names': list(data_name), 'sample_sec': time.perf_counter() - _pt_s0,
                                                 'guide': (_CG.timing_get() if _guide is not None else None),
-                                                'setup': (_pt_setup if (_guide is not None and _pt_r == 0) else None)})
+                                                'setup': (_pt_setup if (_guide is not None and _pt_r == 0) else None),
+                                                't0': _pt_w0, 't1': time.time(), 'mem_alloc_peak': torch.cuda.max_memory_allocated(), 'mem_resv_peak': torch.cuda.max_memory_reserved()})
                             if _pt_r == 0:
                                 out = _out
                     if args.dump_readout:
@@ -774,8 +785,15 @@ def main():
                     with ph('post/clatr_feats'):
                         seq_embeds, tok_embeds = T.encode_text(text_prompt, clip_model, max_token_length=None,
                                                                device=device)
-                        T.save_feats_custom(seq_embeds, data_name, Path(osp.join(out_dir, 'seq')))
-                        T.save_feats_custom(tok_embeds, data_name, Path(osp.join(out_dir, 'token')))
+                        if _FS is not None and _FS.enabled():   # [11-15] 문장 키 저장소 (세그별 파일 0 개), CLATR_FEAT_PERSEG=1 이면 예전처럼
+                            _first = {}
+                            for _i, _c in enumerate(text_prompt):
+                                _first.setdefault(_c, _i)
+                            _FS.put(list(_first), [seq_embeds[_i].cpu().numpy() for _i in _first.values()],
+                                    [tok_embeds[_i].cpu().numpy() for _i in _first.values()], cfg.clip_version)
+                        else:
+                            T.save_feats_custom(seq_embeds, data_name, Path(osp.join(out_dir, 'seq')))
+                            T.save_feats_custom(tok_embeds, data_name, Path(osp.join(out_dir, 'token')))
                 _t_io = time.time()
                 for i in range(len(data_name)):
                     def _tj(mats, intr):
@@ -835,7 +853,7 @@ def main():
         if _pt_n:   # [timing-bench]
             with open(osp.join(out_dir, 'pure_timing.json'), 'w') as f:
                 json.dump({'repeats': _pt_n, 'setup_to_loop_sec': _pt_t_loop - _pt_t_main, 'loop_sec': time.perf_counter() - _pt_t_loop,
-                           'gpu': os.environ.get('CUDA_VISIBLE_DEVICES'), 'records': _pt_rec}, f)
+                           'gpu': os.environ.get('CUDA_VISIBLE_DEVICES'), 'mem_base': _pt_mem0, 'records': _pt_rec}, f)
         print(f"[losses] {losses}")
 
         if args.timing and ph.batches:

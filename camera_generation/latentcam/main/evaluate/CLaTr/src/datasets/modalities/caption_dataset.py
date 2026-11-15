@@ -9,6 +9,7 @@ import torch.nn.functional as F
 
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.join(_os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))))))), "scripts", "eval"))
+import featstore as _fs   # [11-15] 문장 내용 키 CLIP feature 저장소 (세그별 파일 없을 때)
 import evsrc as _evsrc   # [11-14 nolink] data_dir/evsrc.json 이 있으면 pred·ref·caption 을 다른 폴더에서 (없으면 예전 그대로)
 
 
@@ -75,9 +76,12 @@ class CaptionDataset(Dataset):
         if hasattr(self, "raw_caption_dir"):
             raw_caption = load_caption(_evsrc.relpath(self.raw_caption_dir, filename + "_caption.json"))
         if hasattr(self, "feat_caption_dir"):
-            feat_caption = torch.from_numpy(
-                np.load((Path(_evsrc.feat_dir(self.feat_caption_dir)) / "seq" / (filename + "_caption.npy")))
-            )
+            _seqp = Path(_evsrc.feat_dir(self.feat_caption_dir)) / "seq" / (filename + "_caption.npy")
+            _fsv = None
+            if not _seqp.is_file() and _fs.enabled() and hasattr(self, "raw_caption_dir"):   # [11-15] 세그별 파일이 있으면 예전 그대로, 없으면 저장소
+                _fsv = _fs.get(raw_caption)
+                assert _fsv is not None, f"CLIP caption feature 없음 (세그별 파일·저장소 둘 다): {filename}"
+            feat_caption = torch.from_numpy(_fsv[0] if _fsv is not None else np.load(_seqp))
             padded_feat_caption = F.pad(
                 feat_caption.to(torch.float32),
                 (0, 0, 0, self.max_feat_length - feat_caption.shape[0]),
@@ -86,7 +90,7 @@ class CaptionDataset(Dataset):
             feat_mask[feat_caption.shape[0] :] = 0
 
             token_caption = torch.from_numpy(
-                np.load((Path(_evsrc.feat_dir(self.feat_caption_dir)) / "token" / (filename + "_caption.npy")))
+                _fsv[1] if _fsv is not None else np.load((Path(_evsrc.feat_dir(self.feat_caption_dir)) / "token" / (filename + "_caption.npy")))
             )
             
         if self.modality == "caption":

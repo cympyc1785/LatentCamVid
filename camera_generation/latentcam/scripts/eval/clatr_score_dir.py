@@ -82,6 +82,21 @@ def ensure_caption_feats(d, clip_version, key):
     for n in todo:
         with open(evsrc.path(d, n, "caption"), encoding="utf-8") as fh:
             caps.append(json.load(fh)[key])
+    import featstore as FS
+    os.environ["CLATR_CLIP"] = clip_version   # extraction subprocess 가 같은 키로 읽게
+    if FS.enabled():   # [11-15] 세그별 파일 대신 문장 키 저장소 (파일 0 개). 이미 있는 문장은 인코딩도 안 함
+        have = FS.has(caps, clip_version); need = [c for c in caps if c not in have]   # 세그별 경로와 같은 순서·묶음으로 인코딩 (배열이 바이트까지 같게)
+        if need:
+            dev = "cuda" if torch.cuda.is_available() else "cpu"
+            m = CE.load_clip_model(clip_version, device=dev)
+            seq, tok = CE.encode_text(need, m, max_token_length=None, device=dev)
+            first = {}
+            for i, c in enumerate(need):
+                first.setdefault(c, i)
+            FS.put(list(first), [seq[i].cpu().numpy() for i in first.values()], [tok[i].cpu().numpy() for i in first.values()], clip_version)
+            need = list(first)
+        print(f"[caption] featstore: 세그 {len(todo)} · 새 문장 {len(need)} 인코딩 ({clip_version})")
+        return len(need)
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     m = CE.load_clip_model(clip_version, device=dev)
     seq, tok = CE.encode_text(caps, m, max_token_length=None, device=dev)

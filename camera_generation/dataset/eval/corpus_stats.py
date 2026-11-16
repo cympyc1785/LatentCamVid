@@ -42,7 +42,7 @@ def read_split(path):
     return out
 
 
-def summarize(name, segs, meta):
+def summarize(name, segs, meta, preset_top=15):
     vids = {v for v, _ in segs}
     preset, aim, subj, track = Counter(), Counter(), Counter(), 0
     hole, vis, area, missing = [], [], [], 0
@@ -80,11 +80,13 @@ def summarize(name, segs, meta):
             acc = sorted(acc)
             q = lambda f: acc[min(int(f*len(acc)), len(acc)-1)]
             print(f"  {lbl:22s} median {q(.5):.4f}   p10 {q(.1):.4f}   p90 {q(.9):.4f}   n={len(acc):,}")
-    print(f"\n  preset 상위 15 (전체 {len(preset)} 종)")
-    for p, c in preset.most_common(15):
+    top = preset.most_common() if preset_top <= 0 else preset.most_common(preset_top)
+    head = f"전체 {len(preset)} 종" if preset_top <= 0 else f"상위 {preset_top} (전체 {len(preset)} 종)"
+    print(f"\n  preset {head}")
+    for p, c in top:
         print(f"     {p:38s} {c:7,}  ({c/tot*100:5.2f}%)")
-    if len(preset) > 15:
-        print(f"     … 그 외 {len(preset)-15} 종 {sum(c for _, c in preset.most_common()[15:]):,}")
+    if len(top) < len(preset):
+        print(f"     … 그 외 {len(preset)-len(top)} 종 {sum(c for _, c in preset.most_common()[len(top):]):,}")
     print(f"\n  subject 상위 15 (전체 {len(subj)} 종)")
     row = [f"{s}({c:,})" for s, c in subj.most_common(15)]
     print("     " + ", ".join(row))
@@ -97,6 +99,10 @@ def main():
     ap.add_argument("--split_prefix", default="seg_list_dynpose_s91_noroll")
     ap.add_argument("--sides", default="train,test")
     ap.add_argument("--jobs", type=int, default=16)
+    ap.add_argument("--preset_top", type=int, default=15,
+                    help="preset 분포를 몇 종까지 찍나. 0 이면 전체 (기본 15 = 기존 동작)")
+    ap.add_argument("--group_video_prefix", default="",
+                    help="영상 이름 접두사로 각 split 을 둘로 쪼개 추가 집계 (예 v6+TRUMANS 합본의 'tru_')")
     a = ap.parse_args()
 
     splits = {}
@@ -118,11 +124,20 @@ def main():
     print(f"  읽음 {len(meta):,} / {len(vids):,}")
 
     rows = {}
+    base = osp.basename(a.corpus)
     for side, segs in splits.items():
-        rows[side] = summarize(f"{osp.basename(a.corpus)}  —  {side}", segs, meta)
+        rows[side] = summarize(f"{base}  —  {side}", segs, meta, a.preset_top)
+        pre = a.group_video_prefix
+        if pre:
+            groups = ((f"{pre}*", [x for x in segs if x[0].startswith(pre)]),
+                      (f"non-{pre}", [x for x in segs if not x[0].startswith(pre)]))
+            for gname, sel in groups:
+                if sel:
+                    rows[f"{side} / {gname}"] = summarize(
+                        f"{base}  —  {side} / {gname}", sel, meta, a.preset_top)
     if len(splits) > 1:
-        allsegs = [s for v in splits.values() for s in v]
-        rows["all"] = summarize(f"{osp.basename(a.corpus)}  —  train+test 합", allsegs, meta)
+        allsegs = [x for v in splits.values() for x in v]
+        rows["all"] = summarize(f"{base}  —  train+test 합", allsegs, meta, a.preset_top)
 
     print(f"\n{'='*78}\n논문 표용 요약\n{'='*78}")
     print(f"{'split':10s} {'세그먼트':>10} {'영상':>8} {'preset':>8} {'subject':>9} {'프레임':>12}")

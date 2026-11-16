@@ -766,6 +766,8 @@ def plan_jobs():
     vlm_id = f"{pre}_vlm"
     job(vlm_id, f"{PY} --stage vlm --gpu {{GPU}}", MEM["vlm"], f"ms5 {a.set} VLM preset seed 5 개 (Qwen3-VL 서버 하나)", deps=["cs600_vlm"] if a.set == "cs" else [])
     for arm in ARMS[a.set] + REFS:
+        if a.set == "csx":   # [R1030] release tag 문장이 필요한 arm (et_rel·gd_rel) 만 sota 를 기다리고 나머지는 Ours·E.T. A+OBB·GenDoP 영상 뒤 바로
+            after = CSX_AFTER if arm in ("et_rel", "gd_rel") else [x for x in CSX_AFTER if x != "r1030cs_sota"]
         for s in seeds_of(arm):
             base_ = f"{pre}_{arm}_s{s}"
             if is_exist(arm, s):

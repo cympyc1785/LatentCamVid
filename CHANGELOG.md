@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- `pipelines/cinescene/run.py --exclude_select <select.json>`: plan 에서 이미 쓴 장면을 빼고 안 쓴 장면만 계획 (R1030 CineScene x1000 B — x600 에 안 쓴 96 장면을 별도 out `cs_first49_x1000_add` 에 recon). 비우면 예전 동작 그대로.
 - `pipelines/mspost/run.py` divpos: ReCam (`rc`) 추가, TRUMANS 에 VLM+fitting arm 추가 (카메라 공간 APD).
 - `pipelines/mspost/run.py` truagg: TRUMANS multi-seed steer 후 seed 별 표 → mean ± std (`results/20261115_multiseed_tru/table_mean_std.csv`, VLM+MathPreset 행 제외, 빠진 seed 표시).
 - `pipelines/segswap/run.py` merge: 바뀐 세그 0 인 arm 은 sub 채점 파일 없이 원래 값 (예전엔 FileNotFoundError 로 merge 전체 실패 → rc multi-seed 표 빈 칸).

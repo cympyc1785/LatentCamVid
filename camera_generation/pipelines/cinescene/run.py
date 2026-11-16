@@ -76,6 +76,9 @@ def stage_plan():
     """R998 stage_plan (--balance caption) 의 P2 경로와 같은 식: (scene, label) 당 이동량 가운데 카메라 하나 · static/static_hold 제외 ·
     label 당 상한 T (static_look_at Ts, pan/tilt Tpt) · 장면당 cap · 희귀 label 먼저 탐욕 · 합계 target_total 에서 멈춤."""
     st = json.load(open(f"{O}/work/stats.json"))["scenes"]
+    if a.exclude_select:   # [R1030 x1000 B] 이미 쓴 장면 (예 x600 select.json) 은 빼고 안 쓴 장면만 계획 — 비우면 예전 그대로
+        used = {o["scene_id"] for o in json.load(open(a.exclude_select))}; st = [r for r in st if r["sid"] not in used]
+        RX.log(f"plan: exclude_select {len(used)} 장면 제외 → 후보 {len(st)}")
     cand = collections.defaultdict(list); by = collections.defaultdict(dict); src = {}
     for r in st:
         if not r["src"]:
@@ -503,6 +506,7 @@ if __name__ == "__main__":
     ap.add_argument("--inv_arms", default="ours_s42,static,gt"); ap.add_argument("--inv_chunks", type=int, default=2)
     # [cs600] 541 → 600 채우기 · 600 채점 (기본값이면 예전 동작 그대로)
     ap.add_argument("--fill_cap", type=int, default=4); ap.add_argument("--fill_n", type=int, default=59)
+    ap.add_argument("--exclude_select", default="")   # [R1030] plan 에서 뺄 장면 (select.json 경로), 비우면 예전 그대로
     ap.add_argument("--sota_tag", default="")      # 예 _n600: 채점 폴더·tagclatr 접두사·표 폴더에 붙는 이름 (비우면 예전 그대로)
     ap.add_argument("--job_pre", default=""); ap.add_argument("--inv_prio", type=int, default=15); ap.add_argument("--inv_mem", type=int, default=14)
     a = ap.parse_args(); RX.a = a

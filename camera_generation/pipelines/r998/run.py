@@ -31,7 +31,7 @@ def log(m):
 
 
 def sh(tag, cmd, cwd=DS, env=None, ok_fail=False):
-    assert a.gpu in ("0", "1", "2", "3"), a.gpu   # CLAUDE.md: GPU 0~3 만
+    assert a.gpu in ("0", "1", "2", "3", "4", "5"), a.gpu   # CLAUDE.md: GPU 0~5 (11-16 사용자 4·5 허용)
     os.makedirs(P("work", "logs"), exist_ok=True); log(f"start {tag} GPU {a.gpu}")
     rc = subprocess.call(cmd, cwd=cwd, env={**os.environ, "CUDA_VISIBLE_DEVICES": a.gpu, "OMP_NUM_THREADS": "4", **(env or {})},
                          stdout=open(P("work", "logs", f"{tag}.log"), "w"), stderr=subprocess.STDOUT)
@@ -78,7 +78,12 @@ def stage_plan():
     else:   # 기본 = R971 v5 (+ pan/tilt 분기)
         existing = collections.Counter(label_of(r["preset"], pt[(r["sid"], r["cam"])]) for r in E if r["role"] == "tgt")
     cand = collections.defaultdict(list); info = {}
+    xs = {o["scene_id"] for o in json.load(open(a.exclude_select))} if a.exclude_select else set()   # [R1030] 이미 쓴 장면 빼기 (비우면 예전 그대로)
     for sid, s in A.items():
+        if sid in xs:
+            continue
+        if a.pools != "P0,P1,P2" and ("P0" if sid in s100 else "P1" if sid in s100b else "P2") not in a.pools.split(","):
+            continue
         if sid in s100:
             pool, src = "P0", s100[sid]["src"]
             rows = [dict(cam=r["cam"], preset=r["preset"], move=r["move"]) for r in E if r["sid"] == sid and r["role"] == "unused" and r["shared0"]]
@@ -142,7 +147,7 @@ def stage_plan():
         out.append(dict(scene_id=sid, scene=M.short(sid), pool=pool, src=info[sid]["src"], tgts=tg, sel_label=lab, n_old=3 if pool == "P0" else 0))
     have = {o["scene_id"] for o in out}
     for sid, o in sorted(s100.items()):   # 새 target 이 없는 n100 장면도 기존 3 개는 그대로 싣는다 (합계 = 기존 300 + 새)
-        if sid not in have:
+        if sid not in have and "P0" in a.pools.split(","):   # [R1030] P2 만 (확장분 폴더) 이면 기존 n100 은 안 싣는다
             out.append(dict(scene_id=sid, scene=M.short(sid), pool="P0", src=o["src"], tgts=list(o["tgts"]), sel_label=[None] * len(o["tgts"]), n_old=len(o["tgts"])))
     if a.pilot:   # P0 3 장면 (pan/tilt 를 고른 장면 먼저) · P1 1 · P2 2
         p0 = sorted([o for o in out if o["pool"] == "P0"], key=lambda o: (not any(str(l).startswith(("pan", "tilt")) for l in o["sel_label"]), o["scene"]))[:3]
@@ -777,6 +782,7 @@ if __name__ == "__main__":
     ap.add_argument("--prompts", default="prompts_vlm.json")                 # molmo2·sota 가 읽는 문장 파일
     ap.add_argument("--vlm_model", default="Qwen/Qwen3-VL-30B-A3B-Instruct")
     ap.add_argument("--T", type=int, default=30); ap.add_argument("--Ts", type=int, default=15); ap.add_argument("--cap", type=int, default=3); ap.add_argument("--nnew", type=int, default=100)
+    ap.add_argument("--exclude_select", default=""); ap.add_argument("--pools", default="P0,P1,P2")   # [R1030] rc 확장: 쓴 장면 빼고 P2 만 (기본값이면 예전 그대로)
     ap.add_argument("--pantilt", action="store_true", default=True); ap.add_argument("--no_pantilt", dest="pantilt", action="store_false")
     ap.add_argument("--pivot_guard", action="store_true", default=True); ap.add_argument("--no_pivot_guard", dest="pivot_guard", action="store_false")
     ap.add_argument("--gt_video", action="store_true"); ap.add_argument("--api", default="http://127.0.0.1:22011/v1"); ap.add_argument("--llm_port", default="22111")

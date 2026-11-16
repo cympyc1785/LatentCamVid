@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- `fit/bank/track_subject_cotracker.py` (R1033): v6 subject (dyn anchor) CoTracker3 2D 추적 — query 를 프레임 0·12·24·36·48 의 GT mask 안에서 (R267c 규칙, 첫 프레임 부분 가시·끝 잘림 대응), backward tracking, `n_pairs` 저장. `--qframes 0` 이면 첫 프레임만 (비교용). 출력 `<out>/<video>__<anchor>.npz` (export_subject_points 입력 형식).
 - `eval_testset.py` env `LCV_CG_BANK_KEEP=N`: guidance 장면 bank 상주 수 지정 (VRAM 단일 장면 측정용, 안 주면 예전 그대로).
 - 확장분 2 세트 csx2 (R1031 CineScene x2100): ms5 xset·run · etss300·gdv54 · r1002 · camsteer · gj3 · mspost 에 csx 와 같은 분기. `mspost merge1050 --merge_base x1050 --merge_tag x2100` = 앞 병합 결과 위에 또 세그 추가 (표 `<set>2100_post*.csv`, APD 가중 = 앞 결과 n).
 - `camera_generation/pipelines/scenecap/run.py`: CineSync 영상마다 `scene_caption.json` (장면 설명). WorldTraj DynamicVerse 기존 캡션을 연결하고, 없는 영상만 같은 프롬프트 (batch_process_scene_caption.py caption_prompt 원문) 로 로컬 Qwen3-VL 생성 (src 에 출처·프레임 수 기록).

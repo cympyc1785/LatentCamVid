@@ -780,7 +780,7 @@ def plan_jobs():
         jobs.append(dict(id=i, cmd=cmd, mem_gb=mem, gpus=GPUS if a.set not in ("csx", "rcx", "csx2") else "0123", prio=pr, train=False, cwd=R, desc=desc, _deps=list(deps), _soft=list(soft)))
     pre = f"ms5{a.set}"; after = CS_AFTER if a.set == "cs" else CSX_AFTER if a.set == "csx" else RCX_AFTER if a.set == "rcx" else CSX2_AFTER if a.set == "csx2" else []; fin = []
     vlm_id = f"{pre}_vlm"
-    job(vlm_id, f"{PY} --stage vlm --gpu {{GPU}}", MEM["vlm"], f"ms5 {a.set} VLM preset seed 5 개 (Qwen3-VL 서버 하나)", deps=["cs600_vlm"] if a.set == "cs" else [])
+    job(vlm_id, f"{PY} --stage vlm --gpu {{GPU}}", MEM["vlm"], f"ms5 {a.set} VLM preset seed 5 개 (Qwen3-VL 서버 하나)", deps=["cs600_vlm"] if a.set == "cs" else ["r1031cs_text2"] if a.set == "csx2" else [])   # [R1031] csx2 는 선정 (corpus 목록) 뒤
     for arm in ARMS[a.set] + REFS:
         if a.set in ("csx", "rcx", "csx2"):   # [R1030] release tag 문장이 필요한 arm (et_rel·gd_rel) 만 sota 를 기다리고 나머지는 Ours·E.T. A+OBB·GenDoP 영상 뒤 바로
             _A = CSX_AFTER if a.set == "csx" else RCX_AFTER if a.set == "rcx" else CSX2_AFTER; after = _A if arm in ("et_rel", "gd_rel") else [x for x in _A if not x.endswith("_sota")]

@@ -64,6 +64,7 @@
 - `camera_generation/registry/` (models.json · results.json · README): SOTA 표 행 → ckpt·설정, 세트×행 칸 → 예측·채점·표 출처와 최신 판정 (표준화 6·7번).
 
 ### Fixed
+- `ms5/xset.py` csx·rcx: r1002 호출을 `camera_generation/pipelines/r1002/run.py` 로 (예전 tmp 사본엔 csx·rcx 없음). 기존 세트는 그대로 tmp 사본.
 - `ms5/xset.py` csx: release tag 문장이 필요 없는 arm (Ours·E.T. A+OBB·GenDoP 영상·VLM+fitting·GT·Source) 은 sota (E.T./GenDoP release) 를 기다리지 않고 바로 seed 생성 (GPU 유휴 방지).
 - `scripts/eval/evsrc.py` write: 매니페스트 임시 파일을 pid 별로 (같은 폴더 동시 기록 시 FileNotFoundError — CineScene VLM+fitting s42 실패 원인).
 - `cinesync/usbuild.py` `stack`: 후보마다 렌더 (12 fps) 와 Vista (10 fps) 를 프레임 단위로 맞춰 위아래로 붙인 한 클립 (`v/<q>_s<L>.mp4`) — 두 영상 재생이 어긋나던 문제. 페이지는 stack 이 있으면 그 클립 하나를 쓴다.

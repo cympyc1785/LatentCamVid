@@ -373,9 +373,13 @@ def infer_gdv54():
     log(f"gdv54 test_valid {write_valid(ev())}")
 
 
+def R1002PY():   # [R1030] csx·rcx 는 pipelines 판 (tmp 사본엔 csx·rcx 가 없다), 기존 세트는 예전 그대로 tmp/r1002/run.py
+    return f"{R}/camera_generation/pipelines/r1002/run.py" if a.set in ("csx", "rcx") else f"{R1002}/run.py"
+
+
 def r1002(tag, *x, ok_fail=False):
     data = a.set if a.set != "tru" else "tru"
-    return sh(tag, [PV, "-u", f"{R1002}/run.py", "--src", "vlm", "--data", data, "--gpu", a.gpu, "--pred_file", pred_file(a.seed), "--tag", f"ms{a.seed}",
+    return sh(tag, [PV, "-u", R1002PY(), "--src", "vlm", "--data", data, "--gpu", a.gpu, "--pred_file", pred_file(a.seed), "--tag", f"ms{a.seed}",
                     *(["--split_list", SEG_TODO()] if a.set == "tru" else []), *x], cwd=R, gpu=False, ok_fail=ok_fail)
 
 
@@ -387,7 +391,7 @@ def infer_pm3():   # VLM+MathPreset 혼합판 (r1002 mathgen = tmp/r943 mgen kno
 def infer_vlmfit():   # rc·cs: 틀린 preset 만 이 세트 graph 위에 fit (seed 별 세대), 목록 밖·fit 실패 → TrackHold
     th = f"{R1002}/eval/TrackHold_{a.set}_r1002"
     if not all(os.path.isfile(f"{th}/test/{n}_transforms_pred.json") for n in names()):   # cs n600 새 59 세그 (TrackHold 는 결정적, 기존 541 은 같은 값)
-        sh("trackhold", [PV, "-u", f"{R1002}/run.py", "--src", "vlm", "--data", a.set, "--stage", "trackhold", "--gpu", a.gpu], cwd=R, gpu=False)
+        sh("trackhold", [PV, "-u", R1002PY(), "--src", "vlm", "--data", a.set, "--stage", "trackhold", "--gpu", a.gpu], cwd=R, gpu=False)
     r1002("prov_bankprep", "--stage", "prov,bankprep")
     X = f"_{a.set}_vlm_ms{a.seed}"; vf = f"{R1002}/videos_rc{X}.txt"
     if os.path.isfile(vf) and open(vf).read().strip():
@@ -439,7 +443,7 @@ def st_score():
     if a.set == "tru" and FULLTRU():
         log("tru 전체판: arm·seed 별 채점은 st_scoreall 이 한 번에 (영상당 한 번)"); return
     if a.arm == "srccam" and a.set in ("rc", "cs", "csx", "rcx") and not os.path.isfile(f"{ev()}/test_valid.txt"):
-        sh("srccam", [PV, "-u", f"{R1002}/run.py", "--src", "vlm", "--data", a.set, "--stage", "srccam", "--gpu", a.gpu], cwd=R, gpu=False)
+        sh("srccam", [PV, "-u", R1002PY(), "--src", "vlm", "--data", a.set, "--stage", "srccam", "--gpu", a.gpu], cwd=R, gpu=False)
     d, ns = mirror(); sc = SCD(); os.makedirs(sc, exist_ok=True); L_ = lab()
     sh("clatr", [PL, "scripts/eval/clatr_score_dir.py", f"{L_}={d}", "--ckpt", CLATR, "--standardization", "dynpose49_d200", "--force", "--out_json", f"{sc}/clatr.json"],
        cwd=LC, env={"PYTHONPATH": ".:main"})

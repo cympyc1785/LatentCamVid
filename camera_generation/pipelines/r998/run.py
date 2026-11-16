@@ -78,7 +78,7 @@ def stage_plan():
     else:   # 기본 = R971 v5 (+ pan/tilt 분기)
         existing = collections.Counter(label_of(r["preset"], pt[(r["sid"], r["cam"])]) for r in E if r["role"] == "tgt")
     cand = collections.defaultdict(list); info = {}
-    xs = {o["scene_id"] for o in json.load(open(a.exclude_select))} if a.exclude_select else set()   # [R1030] 이미 쓴 장면 빼기 (비우면 예전 그대로)
+    xs = {o["scene_id"] for x in a.exclude_select.split(",") if x for o in json.load(open(x))}   # [R1031] 쉼표로 여러 select   # [R1030] 이미 쓴 장면 빼기 (비우면 예전 그대로)
     for sid, s in A.items():
         if sid in xs:
             continue

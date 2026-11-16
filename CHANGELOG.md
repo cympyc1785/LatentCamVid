@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- ReCam x2100 세트 `rcx2` (`/data1/cympyc1785/data/rc_first49_x2100_all`, 1·2 차 다운로드 폴더의 하드링크 합본 1050 세그): ms5 xset · etss300 · gdv54 · r1002 · camsteer · gj3 · mspost 에 csx2·rcx 와 같은 분기로 추가 (기존 세트 동작 불변).
 - `export_subject_points.py` 인자 `--trk` · `--graph` · `--track_file` · `--stat_graph` · `--seg_list` (R1033 v6: CoTracker 파일의 graph_root 노드 사용, stat anchor 는 root 순서대로). 안 주면 예전 d200 그대로.
 - `pipelines/r998` plan_add `--base_out` 쉼표 여러 세트 · `--joint_out` (후보 폴더 여러 개를 함께 '희귀 label 먼저' 로 고르고 폴더별로 씀, R1031 ReCam x2100). 안 주면 예전 그대로.
 - `fit/bank/track_subject_cotracker.py` (R1033): v6 subject (dyn anchor) CoTracker3 2D 추적 — query 를 프레임 0·12·24·36·48 의 GT mask 안에서 (R267c 규칙, 첫 프레임 부분 가시·끝 잘림 대응), backward tracking, `n_pairs` 저장. `--qframes 0` 이면 첫 프레임만 (비교용). 출력 `<out>/<video>__<anchor>.npz` (export_subject_points 입력 형식).

@@ -504,7 +504,8 @@ def main():
     if _cg_w > 0:
         from utils import collision_guidance as _CG
         # [timing-bench] LCV_PURE_TIMING 이면 장면을 내리지 않는다 (keep 무한) — sample() 구간에 장면 로딩이 섞이지 않게. 끄면 예전 keep=4
-        _cg_bank = (_CG.SceneBank(cfg.collision_guidance_cache, device, keep=10 ** 9) if os.environ.get('LCV_PURE_TIMING')
+        _cg_bank = (_CG.SceneBank(cfg.collision_guidance_cache, device, keep=int(os.environ['LCV_CG_BANK_KEEP'])) if os.environ.get('LCV_CG_BANK_KEEP')   # [11-16] VRAM 단일 장면 측정 (keep=1)
+                    else _CG.SceneBank(cfg.collision_guidance_cache, device, keep=10 ** 9) if os.environ.get('LCV_PURE_TIMING')
                     else _CG.SceneBank(cfg.collision_guidance_cache, device))
         _cg_k = int(getattr(cfg, 'collision_guidance_k', 10)); _cg_it = int(getattr(cfg, 'collision_guidance_iters', 5))
         _cg_terms = str(getattr(cfg, 'collision_guidance_terms', 'esdf,knn,dyn,shell')).replace('+', ',').split(',')   # --set 은 쉼표를 못 받아 '+' 로도

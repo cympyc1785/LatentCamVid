@@ -55,7 +55,7 @@ def collect(a):
 def serve(a):
     V = "/data1/cympyc1785/miniconda3/envs/vllm"
     subprocess.call(["screen", "-dmS", "scenecap_vlm", "bash", "-c",
-                     f"CUDA_VISIBLE_DEVICES={a.gpu} {V}/bin/python -m vllm.entrypoints.openai.api_server --model {MPATH} --served-model-name {MODEL} --port {a.port} "
+                     f"export PATH={V}/bin:$PATH; CUDA_VISIBLE_DEVICES={a.gpu} {V}/bin/python -m vllm.entrypoints.openai.api_server --model {MPATH} --served-model-name {MODEL} --port {a.port} "
                      f"--dtype bfloat16 --max-model-len 32768 --gpu-memory-utilization 0.88 --max-num-seqs 32 > {W}/vllm.log 2>&1"])
     for _ in range(120):
         if subprocess.call(["curl", "-s", "-m", "3", f"http://127.0.0.1:{a.port}/v1/models"], stdout=subprocess.DEVNULL) == 0:

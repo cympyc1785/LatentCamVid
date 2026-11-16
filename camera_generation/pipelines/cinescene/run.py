@@ -241,12 +241,16 @@ def stage_prep():
         RX.sh("geocalib", [RX.PGEO, "fit/ingest/geocalib_gravity.py", "--eval_data", RX.P("eval_new"), "--output_root", RX.P("graph"), "--videos", *ok])
         RX.stage_link()
     bad = RX.failed() | set(miss)
-    for s_ in ok + [o["scene"] for o in RX.scenes(("P1",))]:
-        if os.path.isfile(RX.P("graph", s_, "scene_graph.json")):
-            continue
+    def _graph(s_):
         rc = RX.sh(f"graph_{s_}", [RX.PVV, "fit/graph/build_scene_graph.py", "--video", s_, "--eval_data", RX.P("eval"), "--output_root", RX.P("graph"), "--scene_scale_mode",
                                    "points_first_cam", "--scene_scale_stride", "1", "--gravity_source", "geocalib", "--no_skip_done", "--no_overlay", "--no_topdown",
                                    "--obb_trim_quantile", "0.02", "--prefer_person_label"], ok_fail=True)   # = RX.stage_prep graph 인자
+        return s_, rc
+    todo_g = [s_ for s_ in ok + [o["scene"] for o in RX.scenes(("P1",))] if not os.path.isfile(RX.P("graph", s_, "scene_graph.json"))]
+    from concurrent.futures import ThreadPoolExecutor   # [R1031] --graph_workers 장면 병렬 (기본 1 = 예전 그대로 순차)
+    with ThreadPoolExecutor(max(1, a.graph_workers)) as ex:
+        res_g = list(ex.map(_graph, todo_g))
+    for s_, rc in res_g:
         g = RX.P("graph", s_, "scene_graph.json")
         if rc or not os.path.isfile(g) or not any(n["id"].startswith("dyn") for n in json.load(open(g))["nodes"]):
             bad.add(s_); miss[s_] = "graph"; RX.log(f"graph 실패/사람 노드 없음 → 제외 {s_}")
@@ -551,7 +555,7 @@ if __name__ == "__main__":
     # [cs600] 541 → 600 채우기 · 600 채점 (기본값이면 예전 동작 그대로)
     ap.add_argument("--fill_cap", type=int, default=4); ap.add_argument("--fill_n", type=int, default=59)
     ap.add_argument("--base_relabel", default="/data1/cympyc1785/data/cs_first49_x600/select_relabel2_600.json"); ap.add_argument("--add_n", type=int, default=450)   # [R1030] plan_add
-    ap.add_argument("--exclude_select", default="")   # [R1030] plan 에서 뺄 장면 (select.json 경로), 비우면 예전 그대로
+    ap.add_argument("--exclude_select", default=""); ap.add_argument("--graph_workers", type=int, default=1)   # [R1030] plan 에서 뺄 장면 (select.json 경로), 비우면 예전 그대로
     ap.add_argument("--sota_tag", default="")      # 예 _n600: 채점 폴더·tagclatr 접두사·표 폴더에 붙는 이름 (비우면 예전 그대로)
     ap.add_argument("--job_pre", default=""); ap.add_argument("--inv_prio", type=int, default=15); ap.add_argument("--inv_mem", type=int, default=14)
     a = ap.parse_args(); RX.a = a

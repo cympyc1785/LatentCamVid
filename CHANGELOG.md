@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- `cinescene/run.py --graph_workers N`: prep (--prep_retry) 의 장면 그래프 생성을 N 장면 병렬 (기본 1 = 예전 순차). R1031 x2100 325 장면.
 - `cinescene/run.py`: `--exclude_select`·`--base_relabel` 가 쉼표로 여러 파일 (R1031 x2100: x600 + 확장분 둘 다 빼고 · 둘 다 분포 기준).
 - `camsteer` XFARMS rcx (R1030 ReCam x1050, relab eval 폴더).
 - 확장분 세트 rcx = relab 판 (R1030 ReCam x1050): `ms5/xset.py` SETS·ARMS·EXIST·`RCX_AFTER`, etss300·gdv54 rcx (variant relab, prompts_vlm_relab), r1002 rcx (relab 경로). `r998 _sg`: variant 판에서 원 세트 tag 폴더가 없으면 variant 폴더 tag 사용 (rc x600 은 그대로).

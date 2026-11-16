@@ -443,7 +443,7 @@ def use_ms5(st, s, farms=None):
     import importlib.util, argparse as _ap
     if st == "tru":
         use_tru()
-    elif st in ("rc", "cs"):
+    elif st in ("rc", "cs", "csx", "rcx"):
         use_x(st)
     P = f"{R}/camera_generation/pipelines/ms5"
     src = open(f"{P}/run.py" if st == "v6" else f"{P}/xset.py").read().split('\nif __name__ == "__main__":')[0]
@@ -537,11 +537,14 @@ def trutable(a):
 # ------------------------------------------------------------------ [rc·cs 예약] ReCamMaster x600 relab · CineScene — 같은 C25x4 @r1f1 (--set rc|cs)
 #   경로 = camera_generation/pipelines/etss300/run.py SG_ (rccs_paths.json 에 덤프) · scene bank = tmp/gj3/gcache_rccs (gj3 xgcache 가 만든 것, 중복 생성 안 함) · track = tmp/gj3/trk_<set>
 XP = json.load(open(f"{L}/rccs_paths.json")) if os.path.isfile(f"{L}/rccs_paths.json") else {}
+XP.update(json.load(open(f"{L}/rccs_paths_x.json")) if os.path.isfile(f"{L}/rccs_paths_x.json") else {})   # [R1030] 확장분 csx·rcx (별도 파일, rccs_paths.json 은 안 건드림)
 EM = f"{LC}/eval_my"
 XFARMS = {"rc": {"et_rel": f"{EM}/r998_rc_first49_x600/etrel_tag", "et_ss300": f"{EM}/r998_rc_first49_x600_relab/etAbox_ss300", "gd_rel": f"{EM}/r998_rc_first49_x600/gdrel_tag",
                  "gdv54": f"{EM}/r998_rc_first49_x600_relab/gdv54", "pm3": f"{R}/tmp/r943/eval/PresetMath3_vlm_rc", "vlmfit": f"{R}/tmp/r1002/eval/VLMFit_rc_r1002"},
           "cs": {"et_rel": f"{EM}/cs_first49_x600/etrel_tag", "et_ss300": f"{EM}/cs_first49_x600/etAbox_ss300", "gd_rel": f"{EM}/cs_first49_x600/gdrel_tag",
-                 "gdv54": f"{EM}/cs_first49_x600/gdv54", "vlmfit": f"{R}/tmp/r1002/eval/VLMFit_cs_r1002"}}   # cs 에 PresetMath3_vlm (혼합판) 없음 (3ss 만) → 뺌
+                 "gdv54": f"{EM}/cs_first49_x600/gdv54", "vlmfit": f"{R}/tmp/r1002/eval/VLMFit_cs_r1002"},
+          "csx": {"et_rel": f"{EM}/cs_first49_x1000_add/etrel_tag", "et_ss300": f"{EM}/cs_first49_x1000_add/etAbox_ss300", "gd_rel": f"{EM}/cs_first49_x1000_add/gdrel_tag",
+                  "gdv54": f"{EM}/cs_first49_x1000_add/gdv54", "vlmfit": f"{R}/tmp/r1002/eval/VLMFit_csx_r1002_ms42"}}   # [R1030] (ms5 seed 별은 use_ms5 가 덮음)   # cs 에 PresetMath3_vlm (혼합판) 없음 (3ss 만) → 뺌
 XTRK, XBOX = "target_track_oc_relab.npz", "subject_box_oc_relab.npz"
 CLATR_V6VLM = f"{LC}/main/evaluate/CLaTr/results/clatr_dynpose_v6_full_vlm/2026-11-06-15-42-37/trajectory-clip/70aw7py9/checkpoints/last.ckpt"
 
@@ -765,11 +768,11 @@ if __name__ == "__main__":
         use_ms5(a.set, a.ms5_seed, getattr(a, "farms", None))
     elif a.set == "tru":
         use_tru()
-    elif a.set in ("rc", "cs"):
+    elif a.set in ("rc", "cs", "csx", "rcx"):
         use_x(a.set)
     if a.swap_json:   # [11-14 segswap] 바뀐 세그만 steer: {full, farms{arm: eval 폴더}, names_file, ours} 로 출력·입력·목록·ref 덮기 (안 주면 예전 그대로)
         _sw = json.load(open(a.swap_json)); globals().update(FULL=_sw["full"], FARMS=_sw["farms"], NAMES_FILE=_sw["names_file"], OURS=_sw["ours"])
     if a.device.startswith("cuda"):
-        assert a.device in ("cuda", "cuda:0") and os.environ.get("CUDA_VISIBLE_DEVICES", "x") in tuple("0123"), "CUDA_VISIBLE_DEVICES 0-3 only"
+        assert a.device in ("cuda", "cuda:0") and os.environ.get("CUDA_VISIBLE_DEVICES", "x") in tuple("012345"), "CUDA_VISIBLE_DEVICES 0-5 only"
     for s in a.stage.split(","):
         globals()[s](a)

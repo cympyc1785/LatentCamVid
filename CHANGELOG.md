@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- steer 단계 확장분 세트 csx·rcx (R1030): `mspost --set csx|rcx` (최소 segswap config, pm3 제외, J3 seed 42 도 새로, `--part all`) · `camsteer` (`rccs_paths_x.json` 별도 경로 파일 · XFARMS csx · use_x · GPU 0~5) · `gj3 --data csx|rcx` (XB 등, xprep 한 실행, xgcache 는 그 세트만). 기존 rc·cs·v6·tru 동작 그대로.
 - `pipelines/r998/run.py --stage plan_add` (`--base_out` `--add_n`): ReCam 확장분 후보 (relab 라벨) 에서 x600 분포에 더해 희귀 label 먼저 `--add_n` 개를 골라 corpus 목록을 바꾼다 (원 후보 목록은 `_cand.txt` 로 보존, R1030).
 - 확장분 세트 `csx`·`rcx` (R1030 CineScene·ReCam x1050): `ms5/xset.py` (SETS·ARMS·EXIST·의존 `CSX_AFTER`, 세그 = 확장분 corpus 목록, GPU 0123+45) · `ms5/run.py --set csx|rcx` · `etss300`·`gdv54` (`SETX` + `bs()` 로 cs·rc 규약 공유) · `r1002 --data csx|rcx`. 기존 rc·cs·tru·v6 동작은 그대로.
 - `pipelines/cinescene/run.py --stage plan_add` (`--base_relabel` `--add_n`): 확장분 폴더 후보 전부에 relabel2 규칙을 붙여 `select_relabel2.json` 을 만들고, 기존 x600 label 분포에 더해 희귀 label 먼저 `--add_n` 개를 `work/add_pick.txt` 로 고른다 (R1030 CineScene x1050).

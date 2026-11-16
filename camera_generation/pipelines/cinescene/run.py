@@ -77,7 +77,7 @@ def stage_plan():
     label 당 상한 T (static_look_at Ts, pan/tilt Tpt) · 장면당 cap · 희귀 label 먼저 탐욕 · 합계 target_total 에서 멈춤."""
     st = json.load(open(f"{O}/work/stats.json"))["scenes"]
     if a.exclude_select:   # [R1030 x1000 B] 이미 쓴 장면 (예 x600 select.json) 은 빼고 안 쓴 장면만 계획 — 비우면 예전 그대로
-        used = {o["scene_id"] for o in json.load(open(a.exclude_select))}; st = [r for r in st if r["sid"] not in used]
+        used = {o["scene_id"] for x in a.exclude_select.split(",") if x for o in json.load(open(x))}; st = [r for r in st if r["sid"] not in used]   # [R1031] 쉼표로 여러 select
         RX.log(f"plan: exclude_select {len(used)} 장면 제외 → 후보 {len(st)}")
     cand = collections.defaultdict(list); by = collections.defaultdict(dict); src = {}
     for r in st:
@@ -407,7 +407,7 @@ def stage_plan_add():
     select.json · corpus 는 안 바꾼다 (corpus 는 후보 전부로 만들고, 고른 세그만 생성·채점)."""
     import csv
     sel = json.load(open(RX.P("select.json"))); st = {r["sid"]: r for r in json.load(open(f"{O}/work/stats.json"))["scenes"]}; bad = RX.failed()
-    base = collections.Counter(l for o in json.load(open(a.base_relabel)) for l in o["sel_label"])
+    base = collections.Counter(l for x in a.base_relabel.split(",") if x for o in json.load(open(x)) for l in o["sel_label"])   # [R1031] 쉼표로 여러 세트 (x600 + 확장분)
     rows = []
     for o in sel:
         if o["scene"] in bad:

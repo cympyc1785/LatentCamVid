@@ -688,6 +688,37 @@ def stage_inview_add():
     json.dump(js, open(summ_f, "w"), indent=1, ensure_ascii=False)
 
 
+def stage_plan_add():
+    """[R1030 x1050] 확장분 폴더 (--out, plan --pools P2 --exclude_select 로 만든 새 장면 후보 전부, relab 뒤) 에서 --add_n 개를 고른다.
+    라벨 = <da3>/prompts_v2_relab.json preset (x600 relab 과 같은 규칙). 기존 x600 (--base_out, 그 corpus 목록 600 의 prompts_v2_relab preset) 분포에 더해
+    '희귀 label 먼저' (cinescene plan_add · plan_fill 과 같은 순서), 장면당 label 하나, label 안 이동량 가운데 (stats 없음 → 후보 순서 가운데).
+    쓰는 것: corpus/seg_list_dynpose_test.txt (고른 것, 원래 목록은 *_cand.txt 로 보존) · work/add_pick.txt · plan_add_summary.json."""
+    base = collections.Counter()
+    for l in open(f"{a.base_out}/corpus/seg_list_dynpose_test.txt"):
+        if l.strip():
+            _, v, k = l.strip().split("/"); base[json.load(open(f"{a.base_out}/corpus/dynpose/{v}/da3/prompts_v2_relab.json"))[k]["preset"]] += 1
+    f0 = P("corpus", "seg_list_dynpose_test.txt"); fc = P("corpus", "seg_list_dynpose_test_cand.txt")
+    if not os.path.isfile(fc):
+        shutil.copy2(f0, fc)
+    by = collections.defaultdict(lambda: collections.defaultdict(list))
+    for l in open(fc):
+        if l.strip():
+            _, v, k = l.strip().split("/"); e = json.load(open(P("corpus", "dynpose", v, "da3", "prompts_v2_relab.json")))[k]
+            if e["preset"] not in ("static", "static_hold"):
+                by[v][e["preset"]].append(l.strip())
+    by = {v: {lb: L[len(L) // 2] for lb, L in d.items()} for v, d in by.items()}
+    avail = collections.Counter(lb for v in by for lb in by[v]); cnt = collections.Counter(base); pick = []
+    while len(pick) < a.add_n:
+        c = [(cnt[lb], avail[lb], v, lb) for v in by for lb in by[v]]
+        if not c:
+            break
+        _, _, v, lb = min(c); pick.append(by[v].pop(lb)); cnt[lb] += 1
+    pick = sorted(pick); open(f0, "w").write("\n".join(pick) + "\n"); open(P("work", "add_pick.txt"), "w").write("\n".join(pick) + "\n")
+    summ = dict(add=len(pick), cand=sum(1 for l in open(fc) if l.strip()), scenes=len({p.split("/")[1] for p in pick}), base=dict(base.most_common()), combined=dict(cnt.most_common()))
+    json.dump(summ, open(P("plan_add_summary.json"), "w"), indent=1, ensure_ascii=False)
+    log(f"plan_add {len(pick)} / 후보 {summ['cand']} · 장면 {summ['scenes']} · 합계 분포 " + json.dumps(summ["combined"], ensure_ascii=False))
+
+
 def stage_relab_table():
     """[R998 relab] 예전 라벨 Ours vs 새 라벨 Ours (600 전부 · 바뀐 세그만) 한 표 → results/<date>_recam_x600_relab_compare/compare.csv. 표 저장 뒤 sub* arm 의 symlink 만 지운다."""
     import csv
@@ -782,7 +813,8 @@ if __name__ == "__main__":
     ap.add_argument("--prompts", default="prompts_vlm.json")                 # molmo2·sota 가 읽는 문장 파일
     ap.add_argument("--vlm_model", default="Qwen/Qwen3-VL-30B-A3B-Instruct")
     ap.add_argument("--T", type=int, default=30); ap.add_argument("--Ts", type=int, default=15); ap.add_argument("--cap", type=int, default=3); ap.add_argument("--nnew", type=int, default=100)
-    ap.add_argument("--exclude_select", default=""); ap.add_argument("--pools", default="P0,P1,P2")   # [R1030] rc 확장: 쓴 장면 빼고 P2 만 (기본값이면 예전 그대로)
+    ap.add_argument("--exclude_select", default=""); ap.add_argument("--pools", default="P0,P1,P2")
+    ap.add_argument("--base_out", default="/data1/cympyc1785/data/r998_rc_first49_x600"); ap.add_argument("--add_n", type=int, default=450)   # [R1030] plan_add   # [R1030] rc 확장: 쓴 장면 빼고 P2 만 (기본값이면 예전 그대로)
     ap.add_argument("--pantilt", action="store_true", default=True); ap.add_argument("--no_pantilt", dest="pantilt", action="store_false")
     ap.add_argument("--pivot_guard", action="store_true", default=True); ap.add_argument("--no_pivot_guard", dest="pivot_guard", action="store_false")
     ap.add_argument("--gt_video", action="store_true"); ap.add_argument("--api", default="http://127.0.0.1:22011/v1"); ap.add_argument("--llm_port", default="22111")

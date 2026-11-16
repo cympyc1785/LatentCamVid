@@ -544,7 +544,9 @@ XFARMS = {"rc": {"et_rel": f"{EM}/r998_rc_first49_x600/etrel_tag", "et_ss300": f
           "cs": {"et_rel": f"{EM}/cs_first49_x600/etrel_tag", "et_ss300": f"{EM}/cs_first49_x600/etAbox_ss300", "gd_rel": f"{EM}/cs_first49_x600/gdrel_tag",
                  "gdv54": f"{EM}/cs_first49_x600/gdv54", "vlmfit": f"{R}/tmp/r1002/eval/VLMFit_cs_r1002"},
           "csx": {"et_rel": f"{EM}/cs_first49_x1000_add/etrel_tag", "et_ss300": f"{EM}/cs_first49_x1000_add/etAbox_ss300", "gd_rel": f"{EM}/cs_first49_x1000_add/gdrel_tag",
-                  "gdv54": f"{EM}/cs_first49_x1000_add/gdv54", "vlmfit": f"{R}/tmp/r1002/eval/VLMFit_csx_r1002_ms42"}}   # [R1030] (ms5 seed 별은 use_ms5 가 덮음)   # cs 에 PresetMath3_vlm (혼합판) 없음 (3ss 만) → 뺌
+                  "gdv54": f"{EM}/cs_first49_x1000_add/gdv54", "vlmfit": f"{R}/tmp/r1002/eval/VLMFit_csx_r1002_ms42"},
+          "rcx": {"et_rel": f"{EM}/rc_first49_x1050_add_relab/etrel_tag", "et_ss300": f"{EM}/rc_first49_x1050_add_relab/etAbox_ss300", "gd_rel": f"{EM}/rc_first49_x1050_add_relab/gdrel_tag",
+                  "gdv54": f"{EM}/rc_first49_x1050_add_relab/gdv54", "vlmfit": f"{R}/tmp/r1002/eval/VLMFit_rcx_r1002_ms42"}}   # [R1030] (ms5 seed 별은 use_ms5 가 덮음)   # cs 에 PresetMath3_vlm (혼합판) 없음 (3ss 만) → 뺌
 XTRK, XBOX = "target_track_oc_relab.npz", "subject_box_oc_relab.npz"
 CLATR_V6VLM = f"{LC}/main/evaluate/CLaTr/results/clatr_dynpose_v6_full_vlm/2026-11-06-15-42-37/trajectory-clip/70aw7py9/checkpoints/last.ckpt"
 

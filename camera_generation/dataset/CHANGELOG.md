@@ -24,11 +24,14 @@ Follows [Keep a Changelog](https://keepachangelog.com/).
   기존 동작 그대로다. `--preset_top N` (기본 15, **0 이면 preset 전체**) 로 상위 15 종만 찍던
   것을 전수로 넓히고, `--group_video_prefix PREFIX` 로 각 split 을 영상 이름 접두사 유무로
   쪼개 추가 집계한다 (v6+TRUMANS 합본 `latentcam_dynpose_v6_full` 의 `tru_` 분해용).
-  **`preset_class()`** 로 preset 을 static / free-moving / subject-centric 으로 묶어 같이 찍는다 —
-  기준은 이름이 아니라 `lbm/presets.py` 다 (`STATIC_PRESETS`, 그리고 D127 "판정 기준은 이름(`track_`)이
-  아니라 aim 이 look_at 인가", `presets.py:376` 주석). v6_full 합: static 4 종 4,573 (6.35%) /
-  free-moving 42 종 35,060 (48.72%) / subject-centric 30 종 32,331 (44.93%).
-  `track_` 접두사 35 종 중 **19 종(7,907 세그)은 aim=free 라 free-moving** 이다.
+  **`preset_class()` / `is_static_preset()`** 로 preset 을 free-moving / subject-centric 으로 묶어
+  같이 찍는다. 판정은 **`lbm/preset_groups.is_object_centric` 에 위임**한다 (단일 출처 —
+  사용자 11-03 "진짜 subject 위치가 영향을 주는지를 기준으로" · "B 도 free-moving").
+  v6_full 합: free-moving 25 종 28,845 (40.08%) / subject-centric 51 종 43,119 (59.92%),
+  후자는 look_at 32 종 35,212 + 비-look_at 19 종 7,907 로 갈린다. `STATIC_PRESETS` 4 종
+  (4,573)은 직교하는 축이라 각 분류 옆에 겹침만 표시한다.
+  (초판은 `presets.py` 의 `aim` 으로 갈라 `track_pedestal_up_dolly_in` 류 19 종 7,907 세그를
+  free-moving 으로 잘못 넣었다 — 기존 분류기를 grep 하지 않은 탓이고, 같은 커밋에서 정정했다.)
   실측: v6_full train+test 71,964 세그 / 영상 11,329 / **preset 76 종**
   (v6 60,633 + TRUMANS 11,331), `lbm/presets.py` 정의 81 종 중 `roll_left`·`roll_right`·
   `s_curve`·`static_zoom_in`·`pan_right_zoom_out` 5 종은 구워지지 않았다.

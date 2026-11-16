@@ -19,31 +19,40 @@ DEF_CORPUS = "/data1/cympyc1785/data/DynPose-LBM/latentcam_dynpose_v5f_all"
 
 
 def preset_class(name):
-    """preset -> static / free-moving / subject-centric (상호배타).
+    """preset -> 'free-moving' | 'subject-centric'(= object-centric).
 
-    기준은 `lbm/presets.py` 두 곳이다 — 이름(`track_` 접두사)이 **아니다**:
-      · static        = `STATIC_PRESETS` (자체 이동 성분 0 → `fit_hole_ladder` 가 τ 이분법을 건너뜀)
-      · 나머지는 aim  = `PRESETS[name][1]`, D127 "판정 기준은 이름이 아니라 aim 이 look_at 인가"
-                        (`free` = free-moving / `look_at` = subject-centric = object-centric)
+    **판정은 여기서 하지 않는다** — 단일 출처는 `lbm/preset_groups.is_object_centric`
+    (사용자 11-03 "진짜 subject 위치가 영향을 주는지를 기준으로 나누자" · **"B 도 free-moving"**).
+    `track_|orbit_|crane_|push_in_arc_|pull_out_arc_` 접두사거나 이름에 `look_at` 이 있으면
+    object-centric 이고, 비-track `dolly`·`pedestal`·그 조합(B: 크기만 앵커 면적 사다리로
+    정함)은 free-moving 이다. `presets.py` 의 `aim` 으로 가르면 안 된다 — `track_pedestal_up_dolly_in`
+    처럼 `aim="free"` 인 object-centric 이 19 종 있다.
     """
     import sys
     root = osp.dirname(osp.dirname(osp.abspath(__file__)))   # camera_generation/dataset
     if root not in sys.path:
         sys.path.insert(0, root)
     try:
-        from lbm.presets import PRESETS, STATIC_PRESETS, resolve_preset
+        from lbm.preset_groups import is_object_centric
     except Exception as e:
         if not getattr(preset_class, "_warned", False):
-            print(f"  [warn] lbm.presets 를 못 읽어 분류를 건너뛴다: {e}")
+            print(f"  [warn] lbm.preset_groups 를 못 읽어 분류를 건너뛴다: {e}")
             preset_class._warned = True
         return None
-    if name in STATIC_PRESETS:
-        return "static"
+    return "subject-centric" if is_object_centric(name) else "free-moving"
+
+
+def is_static_preset(name):
+    """`STATIC_PRESETS` — 카메라 자체 이동 성분 0 (τ 이분법을 건너뛴다). 위 분류와 직교한다."""
+    import sys
+    root = osp.dirname(osp.dirname(osp.abspath(__file__)))
+    if root not in sys.path:
+        sys.path.insert(0, root)
     try:
-        aim = PRESETS[resolve_preset(name, None)][1]
+        from lbm.presets import STATIC_PRESETS
     except Exception:
-        return None
-    return "free-moving" if aim == "free" else "subject-centric"
+        return False
+    return name in STATIC_PRESETS
 
 
 def load_video(args):
@@ -108,18 +117,22 @@ def summarize(name, segs, meta, preset_top=15):
             acc = sorted(acc)
             q = lambda f: acc[min(int(f*len(acc)), len(acc)-1)]
             print(f"  {lbl:22s} median {q(.5):.4f}   p10 {q(.1):.4f}   p90 {q(.9):.4f}   n={len(acc):,}")
-    cls = Counter()
-    cls_presets = defaultdict(set)
+    cls, stat = Counter(), Counter()
+    cls_presets, stat_presets = defaultdict(set), defaultdict(set)
     for p, c in preset.items():
         k = preset_class(p)
         if k:
             cls[k] += c
             cls_presets[k].add(p)
+            if is_static_preset(p):
+                stat[k] += c
+                stat_presets[k].add(p)
     if cls:
-        print(f"\n  분류 (static / free-moving / subject-centric)")
-        for k in ("static", "free-moving", "subject-centric"):
+        print(f"\n  분류 (lbm/preset_groups.is_object_centric)")
+        for k in ("free-moving", "subject-centric"):
             if k in cls:
-                print(f"     {k:18s} preset {len(cls_presets[k]):3d} 종   {cls[k]:8,}  ({cls[k]/tot*100:5.2f}%)")
+                ex = (f"   그중 static {len(stat_presets[k])} 종 {stat[k]:,}" if stat[k] else "")
+                print(f"     {k:18s} preset {len(cls_presets[k]):3d} 종   {cls[k]:8,}  ({cls[k]/tot*100:5.2f}%){ex}")
 
     top = preset.most_common() if preset_top <= 0 else preset.most_common(preset_top)
     head = f"전체 {len(preset)} 종" if preset_top <= 0 else f"상위 {preset_top} (전체 {len(preset)} 종)"

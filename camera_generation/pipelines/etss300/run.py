@@ -24,7 +24,7 @@ OUT = f"{R}/results/20261113_etAbox_ss300_4set"
 SETX = {"rc": dict(out="/data1/cympyc1785/data/r998_rc_first49_x600", variant="relab", prompts="prompts_vlm_relab.json", api="http://127.0.0.1:22011/v1", pre="rx6r"),
         "cs": dict(out="/data1/cympyc1785/data/cs_first49_x600", variant="", prompts="prompts_vlm.json", api="http://127.0.0.1:22013/v1", pre="cs6")}
 SETX.update({"csx": dict(SETX["cs"], out="/data1/cympyc1785/data/cs_first49_x1000_add", pre="csx"),   # [R1030] 확장분 세트 (새 장면 450) — cs 와 같은 규약, 폴더만 새로
-             "rcx": dict(SETX["rc"], out="/data1/cympyc1785/data/rc_first49_x1050_add", variant="", prompts="prompts_vlm.json", pre="rcx")})
+             "rcx": dict(SETX["rc"], out="/data1/cympyc1785/data/rc_first49_x1050_add", pre="rcx")})
 XBASE = {"csx": "cs", "rcx": "rc"}
 bs = lambda s: XBASE.get(s, s)   # [R1030] 확장분 세트 → 원래 세트 규약
 TRACK, BOX = "target_track_oc_relab.npz", "subject_box_oc_relab.npz"   # rc relab · cs relabel2 Ours 조건과 같은 aim (look_at 만 valid)

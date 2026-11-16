@@ -48,11 +48,14 @@ SETS = {
     "csx": dict(B="/data1/cympyc1785/data/cs_first49_x1000_add", E=f"{EM}/cs_first49_x1000_add", prompts="prompts_vlm.json",
                 tag_td=f"{R}/tmp/r998/sota_cs_first49_x1000_add/text_tag", clip=f"{R}/tmp/gdv54/csx/clip8x8", out=f"{R}/results/20261116_multiseed_csx",
                 title="CineScene x1050 확장분 (새 96 장면 450 세그)", prio=20, port=22054, r981="_csx"),
+    "rcx": dict(B="/data1/cympyc1785/data/rc_first49_x1050_add", E=f"{EM}/rc_first49_x1050_add_relab", prompts="prompts_vlm_relab.json",
+                tag_td=f"{R}/tmp/r998/sota_rc_first49_x1050_add_relab/text_tag", clip=f"{R}/tmp/r998/sota_rc_first49_x1050_add_relab/clip8x8", out=f"{R}/results/20261116_multiseed_rcx",
+                title="ReCamMaster x1050 확장분 (새 198 장면 450 세그, relab)", prio=20, port=22055, r981="_rcx"),
     "tru": dict(out=f"{R}/results/20261114_multiseed_tru6k", title="TRUMANS trackh01 6k subset (ptworld)", prio=23, port=22053, r981="_tru6k"),
 }
 ARMS = {"rc": ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "pm3", "vlmfit"], "cs": ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "pm3", "vlmfit"],
         "tru": ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "pm3"]}
-ARMS["csx"] = ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "vlmfit"]   # [R1030] pm3 제외 (11-15 사용자)
+ARMS["csx"] = ARMS["rcx"] = ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "vlmfit"]   # [R1030] pm3 제외 (11-15 사용자)
 REFS = ["gt", "srccam"]
 LABEL = {"ours": "Ours (T+S+G)", "et_rel": "E.T. release (tag)", "et_ss300": "E.T. CineSync A+OBB ss ep300", "gd_rel": "GenDoP release (tag)", "gdv54": "GenDoP 영상 CineSync ep50 (gdv54)",
          "pm3": "VLM+MathPreset (혼합판, VLM r1def)", "vlmfit": "VLM+fitting (참고행: 이 세트 GT = 실제 카메라 → ≈ GT)", "gt": "GT camera", "srccam": "Source camera"}
@@ -68,6 +71,9 @@ EXIST = {
 _EX = SETS["csx"]["E"]
 EXIST["csx"] = {("ours", 42): f"{_EX}/ours_s42", ("et_rel", 42): f"{_EX}/etrel_tag", ("et_ss300", 42): f"{_EX}/etAbox_ss300", ("gd_rel", 0): f"{_EX}/gdrel_tag",
                 ("gdv54", 0): f"{_EX}/gdv54", ("gt", "ref"): f"{_EX}/gt", ("srccam", "ref"): f"{R1002}/eval/SrcCam_csx_r1002"}   # [R1030] seed 하나 = sota·etss300·gdv54 --set csx 가 만든 것 (cs 와 같은 배치)
+_EXR = SETS["rcx"]["E"]
+EXIST["rcx"] = {("ours", 42): f"{_EXR}/ours_s42", ("et_rel", 42): f"{_EXR}/etrel_tag", ("et_ss300", 42): f"{_EXR}/etAbox_ss300", ("gd_rel", 0): f"{_EXR}/gdrel_tag",
+                ("gdv54", 0): f"{_EXR}/gdv54", ("gt", "ref"): f"{_EXR}/gt", ("srccam", "ref"): f"{R1002}/eval/SrcCam_rcx_r1002"}   # [R1030] rcx = relab 판 (x600 rc 와 같이)
 _SR, _SR6, _SC, _SC6 = (f"{R}/tmp/r998/sota_{x}/score" for x in (X_RC, X_RC + "_relab", X_CS, X_CS + "_n600"))
 INV_OLD = {   # 기존 SiF visible rows (같은 pred 파일) — (rows.csv glob, arm 라벨)
     "rc": {("ours", 42): [(f"{_SR6}/inview/rows.csv", "ours_s42")], ("et_rel", 42): [(f"{_SR}/inview/rows.csv", "etrel_tag")],
@@ -82,8 +88,8 @@ INV_OLD = {   # 기존 SiF visible rows (같은 pred 파일) — (rows.csv glob,
 }
 INV_OLD["cs"].update({("et_ss300", 42): [(f"{R}/tmp/etss300/cs/inv/c*/rows.csv", "etAbox_ss300"), (f"{R}/tmp/etss300/cs_n600/inv/c*/rows.csv", "etAbox_ss300")],
                       ("gdv54", 0): [(f"{R}/tmp/gdv54/cs/inv/c*/rows.csv", "gdv54"), (f"{R}/tmp/gdv54/cs_n600/inv/c*/rows.csv", "gdv54")]})
-INV_OLD["csx"] = {}   # [R1030] 새 세그라 재사용할 inview 없음
-CSX_AFTER = ["r1030cs_sota", "r1030cs_etss", "r1030cs_gdv"]   # [R1030] csx: 확장분 sota (ours·ref·etrel·gdrel)·E.T. A+OBB·GenDoP 영상 seed 하나가 생긴 뒤
+INV_OLD["csx"] = {}; INV_OLD["rcx"] = {}   # [R1030] 새 세그라 재사용할 inview 없음
+CSX_AFTER = ["r1030cs_sota", "r1030cs_etss", "r1030cs_gdv"]; RCX_AFTER = ["r1030rc_sota", "r1030rc_etss", "r1030rc_gdv"]   # [R1030] csx: 확장분 sota (ours·ref·etrel·gdrel)·E.T. A+OBB·GenDoP 영상 seed 하나가 생긴 뒤
 CS_AFTER = ["cs600_sota", "cs600_etss300_cs_infer", "cs600_gdv54_cs_infer"]                    # cs: n600 코퍼스·Ours·E.T.·GenDoP s 기존 pred 가 다 생긴 뒤
 CS_INV_AFTER = ["cs600_table", "cs600_etss300_cs_table", "cs600_gdv54_cs_table"]            # cs 재사용 seed inview: n600 inview 조각이 끝난 뒤 (빠진 세그만 새로)
 MEM = {"ours": 46, "et_rel": 10, "et_ss300": 10, "gd_rel": 12, "gdv54": 16, "pm3": 6, "vlmfit": 22, "score": 12, "inv": 20, "vlm": 74}
@@ -766,18 +772,18 @@ def plan_jobs():
 
     def job(i, cmd, mem, desc, deps=(), soft=()):
         jobs.append(dict(id=i, cmd=cmd, mem_gb=mem, gpus=GPUS if a.set not in ("csx", "rcx") else "0123", prio=pr, train=False, cwd=R, desc=desc, _deps=list(deps), _soft=list(soft)))
-    pre = f"ms5{a.set}"; after = CS_AFTER if a.set == "cs" else CSX_AFTER if a.set == "csx" else []; fin = []
+    pre = f"ms5{a.set}"; after = CS_AFTER if a.set == "cs" else CSX_AFTER if a.set == "csx" else RCX_AFTER if a.set == "rcx" else []; fin = []
     vlm_id = f"{pre}_vlm"
     job(vlm_id, f"{PY} --stage vlm --gpu {{GPU}}", MEM["vlm"], f"ms5 {a.set} VLM preset seed 5 개 (Qwen3-VL 서버 하나)", deps=["cs600_vlm"] if a.set == "cs" else [])
     for arm in ARMS[a.set] + REFS:
-        if a.set == "csx":   # [R1030] release tag 문장이 필요한 arm (et_rel·gd_rel) 만 sota 를 기다리고 나머지는 Ours·E.T. A+OBB·GenDoP 영상 뒤 바로
-            after = CSX_AFTER if arm in ("et_rel", "gd_rel") else [x for x in CSX_AFTER if x != "r1030cs_sota"]
+        if a.set in ("csx", "rcx"):   # [R1030] release tag 문장이 필요한 arm (et_rel·gd_rel) 만 sota 를 기다리고 나머지는 Ours·E.T. A+OBB·GenDoP 영상 뒤 바로
+            _A = CSX_AFTER if a.set == "csx" else RCX_AFTER; after = _A if arm in ("et_rel", "gd_rel") else [x for x in _A if not x.endswith("_sota")]
         for s in seeds_of(arm):
             base_ = f"{pre}_{arm}_s{s}"
             if is_exist(arm, s):
                 sid = f"{base_}_score"; job(sid, f"{PY} --arm {arm} --seed {s} --stage score --gpu {{GPU}}", MEM["score"], f"ms5 {a.set} {arm} s{s} (기존) 채점", deps=after)
                 idep, isoft = (after, CS_INV_AFTER if a.set == "cs" else [])
-                if arm == "srccam" and a.set in ("cs", "csx"):   # cs Source camera 폴더는 score job 이 만든다
+                if arm == "srccam" and a.set in ("cs", "csx", "rcx"):   # cs Source camera 폴더는 score job 이 만든다
                     idep, isoft = [sid], []
             else:
                 sid = f"{base_}_infer_score"

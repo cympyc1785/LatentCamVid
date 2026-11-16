@@ -65,14 +65,14 @@ def set_data(a):
         if a.data == "csx":
             RCB = "/data1/cympyc1785/data/cs_first49_x1000_add"; RCP = "prompts_vlm.json"; RC_TAG = f"{R}/tmp/r998/sota_cs_first49_x1000_add/text_tag"; RC_PRE = "csx"; RC_TABLE = ""
         if a.data == "rcx":
-            RCB = "/data1/cympyc1785/data/rc_first49_x1050_add"; RCP = "prompts_vlm.json"; RC_TAG = f"{R}/tmp/r998/sota_rc_first49_x1050_add/text_tag"; RC_PRE = "rcx"; RC_TABLE = ""
+            RCB = "/data1/cympyc1785/data/rc_first49_x1050_add"; RCP = "prompts_vlm_relab.json"; RC_TAG = f"{R}/tmp/r998/sota_rc_first49_x1050_add_relab/text_tag"; RC_PRE = "rcx"; RC_TABLE = ""
         if a.data == "cs":
             RCB = "/data1/cympyc1785/data/cs_first49_x600"; RCP = "prompts_vlm.json"; RC_TAG = f"{R}/tmp/r998/sota_cs_first49_x600/text_tag"; RC_PRE = "cs6"
             RC_TABLE = sorted(glob.glob(f"{R}/results/*_recam_cs_first49_x600/recam_sota_compare_pct.csv"))[-1:] or [""]
             RC_TABLE = RC_TABLE[0]
 
         RC = True; SPLIT = f"{RCB}/corpus/seg_list_dynpose_test.txt"; X = f"_{a.data}" + X; ROOTS = {"rc": f"{RCB}/graph"}
-        REF = f"{R}/camera_generation/latentcam/eval_my/" + {"rc": "r998_rc_first49_x600_relab", "cs": "cs_first49_x600", "csx": "cs_first49_x1000_add", "rcx": "rc_first49_x1050_add"}[a.data] + "/ours_s42"
+        REF = f"{R}/camera_generation/latentcam/eval_my/" + {"rc": "r998_rc_first49_x600_relab", "cs": "cs_first49_x600", "csx": "cs_first49_x1000_add", "rcx": "rc_first49_x1050_add_relab"}[a.data] + "/ours_s42"
         PRED = f"{R}/tmp/r981/pred_vlmvid_r3_once_{a.data}.jsonl"
         for k in ARM:
             ARM[k] = ARM[k].replace("_r1002", f"_{a.data}_r1002") if not k.startswith("pm") else ARM[k] + f"_{a.data}"

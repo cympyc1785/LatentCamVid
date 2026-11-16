@@ -608,7 +608,7 @@ def _sg():
     SG = ST._load("sotagap_run", f"{R}/camera_generation/pipelines/sotagap/run.py")
     tagn0 = os.path.basename(a.out.rstrip("/")); tagn = tagn0 + (f"_{a.variant}" if a.variant else "")
     SG.S = dict(B=a.out, E=f"{LC}/eval_my/{tagn}", O=f"{T}/sota_{tagn}", prompts=a.prompts, gendop=P("work", "gendop"), text_vlm=None,
-                tag_dir=f"{T}/sota_{tagn0}/text_tag" if a.variant else None,   # [R998 relab] release tag 문장 (GT 궤적 기술) 은 라벨과 무관 → 원 세트 것을 그대로
+                tag_dir=f"{T}/sota_{tagn0}/text_tag" if (a.variant and os.path.isdir(f"{T}/sota_{tagn0}/text_tag")) else None,   # [R1030] 원 세트 tag 가 없으면 (rcx) 이 variant 폴더 것   # [R998 relab] release tag 문장 (GT 궤적 기술) 은 라벨과 무관 → 원 세트 것을 그대로
                 res=a.res or f"{R}/results/{time.strftime('%Y%m%d')}_recam_{tagn}")
     global RX_PRE
     if a.variant or RX_PRE == "rx6":   # [CS fix] cinescene 이 RX.RX_PRE="cs6" 로 정한 접두사는 variant "" 일 때 덮어쓰지 않는다

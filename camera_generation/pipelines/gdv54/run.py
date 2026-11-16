@@ -26,6 +26,10 @@ CLATR_V6VLM = f"{LC}/main/evaluate/CLaTr/results/clatr_dynpose_v6_full_vlm/2026-
 OUT = f"{R}/results/20261113_gdv54_4set"
 SETX = {"rc": dict(out="/data1/cympyc1785/data/r998_rc_first49_x600", variant="relab", prompts="prompts_vlm_relab.json", api="http://127.0.0.1:22011/v1", pre="rx6r"),
         "cs": dict(out="/data1/cympyc1785/data/cs_first49_x600", variant="", prompts="prompts_vlm.json", api="http://127.0.0.1:22013/v1", pre="cs6")}
+SETX.update({"csx": dict(SETX["cs"], out="/data1/cympyc1785/data/cs_first49_x1000_add", pre="csx"),   # [R1030] 확장분 세트 (새 장면 450) — cs 와 같은 규약, 폴더만 새로
+             "rcx": dict(SETX["rc"], out="/data1/cympyc1785/data/rc_first49_x1050_add", variant="", prompts="prompts_vlm.json", pre="rcx")})
+XBASE = {"csx": "cs", "rcx": "rc"}
+bs = lambda s: XBASE.get(s, s)   # [R1030] 확장분 세트 → 원래 세트 규약
 TRACK, BOX = "target_track_oc_relab.npz", "subject_box_oc_relab.npz"
 a = None
 
@@ -75,8 +79,8 @@ def split_ents(ents, n, tag):
 def SG_():   # = camera_generation/pipelines/etss300/run.py SG_ (sotagap 모듈, 경로만 이 코퍼스)
     x = SETX[a.set]
     ns = argparse.Namespace(out=x["out"], variant=x["variant"], prompts=x["prompts"], res=f"{OUT}/_unused_{a.set}", gpu=a.gpu, et="Abox", api=x["api"],
-                            vlm_model="Qwen/Qwen3-VL-30B-A3B-Instruct", dash_rows="", label_src="relabel2" if a.set == "cs" else "none", arms_add="", merge_rows="")
-    if a.set == "rc":
+                            vlm_model="Qwen/Qwen3-VL-30B-A3B-Instruct", dash_rows="", label_src="relabel2" if bs(a.set) == "cs" else "none", arms_add="", merge_rows="")
+    if bs(a.set) == "rc":
         RX = _load("r998run", f"{R}/camera_generation/pipelines/r998/run.py"); RX.a = ns
     else:
         CS = _load("csrun", f"{R}/camera_generation/pipelines/cinescene/run.py"); CS.a = ns; RX = CS.RX; RX.a = ns; CS._install_sg()
@@ -151,7 +155,7 @@ def st_infer():
         log(f"infer test_valid {write_valid(ev_dir(), th01() if a.set == 'tru' else None)}")
     else:
         SG = SG_(); split = SG.SEG()
-        if a.set == "cs":   # cs 는 영상판 CLIP 캐시가 없다 → sotagap clip() 과 같은 명령으로 새 폴더에 (depth raw)
+        if bs(a.set) == "cs":   # cs 는 영상판 CLIP 캐시가 없다 → sotagap clip() 과 같은 명령으로 새 폴더에 (depth raw)
             cache = D0("clip8x8") if a.tagx else D("clip8x8"); vf = D("videos.txt"); open(vf, "w").write("\n".join(SG.videos()) + "\n")
             if len(glob.glob(f"{cache}/*.npz")) < len(SG.videos()):
                 sh("clip", [PG, f"{R}/camera_generation/pipelines/r945/cache_clip.py", a.gpu, "0", "1", "custom", f"{SG.EVR()}/eval_data/recon_and_seg", vf, cache], env={"OMP_NUM_THREADS": "8"})
@@ -298,7 +302,7 @@ def st_table():   # = camera_generation/pipelines/etss300/run.py st_table (이�
                pc(M([float(x["coll_any"]) for x in c])), pc(M([float(x["coll_static_frac"]) > 0 for x in c])), pc(M([float(x["coll_dyn_frac"]) > 0 for x in c]))]
         info = dict(n=m.get("n"), sif_n=len(b), coll_n=len(c), inview_n=len(iv))
         links = [f"{R}/tmp/r931/ev/{nm}@tag"]
-    name = {"v6": "v6test", "tru": "TRUMANS_trackh01_ptworld", "rc": "recam_x600_relab", "cs": "cinescene_x600_relabel2"}[a.set]
+    name = {"v6": "v6test", "tru": "TRUMANS_trackh01_ptworld", "rc": "recam_x600_relab", "cs": "cinescene_x600_relabel2", "csx": "cinescene_x1050add", "rcx": "recam_x1050add"}[a.set]
     out = f"{OUT}/{name}{a.tagx}_row_pct.csv"; assert not os.path.exists(out), out
     csv.writer(open(out, "w", newline="", encoding="utf-8")).writerows([H, row])
     cf = f"{OUT}/config.json"; cfg = json.load(open(cf)) if os.path.isfile(cf) else {}
@@ -310,7 +314,7 @@ def st_table():   # = camera_generation/pipelines/etss300/run.py st_table (이�
 
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(); ap.add_argument("--set", required=True, choices=["v6", "tru", "rc", "cs"]); ap.add_argument("--stage", required=True)
+    ap = argparse.ArgumentParser(); ap.add_argument("--set", required=True, choices=["v6", "tru", "rc", "cs", "csx", "rcx"]); ap.add_argument("--stage", required=True)
     ap.add_argument("--gpu", default="0"); ap.add_argument("--limit", type=int, default=0); ap.add_argument("--inv_chunks", type=int, default=3)
     ap.add_argument("--arm", default="gdv54", choices=["gdv54", "gdv57"])   # [gdv57] train57 (depth ÷S_scene CLIP 캐시) — ckpt·캐시·라벨·작업 폴더·표 폴더만 바꿈, 기본 = gdv54 그대로
     ap.add_argument("--ref_eval_dir", default=""); ap.add_argument("--seg_list", default=""); ap.add_argument("--eval_root", default=""); ap.add_argument("--gendop_root", default="")   # [11-14 segswap] 바뀐 세그만 (비우면 예전 그대로)

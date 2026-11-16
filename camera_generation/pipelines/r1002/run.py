@@ -31,7 +31,7 @@ def set_src(a):   # --src vlm: 사용자 11-12 "LLM+fitting 을 … VLM 으로" 
     if a.src == "vlm":
         PRED = f"{R}/tmp/r981/pred_vlmvid_r3_once.jsonl"; GEN = "r1002v"; X = "_vlm"; ARM["lf"] = "VLMFit_r1002"
     if a.pred_file:   # [11-13 multiseed] seed 별 VLM 예측 (--pred_file · --tag ms<s>) → segs·llmfit·arm 이름에 _<tag>. 뱅크 = 기존 r3_once 세대 (이미 시도한 영상·anchor·preset) + 공유 ms 세대 (새 조합만)
-        assert a.src == "vlm" and a.data in ("v6", "rc", "cs", "tru") and a.tag, "--pred_file 은 --src vlm --tag 와 같이"   # [11-14 ms5x] rc·cs·tru 도 (set_data 가 PRED·arm 이름을 seed 판으로)
+        assert a.src == "vlm" and a.data in ("v6", "rc", "cs", "tru", "csx", "rcx") and a.tag, "--pred_file 은 --src vlm --tag 와 같이"   # [11-14 ms5x] rc·cs·tru 도 (set_data 가 PRED·arm 이름을 seed 판으로)
         PRED = a.pred_file; MS = a.tag; X = f"_vlm_{a.tag}"; ARM["lf"] = f"VLMFit_r1002_{a.tag}"
 
 
@@ -60,15 +60,19 @@ def set_data(a):
         PRED = f"{R}/tmp/r981/pred_vlmvid_r3_once_tru.jsonl"
         for k in ARM:
             ARM[k] = ARM[k].replace("_r1002", "_tru_r1002") if not k.startswith("pm") else ARM[k] + "_tru"
-    elif a.data in ("rc", "cs"):   # [RC] (cs = CineScene x600 relabel2: 같은 r998 규약, 상수만 다름)
+    elif a.data in ("rc", "cs", "csx", "rcx"):   # [RC] (cs = CineScene x600 relabel2: 같은 r998 규약, 상수만 다름) · [R1030] csx·rcx = 확장분 폴더
         global RCB, RCP, RC_TAG, RC_PRE, RC_TABLE
+        if a.data == "csx":
+            RCB = "/data1/cympyc1785/data/cs_first49_x1000_add"; RCP = "prompts_vlm.json"; RC_TAG = f"{R}/tmp/r998/sota_cs_first49_x1000_add/text_tag"; RC_PRE = "csx"; RC_TABLE = ""
+        if a.data == "rcx":
+            RCB = "/data1/cympyc1785/data/rc_first49_x1050_add"; RCP = "prompts_vlm.json"; RC_TAG = f"{R}/tmp/r998/sota_rc_first49_x1050_add/text_tag"; RC_PRE = "rcx"; RC_TABLE = ""
         if a.data == "cs":
             RCB = "/data1/cympyc1785/data/cs_first49_x600"; RCP = "prompts_vlm.json"; RC_TAG = f"{R}/tmp/r998/sota_cs_first49_x600/text_tag"; RC_PRE = "cs6"
             RC_TABLE = sorted(glob.glob(f"{R}/results/*_recam_cs_first49_x600/recam_sota_compare_pct.csv"))[-1:] or [""]
             RC_TABLE = RC_TABLE[0]
 
         RC = True; SPLIT = f"{RCB}/corpus/seg_list_dynpose_test.txt"; X = f"_{a.data}" + X; ROOTS = {"rc": f"{RCB}/graph"}
-        REF = f"{R}/camera_generation/latentcam/eval_my/" + ("r998_rc_first49_x600_relab" if a.data == "rc" else "cs_first49_x600") + "/ours_s42"
+        REF = f"{R}/camera_generation/latentcam/eval_my/" + {"rc": "r998_rc_first49_x600_relab", "cs": "cs_first49_x600", "csx": "cs_first49_x1000_add", "rcx": "rc_first49_x1050_add"}[a.data] + "/ours_s42"
         PRED = f"{R}/tmp/r981/pred_vlmvid_r3_once_{a.data}.jsonl"
         for k in ARM:
             ARM[k] = ARM[k].replace("_r1002", f"_{a.data}_r1002") if not k.startswith("pm") else ARM[k] + f"_{a.data}"
@@ -695,7 +699,7 @@ def table(a):   # arm 별 채점 폴더 = res{pilot}_{th|lf} (score 를 --arms t
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("--stage", required=True); ap.add_argument("--gpu", default="2"); ap.add_argument("--pilot", type=int, default=0)
-    ap.add_argument("--shards", type=int, default=1); ap.add_argument("--arms", default="th,lf"); ap.add_argument("--src", default="llm"); ap.add_argument("--data", default="v6", choices=("v6", "tru", "rc", "cs")); ap.add_argument("--mpm", default="pm3"); ap.add_argument("--rows", default=""); ap.add_argument("--div_arms", default=""); ap.add_argument("--use_fix", type=int, default=0); ap.add_argument("--div_out", default=""); ap.add_argument("--out_name", default=""); ap.add_argument("--chunks", type=int, default=3); ap.add_argument("--qpre", default="r1002_"); ap.add_argument("--prio", type=int, default=20); ap.add_argument("--inv_mem", type=int, default=0); ap.add_argument("--tsteps", default="score,boxsif,meshsif,inview,tagclatr"); ap.add_argument("--th_sfx", default="_th"); ap.add_argument("--lf_sfx", default="_lf"); ap.add_argument("--sfx_extra", default=""); ap.add_argument("--workers", type=int, default=3)
+    ap.add_argument("--shards", type=int, default=1); ap.add_argument("--arms", default="th,lf"); ap.add_argument("--src", default="llm"); ap.add_argument("--data", default="v6", choices=("v6", "tru", "rc", "cs", "csx", "rcx")); ap.add_argument("--mpm", default="pm3"); ap.add_argument("--rows", default=""); ap.add_argument("--div_arms", default=""); ap.add_argument("--use_fix", type=int, default=0); ap.add_argument("--div_out", default=""); ap.add_argument("--out_name", default=""); ap.add_argument("--chunks", type=int, default=3); ap.add_argument("--qpre", default="r1002_"); ap.add_argument("--prio", type=int, default=20); ap.add_argument("--inv_mem", type=int, default=0); ap.add_argument("--tsteps", default="score,boxsif,meshsif,inview,tagclatr"); ap.add_argument("--th_sfx", default="_th"); ap.add_argument("--lf_sfx", default="_lf"); ap.add_argument("--sfx_extra", default=""); ap.add_argument("--workers", type=int, default=3)
     ap.add_argument("--r960_sfx", type=int, default=0); ap.add_argument("--sfx_map", default=""); ap.add_argument("--tag_map", default=""); ap.add_argument("--oc_ent_tag", default="")   # [11-13 fill-gaps]
     ap.add_argument("--pred_file", default=""); ap.add_argument("--tag", default=""); ap.add_argument("--ms_seeds", default="42,0,1,2,3")   # [11-13 multiseed]
     ap.add_argument("--ref_eval_dir", default=""); ap.add_argument("--arm_sfx", default="")   # [11-14 segswap]

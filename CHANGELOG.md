@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- 확장분 세트 `csx`·`rcx` (R1030 CineScene·ReCam x1050): `ms5/xset.py` (SETS·ARMS·EXIST·의존 `CSX_AFTER`, 세그 = 확장분 corpus 목록, GPU 0123+45) · `ms5/run.py --set csx|rcx` · `etss300`·`gdv54` (`SETX` + `bs()` 로 cs·rc 규약 공유) · `r1002 --data csx|rcx`. 기존 rc·cs·tru·v6 동작은 그대로.
 - `pipelines/cinescene/run.py --stage plan_add` (`--base_relabel` `--add_n`): 확장분 폴더 후보 전부에 relabel2 규칙을 붙여 `select_relabel2.json` 을 만들고, 기존 x600 label 분포에 더해 희귀 label 먼저 `--add_n` 개를 `work/add_pick.txt` 로 고른다 (R1030 CineScene x1050).
 - `pipelines/r998/run.py --exclude_select <select.json> --pools P2`: ReCam 확장 — 이미 쓴 장면 빼고 P2 (새 장면) 만 계획, P2 만이면 기존 n100 300 은 안 싣는다 (R1030 `rc_first49_x1050_add`). GPU 허용 0~5 (11-16). 기본값이면 예전 동작 그대로.
 - `pipelines/cinescene/run.py --exclude_select <select.json>`: plan 에서 이미 쓴 장면을 빼고 안 쓴 장면만 계획 (R1030 CineScene x1000 B — x600 에 안 쓴 96 장면을 별도 out `cs_first49_x1000_add` 에 recon). 비우면 예전 동작 그대로.

@@ -783,7 +783,11 @@ def plan_jobs():
     job(vlm_id, f"{PY} --stage vlm --gpu {{GPU}}", MEM["vlm"], f"ms5 {a.set} VLM preset seed 5 개 (Qwen3-VL 서버 하나)", deps=["cs600_vlm"] if a.set == "cs" else ["r1031cs_text2"] if a.set == "csx2" else [])   # [R1031] csx2 는 선정 (corpus 목록) 뒤
     for arm in ARMS[a.set] + REFS:
         if a.set in ("csx", "rcx", "csx2"):   # [R1030] release tag 문장이 필요한 arm (et_rel·gd_rel) 만 sota 를 기다리고 나머지는 Ours·E.T. A+OBB·GenDoP 영상 뒤 바로
-            _A = CSX_AFTER if a.set == "csx" else RCX_AFTER if a.set == "rcx" else CSX2_AFTER; after = _A if arm in ("et_rel", "gd_rel") else [x for x in _A if not x.endswith("_sota")]
+            _A = CSX_AFTER if a.set == "csx" else RCX_AFTER if a.set == "rcx" else CSX2_AFTER
+            if a.set == "csx2":   # [R1031] arm 이 실제로 쓰는 기본 seed job 만 기다린다 (GenDoP 영상 은 release 뒤라 다른 arm 을 붙잡지 않게)
+                after = {"et_rel": [_A[0]], "gd_rel": [_A[0]], "gdv54": [_A[2]]}.get(arm, [_A[1]])
+            else:
+                after = _A if arm in ("et_rel", "gd_rel") else [x for x in _A if not x.endswith("_sota")]
         for s in seeds_of(arm):
             base_ = f"{pre}_{arm}_s{s}"
             if is_exist(arm, s):

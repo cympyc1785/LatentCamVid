@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- 확장분 2 세트 csx2 (R1031 CineScene x2100): ms5 xset·run · etss300·gdv54 · r1002 · camsteer · gj3 · mspost 에 csx 와 같은 분기. `mspost merge1050 --merge_base x1050 --merge_tag x2100` = 앞 병합 결과 위에 또 세그 추가 (표 `<set>2100_post*.csv`, APD 가중 = 앞 결과 n).
 - `camera_generation/pipelines/scenecap/run.py`: CineSync 영상마다 `scene_caption.json` (장면 설명). WorldTraj DynamicVerse 기존 캡션을 연결하고, 없는 영상만 같은 프롬프트 (batch_process_scene_caption.py caption_prompt 원문) 로 로컬 Qwen3-VL 생성 (src 에 출처·프레임 수 기록).
 - `r998/run.py --exclude_select` 쉼표로 여러 select (R1031 ReCam x2100: x600 + 확장분 1 둘 다 제외).
 - `cinescene/run.py --graph_workers N`: prep (--prep_retry) 의 장면 그래프 생성을 N 장면 병렬 (기본 1 = 예전 순차). R1031 x2100 325 장면.
@@ -73,6 +74,7 @@
 - `camera_generation/registry/` (models.json · results.json · README): SOTA 표 행 → ckpt·설정, 세트×행 칸 → 예측·채점·표 출처와 최신 판정 (표준화 6·7번).
 
 ### Fixed
+- `scenecap` vLLM 기동: vllm env bin 을 PATH 에 (ninja 없음 오류).
 - `ms5/xset.py` csx·rcx: r1002 호출을 `camera_generation/pipelines/r1002/run.py` 로 (예전 tmp 사본엔 csx·rcx 없음). 기존 세트는 그대로 tmp 사본.
 - `ms5/xset.py` csx: release tag 문장이 필요 없는 arm (Ours·E.T. A+OBB·GenDoP 영상·VLM+fitting·GT·Source) 은 sota (E.T./GenDoP release) 를 기다리지 않고 바로 seed 생성 (GPU 유휴 방지).
 - `scripts/eval/evsrc.py` write: 매니페스트 임시 파일을 pid 별로 (같은 폴더 동시 기록 시 FileNotFoundError — CineScene VLM+fitting s42 실패 원인).

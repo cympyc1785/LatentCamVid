@@ -350,7 +350,7 @@ XTAB = {"rc": f"{R}/results/20261112_recam_r998_rc_first49_x600/recam_sota_compa
         "cs": f"{R}/results/20261113_recam_cs_first49_x600_n600/recam_sota_compare_pct.csv"}
 XNAME = {"rc": "recam_x600_relab", "cs": "cinescene_x600_n600"}
 XRUNS = {"rc": ["all"], "cs": ["541", "fill"]}
-for _d, _b, _p in (("csx", "cs_first49_x1000_add", "csx_gj3"), ("rcx", "rc_first49_x1050_add", "rcx_gj3")):   # [R1030] 확장분 세트 (새 장면만, 한 실행)
+for _d, _b, _p in (("csx", "cs_first49_x1000_add", "csx_gj3"), ("rcx", "rc_first49_x1050_add", "rcx_gj3"), ("csx2", "cs_first49_x2100_add", "csx2_gj3")):   # [R1030] 확장분 세트 (새 장면만, 한 실행)
     XB[_d] = f"/data1/cympyc1785/data/{_b}"; XTAG[_d] = ""; XPRE[_d] = _p; XTAB[_d] = ""; XNAME[_d] = f"{_d}_x1050add"; XRUNS[_d] = ["all"]
 GC_X = f"{W}/gcache_rccs"; ESDF_X = f"{W}/esdf_rccs"; TRACK_X, BOX_X = "target_track_oc_relab.npz", "subject_box_oc_relab.npz"
 XJ = {"gcache": "gj3x_gcache"}
@@ -377,7 +377,7 @@ def xprep(a):
     """시드 목록 (원래 Ours 실행과 같은 순서) · track 링크 트리 · gcache 빠진 scene 목록."""
     d = a.data; B = XB[d]; os.makedirs(f"{W}/sl", exist_ok=True)
     L = [l.strip() for l in open(f"{B}/corpus/seg_list_dynpose_test.txt") if l.strip()]
-    if d in ("rc", "csx", "rcx"):   # [R1030] csx·rcx = 한 실행 (rc 와 같음)
+    if d in ("rc", "csx", "rcx", "csx2"):   # [R1030] csx·rcx = 한 실행 (rc 와 같음)
         open(xsl(d, "all"), "w").write("\n".join(L) + "\n")
     else:
         F = [l.strip() for l in open(f"{B}/work/fill_new.txt") if l.strip()]; Fs = set(F); old = [x for x in L if x not in Fs]
@@ -398,7 +398,7 @@ def xprep(a):
 def xgcache(a):
     """rc·cs scene bank: ① pred_collision_rate --stage build_cache (scene 고정 격자 ESDF·free·동적 점, 출력 ESDF_X, GPU 투영) ② collision_guidance build
     (--graph_root/--eval_data/--esdf_cache 분기) → GC_X/<video>.npz (r893/gcache·camsteer/gcache 와 같은 형식)."""
-    for d in ((a.data,) if a.data in ("csx", "rcx") else ("rc", "cs")):   # [R1030] csx·rcx = 그 세트만 (rc·cs 재빌드 안 함)
+    for d in ((a.data,) if a.data in ("csx", "rcx", "csx2") else ("rc", "cs")):   # [R1030] csx·rcx = 그 세트만 (rc·cs 재빌드 안 함)
         B = XB[d]; vf = f"{W}/vids_{d}.txt"
         rc = subprocess.call([PVG, "-u", "eval/pred_collision_rate.py", "--stage", "build_cache", "--scenes", vf, "--esdf_cache", ESDF_X, "--graph_root", f"{B}/graph",
                               "--eval_data", f"{B}/eval", "--out", ESDF_X, "--workers", str(a.workers)], cwd=DS, env={**os.environ, "CUDA_VISIBLE_DEVICES": a.gpu, "OMP_NUM_THREADS": "4"},
@@ -588,7 +588,7 @@ def xenqueue(a):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--stage", required=True); ap.add_argument("--data", default="v6", choices=("v6", "tru", "rc", "cs", "csx", "rcx")); ap.add_argument("--part", default="oc")   # [11-13] rc/cs 는 --part = 실행 이름 (all · 541 · fill)
+    ap.add_argument("--stage", required=True); ap.add_argument("--data", default="v6", choices=("v6", "tru", "rc", "cs", "csx", "rcx", "csx2")); ap.add_argument("--part", default="oc")   # [11-13] rc/cs 는 --part = 실행 이름 (all · 541 · fill)
     ap.add_argument("--prio", type=int, default=15)
     ap.add_argument("--shard", type=int, default=0); ap.add_argument("--gpu", default="0"); ap.add_argument("--gpus", default="0123"); ap.add_argument("--workers", type=int, default=16)
     ap.add_argument("--limit", type=int, default=0); ap.add_argument("--seglist", default=""); ap.add_argument("--out", default=""); ap.add_argument("--chunks", type=int, default=3)

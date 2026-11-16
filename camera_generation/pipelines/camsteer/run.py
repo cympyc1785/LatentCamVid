@@ -443,7 +443,7 @@ def use_ms5(st, s, farms=None):
     import importlib.util, argparse as _ap
     if st == "tru":
         use_tru()
-    elif st in ("rc", "cs", "csx", "rcx"):
+    elif st in ("rc", "cs", "csx", "rcx", "csx2"):
         use_x(st)
     P = f"{R}/camera_generation/pipelines/ms5"
     src = open(f"{P}/run.py" if st == "v6" else f"{P}/xset.py").read().split('\nif __name__ == "__main__":')[0]
@@ -545,6 +545,8 @@ XFARMS = {"rc": {"et_rel": f"{EM}/r998_rc_first49_x600/etrel_tag", "et_ss300": f
                  "gdv54": f"{EM}/cs_first49_x600/gdv54", "vlmfit": f"{R}/tmp/r1002/eval/VLMFit_cs_r1002"},
           "csx": {"et_rel": f"{EM}/cs_first49_x1000_add/etrel_tag", "et_ss300": f"{EM}/cs_first49_x1000_add/etAbox_ss300", "gd_rel": f"{EM}/cs_first49_x1000_add/gdrel_tag",
                   "gdv54": f"{EM}/cs_first49_x1000_add/gdv54", "vlmfit": f"{R}/tmp/r1002/eval/VLMFit_csx_r1002_ms42"},
+          "csx2": {"et_rel": f"{EM}/cs_first49_x2100_add/etrel_tag", "et_ss300": f"{EM}/cs_first49_x2100_add/etAbox_ss300", "gd_rel": f"{EM}/cs_first49_x2100_add/gdrel_tag",
+                   "gdv54": f"{EM}/cs_first49_x2100_add/gdv54", "vlmfit": f"{R}/tmp/r1002/eval/VLMFit_csx2_r1002_ms42"},   # [R1031]
           "rcx": {"et_rel": f"{EM}/rc_first49_x1050_add_relab/etrel_tag", "et_ss300": f"{EM}/rc_first49_x1050_add_relab/etAbox_ss300", "gd_rel": f"{EM}/rc_first49_x1050_add_relab/gdrel_tag",
                   "gdv54": f"{EM}/rc_first49_x1050_add_relab/gdv54", "vlmfit": f"{R}/tmp/r1002/eval/VLMFit_rcx_r1002_ms42"}}   # [R1030] (ms5 seed 별은 use_ms5 가 덮음)   # cs 에 PresetMath3_vlm (혼합판) 없음 (3ss 만) → 뺌
 XTRK, XBOX = "target_track_oc_relab.npz", "subject_box_oc_relab.npz"
@@ -770,7 +772,7 @@ if __name__ == "__main__":
         use_ms5(a.set, a.ms5_seed, getattr(a, "farms", None))
     elif a.set == "tru":
         use_tru()
-    elif a.set in ("rc", "cs", "csx", "rcx"):
+    elif a.set in ("rc", "cs", "csx", "rcx", "csx2"):
         use_x(a.set)
     if a.swap_json:   # [11-14 segswap] 바뀐 세그만 steer: {full, farms{arm: eval 폴더}, names_file, ours} 로 출력·입력·목록·ref 덮기 (안 주면 예전 그대로)
         _sw = json.load(open(a.swap_json)); globals().update(FULL=_sw["full"], FARMS=_sw["farms"], NAMES_FILE=_sw["names_file"], OURS=_sw["ours"])

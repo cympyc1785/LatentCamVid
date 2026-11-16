@@ -111,7 +111,7 @@ def XS():   # 모듈 1 회 적재 (세그마다 다시 읽지 않는다)
 def SWC():
     """segswap 세트 config (rc: 교체 · cs: 추가 59) — 새 세그 · drop · ref_new · 행별 새 세그 예측 폴더."""
     if "swc" not in _MEMO:
-        if a.set in ("csx", "rcx"):   # [R1030] 확장분: 새 세그 교체·추가 없음 → 최소 config (작업 폴더·코퍼스만 새로)
+        if a.set in ("csx", "rcx", "csx2"):   # [R1030] 확장분: 새 세그 교체·추가 없음 → 최소 config (작업 폴더·코퍼스만 새로)
             X = XS(); _MEMO["swc"] = dict(set=a.set, work=f"{R}/tmp/segswap/{a.set}", corpus=f"{X.S['B']}/corpus", graph=f"{X.S['B']}/graph", eval_data=f"{X.S['B']}/eval",
                                           prompts=X.S["prompts"], track_file="target_track_oc_relab.npz", box_file="subject_box_oc_relab.npz", rows=[], drop=[])
         else:
@@ -240,7 +240,7 @@ def j3_dir(s):
 
 def st_j3():
     sl = XS().SEG()
-    rc = subprocess.call([PL, "-u", f"{PIPE}/gj3/run.py", "--stage", "xinfer", "--data", a.set, "--part", "all" if a.set in ("rc", "csx", "rcx") else "fill", "--seed", str(a.seed), "--gpu", a.gpu,
+    rc = subprocess.call([PL, "-u", f"{PIPE}/gj3/run.py", "--stage", "xinfer", "--data", a.set, "--part", "all" if a.set in ("rc", "csx", "rcx", "csx2") else "fill", "--seed", str(a.seed), "--gpu", a.gpu,
                           "--seglist", sl, "--out", j3_dir(a.seed)], cwd=R, env={**os.environ, "CUDA_VISIBLE_DEVICES": a.gpu},
                          stdout=open(W(f"s{a.seed}", "j3.log"), "w"), stderr=subprocess.STDOUT)
     log(f"j3 rc={rc}"); raise SystemExit(rc)
@@ -249,7 +249,7 @@ def st_j3():
 def j3_view(s):
     """J3 예측 view: seed 42 = gj3 eval/gj3_J3_<set> (+ segswap j3) · 그 밖 = j3_dir(s). ref·caption = REF."""
     E = evsrc(); ns = names(); out = W("view", f"j3_s{s}"); c = SWC()
-    srcs = [f"{R}/tmp/gj3/eval/gj3_J3_{a.set}", f"{c['work']}/C/j3"] if s == 42 and a.set not in ("csx", "rcx") else [j3_dir(s)]   # [R1030] 확장분은 seed 42 도 새로
+    srcs = [f"{R}/tmp/gj3/eval/gj3_J3_{a.set}", f"{c['work']}/C/j3"] if s == 42 and a.set not in ("csx", "rcx", "csx2") else [j3_dir(s)]   # [R1030] 확장분은 seed 42 도 새로
     sm = {k: {} for k in ("pred", "ref", "caption")}
     for n in ns:
         p = next((E.path(d, n, "pred") for d in srcs if os.path.isfile(E.path(d, n, "pred"))), None)
@@ -446,7 +446,8 @@ def st_merge1050():
     keys = [x + "_st" for x in BASE_ARMS if x != "pm3"] + ["j3"]; lab_of = {x + "_st": LABEL[x] for x in BASE_ARMS}; lab_of["j3"] = LABEL["j3"]
     per = {}
     for s in SEEDS:
-        b0, a0, o0 = W(f"s{s}", "sw", "m"), f"{O}/{add}/s{s}/sw/m", W("x1050", f"s{s}", "m"); jobs = []; plan = {}
+        b0 = W(a.merge_base, f"s{s}", "m") if a.merge_base else W(f"s{s}", "sw", "m")   # [R1031] --merge_base x1050 = 앞 병합 결과 위에 또 더하기
+        a0, o0 = f"{O}/{add}/s{s}/sw/m", W(a.merge_tag, f"s{s}", "m"); jobs = []; plan = {}
         for k in keys:
             if not (os.path.isdir(f"{b0}/{k}") and os.path.isdir(f"{a0}/{k}")):
                 log(f"merge1050 s{s} {k}: 없음 (base {os.path.isdir(f'{b0}/{k}')} add {os.path.isdir(f'{a0}/{k}')})"); continue
@@ -472,25 +473,25 @@ def st_merge1050():
                                   F1=f4(c.get("captions/fscore")), esdf_all=pc(Mn([float(r["coll_any"]) for r in ce])), esdf_static=pc(Mn([float(float(r["coll_static_frac"]) > 0) for r in ce])),
                                   esdf_dyn=pc(Mn([float(float(r["coll_dyn_frac"]) > 0) for r in ce])), sif_sc=pc(Mn(list(iv.values()))),
                                   sif_la=pc(Mn([v for n, v in iv.items() if aim(n) == "look_at"])), n_coll=len(ce), n_inv=len(iv), key=k)
-        json.dump(res, open(W("x1050", f"s{s}", "merged.json"), "w"), indent=1, ensure_ascii=False); per[s] = res; log(f"merge1050 s{s} {json.dumps({l: v['n'] for l, v in res.items()}, ensure_ascii=False)}")
+        json.dump(res, open(W(a.merge_tag, f"s{s}", "merged.json"), "w"), indent=1, ensure_ascii=False); per[s] = res; log(f"merge1050 s{s} {json.dumps({l: v['n'] for l, v in res.items()}, ensure_ascii=False)}")
     K = [("FD", "FD ↓"), ("Cov", "Coverage ↑"), ("Tag", "CLaTr-Tag ↑"), ("F1", "F1 ↑"), ("esdf_all", "ESDF all"), ("esdf_static", "ESDF static"), ("esdf_dyn", "ESDF dyn"),
          ("sif_sc", "SiF visible (sc) ↑"), ("sif_la", "SiF visible (look_at) ↑")]
-    for of_, labs in ((f"{RES}/{a.set}1050_post.csv", [LABEL[x] for x in ("et_rel", "et_ss300", "gd_rel", "gdv54")] + [LABEL["j3"]]), (f"{RES}/{a.set}1050_post_vlmfit.csv", [LABEL["vlmfit"]])):
+    for of_, labs in ((f"{RES}/{a.set}{a.merge_tag[1:]}_post.csv", [LABEL[x] for x in ("et_rel", "et_ss300", "gd_rel", "gdv54")] + [LABEL["j3"]]), (f"{RES}/{a.set}{a.merge_tag[1:]}_post_vlmfit.csv", [LABEL["vlmfit"]])):
         _table(per, labs, K, of_)
-    json.dump({str(s): per[s] for s in SEEDS}, open(f"{RES}/{a.set}1050_post_per_seed.json", "w"), indent=1, ensure_ascii=False)
+    json.dump({str(s): per[s] for s in SEEDS}, open(f"{RES}/{a.set}{a.merge_tag[1:]}_post_per_seed.json", "w"), indent=1, ensure_ascii=False)
     # APD (camera space) = 세그 평균 → 두 세트 n 가중 평균 (divmetrics.aggregate 가 세그 단순 평균이라 정확)
-    da, db = J(f"{RES}/{a.set}_diversity_pos.json", {}).get("res", {}), J(f"{RES}/{add}_diversity_pos.json", {}).get("res", {}); out = {}
+    da, db = J(f"{RES}/{a.set}{a.merge_base[1:]}_diversity_pos.json", {}).get("res", {}), J(f"{RES}/{add}_diversity_pos.json", {}).get("res", {}); out = {}
     for x in DIV_ARMS[add]:
         u, v = da.get(x), db.get(x)
         if not (u and v): continue
-        na, nb = u.get("n_pos", 0), v.get("n_pos", 0); w_ = lambda k: (u[k] * na + v[k] * nb) / (na + nb) if (na + nb) and u.get(k) is not None and v.get(k) is not None else None
+        na, nb = u.get("n_pos", u.get("n", 0)), v.get("n_pos", v.get("n", 0)); w_ = lambda k: (u[k] * na + v[k] * nb) / (na + nb) if (na + nb) and u.get(k) is not None and v.get(k) is not None else None
         out[x] = dict(n=na + nb, apd_pos_S=w_("apd_pos_S"), apd_rot_deg=w_("apd_rot_deg"), var_pos_S2=w_("var_pos_S2"), var_rot_deg2=w_("var_rot_deg2"))
-    json.dump(dict(res=out, how=f"{a.set} ({RES}/{a.set}_diversity_pos.json) + {add} n 가중 평균"), open(f"{RES}/{a.set}1050_diversity_pos.json", "w"), indent=1)
-    with open(f"{RES}/{a.set}1050_diversity_pos.csv", "w", newline="") as fh:
+    json.dump(dict(res=out, how=f"{a.set} ({RES}/{a.set}_diversity_pos.json) + {add} n 가중 평균"), open(f"{RES}/{a.set}{a.merge_tag[1:]}_diversity_pos.json", "w"), indent=1)
+    with open(f"{RES}/{a.set}{a.merge_tag[1:]}_diversity_pos.csv", "w", newline="") as fh:
         w = csv.writer(fh); w.writerow(["arm", "n", "APD pos/S", "APD rot (deg)", "Var pos/S²", "Var rot (deg²)"])
         for x, v in out.items():
             w.writerow([x, v["n"]] + [("-" if v[k] is None else f"{v[k]:.6f}") for k in ("apd_pos_S", "apd_rot_deg", "var_pos_S2", "var_rot_deg2")])
-    log(f"merge1050 APD → {RES}/{a.set}1050_diversity_pos.csv")
+    log(f"merge1050 APD → {RES}/{a.set}{a.merge_tag[1:]}_diversity_pos.csv")
 
 
 # ---------------------------------------------------------------- table
@@ -562,7 +563,7 @@ def st_enqueue():
         jobs.append(dict(id=fin, cmd=f"cd {R} && {waitcmd(sid)}{me} --stage steer --seed {s} --cstage fullfin --shard 0 --nshard 1", mem_gb=0, gpus="0123", prio=6, train=False, cwd=R,
                          desc=f"mspost {a.set} s{s} steer fullfin (CPU)"))
         j3 = []
-        if s != 42 or a.set in ("csx", "rcx"):
+        if s != 42 or a.set in ("csx", "rcx", "csx2"):
             j3 = [f"mspost_{a.set}_s{s}_j3"]
             jobs.append(dict(id=j3[0], cmd=f"cd {R} && {waitcmd(pre)}{me} --stage j3 --seed {s} --gpu {{GPU}}", mem_gb=28, gpus="0123", prio=7, train=False, cwd=R,
                              desc=f"mspost {a.set} s{s} Ours + J3 생성 (gj3 xinfer --seed)"))
@@ -585,7 +586,7 @@ def st_enqueue():
 DIV_ARMS = {"v6": ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "pm3", "vlmfit"], "cs": ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "pm3", "vlmfit"],
             "rc": ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "pm3", "vlmfit"],   # [11-15] rc 도 divpos (cs 와 같은 arm)
             "tru": ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "pm3", "vlmfit"],
-            "csx": ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "vlmfit"], "rcx": ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "vlmfit"]}   # [R1030] pm3 제외   # [11-15] tru 도 VLM+fitting (seed 별 r1def, 공유 세대 r1002v_tru_vlm_ms)
+            "csx": ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "vlmfit"], "rcx": ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "vlmfit"], "csx2": ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "vlmfit"]}   # [R1030] pm3 제외   # [11-15] tru 도 VLM+fitting (seed 별 r1def, 공유 세대 r1002v_tru_vlm_ms)
 
 
 def V6():
@@ -871,11 +872,11 @@ def st_divpos():
     log(f"divpos → {RES}/{a.set}_diversity_pos.csv"); print(open(f"{RES}/{a.set}_diversity_pos.csv").read())
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(); ap.add_argument("--set", required=True, choices=["rc", "cs", "v6", "tru", "csx", "rcx"]); ap.add_argument("--add_set", default=""); ap.add_argument("--stage", required=True); ap.add_argument("--seed", type=int, default=42)
+    ap = argparse.ArgumentParser(); ap.add_argument("--set", required=True, choices=["rc", "cs", "v6", "tru", "csx", "rcx", "csx2"]); ap.add_argument("--add_set", default=""); ap.add_argument("--merge_base", default=""); ap.add_argument("--merge_tag", default="x1050"); ap.add_argument("--stage", required=True); ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--gpu", default="1"); ap.add_argument("--gpus", default=""); ap.add_argument("--shard", type=int, default=0); ap.add_argument("--nshard", type=int, default=1)
     ap.add_argument("--cstage", default="full"); ap.add_argument("--arm", default="ours"); ap.add_argument("--seeds", default=""); ap.add_argument("--farms", default=""); ap.add_argument("--dry", action="store_true")
     a = ap.parse_args(); a.seeds_list = [int(x) for x in a.seeds.split(",") if x]
-    if a.set in ("csx", "rcx"):   # [R1030] 확장분 세트는 VLM+MathPreset 없음 (11-15 사용자)
+    if a.set in ("csx", "rcx", "csx2"):   # [R1030] 확장분 세트는 VLM+MathPreset 없음 (11-15 사용자)
         BASE_ARMS = [x for x in BASE_ARMS if x != "pm3"]
     for st in a.stage.split(","):
         globals()[f"st_{st}"]()

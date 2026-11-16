@@ -694,18 +694,21 @@ def stage_plan_add():
     '희귀 label 먼저' (cinescene plan_add · plan_fill 과 같은 순서), 장면당 label 하나, label 안 이동량 가운데 (stats 없음 → 후보 순서 가운데).
     쓰는 것: corpus/seg_list_dynpose_test.txt (고른 것, 원래 목록은 *_cand.txt 로 보존) · work/add_pick.txt · plan_add_summary.json."""
     base = collections.Counter()
-    for l in open(f"{a.base_out}/corpus/seg_list_dynpose_test.txt"):
-        if l.strip():
-            _, v, k = l.strip().split("/"); base[json.load(open(f"{a.base_out}/corpus/dynpose/{v}/da3/prompts_v2_relab.json"))[k]["preset"]] += 1
-    f0 = P("corpus", "seg_list_dynpose_test.txt"); fc = P("corpus", "seg_list_dynpose_test_cand.txt")
-    if not os.path.isfile(fc):
-        shutil.copy2(f0, fc)
-    by = collections.defaultdict(lambda: collections.defaultdict(list))
-    for l in open(fc):
-        if l.strip():
-            _, v, k = l.strip().split("/"); e = json.load(open(P("corpus", "dynpose", v, "da3", "prompts_v2_relab.json")))[k]
-            if e["preset"] not in ("static", "static_hold"):
-                by[v][e["preset"]].append(l.strip())
+    for bo in a.base_out.split(","):   # [R1031 x2100] 쉼표로 여러 기존 세트 (x600 + x1050 확장분) — 하나면 예전 그대로
+        for l in open(f"{bo}/corpus/seg_list_dynpose_test.txt"):
+            if l.strip():
+                _, v, k = l.strip().split("/"); base[json.load(open(f"{bo}/corpus/dynpose/{v}/da3/prompts_v2_relab.json"))[k]["preset"]] += 1
+    outs = a.joint_out.split(",") if a.joint_out else [a.out]   # [R1031 x2100] 후보 폴더 여러 개를 한꺼번에 '희귀 label 먼저' 로 고르고 폴더별로 나눠 쓴다
+    by = collections.defaultdict(lambda: collections.defaultdict(list)); home = {}
+    for od in outs:
+        f0 = f"{od}/corpus/seg_list_dynpose_test.txt"; fc = f"{od}/corpus/seg_list_dynpose_test_cand.txt"
+        if not os.path.isfile(fc):
+            shutil.copy2(f0, fc)
+        for l in open(fc):
+            if l.strip():
+                _, v, k = l.strip().split("/"); e = json.load(open(f"{od}/corpus/dynpose/{v}/da3/prompts_v2_relab.json"))[k]; home[v] = od
+                if e["preset"] not in ("static", "static_hold"):
+                    by[v][e["preset"]].append(l.strip())
     by = {v: {lb: L[len(L) // 2] for lb, L in d.items()} for v, d in by.items()}
     avail = collections.Counter(lb for v in by for lb in by[v]); cnt = collections.Counter(base); pick = []
     while len(pick) < a.add_n:
@@ -713,10 +716,15 @@ def stage_plan_add():
         if not c:
             break
         _, _, v, lb = min(c); pick.append(by[v].pop(lb)); cnt[lb] += 1
-    pick = sorted(pick); open(f0, "w").write("\n".join(pick) + "\n"); open(P("work", "add_pick.txt"), "w").write("\n".join(pick) + "\n")
-    summ = dict(add=len(pick), cand=sum(1 for l in open(fc) if l.strip()), scenes=len({p.split("/")[1] for p in pick}), base=dict(base.most_common()), combined=dict(cnt.most_common()))
-    json.dump(summ, open(P("plan_add_summary.json"), "w"), indent=1, ensure_ascii=False)
-    log(f"plan_add {len(pick)} / 후보 {summ['cand']} · 장면 {summ['scenes']} · 합계 분포 " + json.dumps(summ["combined"], ensure_ascii=False))
+    pick = sorted(pick)
+    for od in outs:
+        pk = [p for p in pick if home[p.split("/")[1]] == od]; os.makedirs(f"{od}/work", exist_ok=True)
+        open(f"{od}/corpus/seg_list_dynpose_test.txt", "w").write("\n".join(pk) + "\n"); open(f"{od}/work/add_pick.txt", "w").write("\n".join(pk) + "\n")
+        summ = dict(add=len(pk), add_all=len(pick), joint=outs, cand=sum(1 for l in open(f"{od}/corpus/seg_list_dynpose_test_cand.txt") if l.strip()), scenes=len({p.split("/")[1] for p in pk}),
+                    base=dict(base.most_common()), combined=dict(cnt.most_common()))
+        json.dump(summ, open(f"{od}/plan_add_summary.json", "w"), indent=1, ensure_ascii=False)
+        log(f"plan_add {od}: {len(pk)} 세그 · 장면 {summ['scenes']}")
+    log(f"plan_add 합계 {len(pick)} · 합계 분포 " + json.dumps(dict(cnt.most_common()), ensure_ascii=False))
 
 
 def stage_relab_table():
@@ -814,7 +822,7 @@ if __name__ == "__main__":
     ap.add_argument("--vlm_model", default="Qwen/Qwen3-VL-30B-A3B-Instruct")
     ap.add_argument("--T", type=int, default=30); ap.add_argument("--Ts", type=int, default=15); ap.add_argument("--cap", type=int, default=3); ap.add_argument("--nnew", type=int, default=100)
     ap.add_argument("--exclude_select", default=""); ap.add_argument("--pools", default="P0,P1,P2")
-    ap.add_argument("--base_out", default="/data1/cympyc1785/data/r998_rc_first49_x600"); ap.add_argument("--add_n", type=int, default=450)   # [R1030] plan_add   # [R1030] rc 확장: 쓴 장면 빼고 P2 만 (기본값이면 예전 그대로)
+    ap.add_argument("--base_out", default="/data1/cympyc1785/data/r998_rc_first49_x600"); ap.add_argument("--add_n", type=int, default=450); ap.add_argument("--joint_out", default="")   # [R1030] plan_add   # [R1030] rc 확장: 쓴 장면 빼고 P2 만 (기본값이면 예전 그대로)
     ap.add_argument("--pantilt", action="store_true", default=True); ap.add_argument("--no_pantilt", dest="pantilt", action="store_false")
     ap.add_argument("--pivot_guard", action="store_true", default=True); ap.add_argument("--no_pivot_guard", dest="pivot_guard", action="store_false")
     ap.add_argument("--gt_video", action="store_true"); ap.add_argument("--api", default="http://127.0.0.1:22011/v1"); ap.add_argument("--llm_port", default="22111")

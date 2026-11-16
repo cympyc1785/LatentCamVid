@@ -41,9 +41,21 @@ def one(job):
     if osp.isfile(dst) and not a.overwrite:
         return v, "skip"
     try:
-        z = np.load(f"{a.corpus}/dynpose/{v}/da3/target_track.npz", allow_pickle=True)
+        z = np.load(f"{a.corpus}/dynpose/{v}/da3/{a.track_file}", allow_pickle=True)
         aids = sorted({str(x) for x in z["anchor_id"]})
-        nodes = {n["id"]: n for n in json.load(open(f"{G}/{v}/scene_graph.json"))["nodes"]}
+        nodes = {n["id"]: n for n in json.load(open(f"{a.graph}/{v}/scene_graph.json"))["nodes"]} if osp.isfile(f"{a.graph}/{v}/scene_graph.json") else {}
+        for aid in aids:   # [R1033] 추적 파일에 graph_root 가 있으면 그 root 의 노드 (v6 = v5·v5nd 섞임) — 없으면 예전 G 그대로
+            tp = f"{a.trk}/{v}__{aid}.npz"
+            if osp.isfile(tp):
+                gr = str(np.load(tp)["graph_root"]) if "graph_root" in np.load(tp).files else ""
+                if gr:
+                    nodes[aid] = {n["id"]: n for n in json.load(open(f"/data1/cympyc1785/LatentCamVid/camera_generation/dataset/{gr}/{v}/scene_graph.json"))["nodes"]}[aid]
+        if a.stat_graph and not all(x in nodes for x in aids):   # stat anchor 노드: 추적이 없으니 graph root 를 차례로 찾는다
+            for gr in a.stat_graph.split(","):
+                f = f"/data1/cympyc1785/LatentCamVid/camera_generation/dataset/{gr}/{v}/scene_graph.json"
+                if osp.isfile(f):
+                    for n in json.load(open(f))["nodes"]:
+                        nodes.setdefault(n["id"], n)
         d = load_depths(f"{E}/{v}/depths", dtype=np.float16, desc=None).astype(np.float32)
         sky = np.asarray(load_masks(f"{E}/{v}/sky_mask", desc=None)).astype(bool)
         Cw, K = load_cameras(f"{E}/{v}/cameras.npz"); Cw, K = np.asarray(Cw, float), np.asarray(K, float)
@@ -56,7 +68,7 @@ def one(job):
         node = nodes.get(aid)
         if node is None:
             src.append("no_node"); continue
-        M = gt_masks(v, node, T, H, W); tp = f"{TRK}/{v}__{aid}.npz"
+        M = gt_masks(v, node, T, H, W); tp = f"{a.trk}/{v}__{aid}.npz"
         if osp.isfile(tp):
             t = np.load(tp); xy, vis = t["tr2d"][:T], t["vis"][:T].astype(bool)       # (T,N,2) 픽셀 (recon 해상도)
             N = min(P, xy.shape[1]); xy, vis = xy[:, :N], vis[:, :N]; src.append("cotracker")
@@ -87,8 +99,11 @@ if __name__ == "__main__":
     ap.add_argument("--workers", type=int, default=24)
     ap.add_argument("--videos", default="")
     ap.add_argument("--overwrite", action="store_true")
+    ap.add_argument("--trk", default=TRK); ap.add_argument("--graph", default=G); ap.add_argument("--track_file", default="target_track.npz")   # [R1033] v6: cotracker_v6_r1033 · target_track_oc.npz
+    ap.add_argument("--stat_graph", default="")   # [R1033] 예: out_dynpose_v5nd,out_dynpose_v5 — stat anchor 노드 찾을 root 순서 (빈 값 = 예전)
+    ap.add_argument("--seg_list", default="")     # [R1033] 영상 목록을 이 seg list 들 (쉼표) 에서 (빈 값 = corpus/dynpose 전체)
     a = ap.parse_args()
-    vids = [x for x in a.videos.split(",") if x] or sorted(os.listdir(f"{a.corpus}/dynpose"))
+    vids = [x for x in a.videos.split(",") if x] or (sorted({l.split("/")[1] for f in a.seg_list.split(",") for l in open(f) if l.strip()}) if a.seg_list else sorted(os.listdir(f"{a.corpus}/dynpose")))
     from multiprocessing import Pool
     bad = 0
     with Pool(a.workers) as p:

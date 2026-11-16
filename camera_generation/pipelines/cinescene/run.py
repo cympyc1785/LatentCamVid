@@ -422,7 +422,7 @@ def stage_plan_add():
     L2 = _lab2(rows)
     for r in rows:
         r["label"], r["why"] = L2[r["cell"]]
-    s2 = [dict(o, sel_label=[L2[f"{o['scene']}#{c}"][0] for c in o["tgts"]]) for o in sel]
+    s2 = [dict(o, sel_label=[L2.get(f"{o['scene']}#{c}", (l0, ""))[0] for c, l0 in zip(o["tgts"], o["sel_label"])]) for o in sel]   # [R1031] 실패 장면 (bad) 은 근사 라벨 그대로 (선정에서는 빠짐)
     json.dump(s2, open(RX.P("select_relabel2.json"), "w"), indent=1)
     by = collections.defaultdict(dict)
     for r in rows:

@@ -400,6 +400,49 @@ def stage_plan_fill():
     RX.log(f"plan_fill 새 {len(new)} → 합계 {summ['total']} · 장면당 {summ['seg_per_scene']} · 새 분포 " + json.dumps(summ["new_dist"], ensure_ascii=False))
 
 
+def stage_plan_add():
+    """[R1030 x1050] 확장분 폴더 (--out, plan --exclude_select 로 만든 새 장면 후보 전부) 의 후보 카메라에 relabel2 규칙 (_lab2) 을 붙이고,
+    기존 세트 (--base_relabel, 예 x600 select_relabel2.json) label 분포에 더해 '희귀 label 먼저' 로 --add_n 개를 고른다 (plan_fill 과 같은 순서 규칙, 장면당 label 하나).
+    쓰는 것: <out>/select_relabel2.json (후보 전부, sel_label = relabel2 — relab --label_src relabel2 입력) · work/add_pick.txt (dynpose/<s>/<k>) · plan_add_summary.json · work/add_cand.tsv.
+    select.json · corpus 는 안 바꾼다 (corpus 는 후보 전부로 만들고, 고른 세그만 생성·채점)."""
+    import csv
+    sel = json.load(open(RX.P("select.json"))); st = {r["sid"]: r for r in json.load(open(f"{O}/work/stats.json"))["scenes"]}; bad = RX.failed()
+    base = collections.Counter(l for o in json.load(open(a.base_relabel)) for l in o["sel_label"])
+    rows = []
+    for o in sel:
+        if o["scene"] in bad:
+            continue
+        mv = {c["cam"]: c["move"] for c in st[o["scene_id"]]["cams"]}
+        for k, (c, ap_) in enumerate(zip(o["tgts"], o["sel_label"]), 1):
+            rows.append(dict(scene=o["scene"], scene_id=o["scene_id"], src_cam=o["src"], tgt_cam=c, approx=ap_, move=mv[c], cell=f"{o['scene']}#{c}", k=k, tgt_video=MSD.vid_path(o, c)))
+    L2 = _lab2(rows)
+    for r in rows:
+        r["label"], r["why"] = L2[r["cell"]]
+    s2 = [dict(o, sel_label=[L2[f"{o['scene']}#{c}"][0] for c in o["tgts"]]) for o in sel]
+    json.dump(s2, open(RX.P("select_relabel2.json"), "w"), indent=1)
+    by = collections.defaultdict(dict)
+    for r in rows:
+        if r["label"] not in ("static", "static_hold"):
+            by[r["scene"]].setdefault(r["label"], []).append(r)
+    by = {sc: {lb: sorted(L, key=lambda r: r["move"])[len(L) // 2] for lb, L in d.items()} for sc, d in by.items()}
+    avail = collections.Counter(lb for sc in by for lb in by[sc]); cnt = collections.Counter(base); pick = []
+    while len(pick) < a.add_n:
+        c = [(cnt[lb], avail[lb], sc, lb) for sc in by for lb in by[sc]]
+        if not c:
+            break
+        _, _, sc, lb = min(c); pick.append(by[sc].pop(lb)); cnt[lb] += 1
+    new = [f"dynpose/{r['scene']}/{r['k']}" for r in pick]
+    open(RX.P("work", "add_pick.txt"), "w").write("\n".join(sorted(new)) + "\n")
+    with open(RX.P("work", "add_cand.tsv"), "w", newline="") as f:
+        w = csv.writer(f, delimiter="\t"); w.writerow(["scene", "k", "tgt", "approx", "relabel2", "move", "picked", "why"]); P_ = {id(r) for r in pick}
+        for r in rows:
+            w.writerow([r["scene"], r["k"], r["tgt_cam"], r["approx"], r["label"], r["move"], int(id(r) in P_), r["why"]])
+    summ = dict(add=len(new), cand=len(rows), scenes=len({r["scene"] for r in pick}), add_dist=dict(collections.Counter(r["label"] for r in pick).most_common()),
+                base=dict(base.most_common()), combined=dict(cnt.most_common()), args=dict(add_n=a.add_n, base_relabel=a.base_relabel))
+    json.dump(summ, open(RX.P("plan_add_summary.json"), "w"), indent=1, ensure_ascii=False)
+    RX.log(f"plan_add {len(new)} / 후보 {len(rows)} · 합계 분포 " + json.dumps(summ["combined"], ensure_ascii=False))
+
+
 def stage_oc_refresh():
     """[cs600] sotagap prep 은 target_track_oc / subject_box_oc 가 있으면 건너뛴다 → key 가 늘어난 장면만 같은 식 (aim = --prompts 대신 prompts_v2_relab.json, 값은 같음) 으로 다시 쓴다."""
     n = 0
@@ -481,7 +524,8 @@ def _sota_tag_setup():
     RX._sg = _sg
 
 LOCAL = dict(prep=stage_prep, stats=stage_stats, plan=stage_plan, serve=stage_serve, sota=stage_sota, relab=stage_relab, inviewq=stage_inviewq, inview_merge=stage_inview_merge,
-             plan_fill=stage_plan_fill, oc_refresh=stage_oc_refresh, ours_add=stage_ours_add, tag_text=stage_tag_text, gdrel_add=stage_gdrel_add)   # [cs600]
+             plan_fill=stage_plan_fill, oc_refresh=stage_oc_refresh, ours_add=stage_ours_add, tag_text=stage_tag_text, gdrel_add=stage_gdrel_add,   # [cs600]
+             plan_add=stage_plan_add)   # [R1030]
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
@@ -506,6 +550,7 @@ if __name__ == "__main__":
     ap.add_argument("--inv_arms", default="ours_s42,static,gt"); ap.add_argument("--inv_chunks", type=int, default=2)
     # [cs600] 541 → 600 채우기 · 600 채점 (기본값이면 예전 동작 그대로)
     ap.add_argument("--fill_cap", type=int, default=4); ap.add_argument("--fill_n", type=int, default=59)
+    ap.add_argument("--base_relabel", default="/data1/cympyc1785/data/cs_first49_x600/select_relabel2_600.json"); ap.add_argument("--add_n", type=int, default=450)   # [R1030] plan_add
     ap.add_argument("--exclude_select", default="")   # [R1030] plan 에서 뺄 장면 (select.json 경로), 비우면 예전 그대로
     ap.add_argument("--sota_tag", default="")      # 예 _n600: 채점 폴더·tagclatr 접두사·표 폴더에 붙는 이름 (비우면 예전 그대로)
     ap.add_argument("--job_pre", default=""); ap.add_argument("--inv_prio", type=int, default=15); ap.add_argument("--inv_mem", type=int, default=14)

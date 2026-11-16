@@ -75,6 +75,7 @@
 - `camera_generation/registry/` (models.json · results.json · README): SOTA 표 행 → ckpt·설정, 세트×행 칸 → 예측·채점·표 출처와 최신 판정 (표준화 6·7번).
 
 ### Fixed
+- `cinescene plan_add`: 장면 그래프 실패 장면이 있으면 select_relabel2 생성 중 KeyError → 그 장면은 근사 라벨 그대로 (선정에서는 빠짐).
 - `scenecap` vLLM 기동: vllm env bin 을 PATH 에 (ninja 없음 오류).
 - `ms5/xset.py` csx·rcx: r1002 호출을 `camera_generation/pipelines/r1002/run.py` 로 (예전 tmp 사본엔 csx·rcx 없음). 기존 세트는 그대로 tmp 사본.
 - `ms5/xset.py` csx: release tag 문장이 필요 없는 arm (Ours·E.T. A+OBB·GenDoP 영상·VLM+fitting·GT·Source) 은 sota (E.T./GenDoP release) 를 기다리지 않고 바로 seed 생성 (GPU 유휴 방지).

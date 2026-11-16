@@ -18,6 +18,34 @@ from multiprocessing import Pool
 DEF_CORPUS = "/data1/cympyc1785/data/DynPose-LBM/latentcam_dynpose_v5f_all"
 
 
+def preset_class(name):
+    """preset -> static / free-moving / subject-centric (상호배타).
+
+    기준은 `lbm/presets.py` 두 곳이다 — 이름(`track_` 접두사)이 **아니다**:
+      · static        = `STATIC_PRESETS` (자체 이동 성분 0 → `fit_hole_ladder` 가 τ 이분법을 건너뜀)
+      · 나머지는 aim  = `PRESETS[name][1]`, D127 "판정 기준은 이름이 아니라 aim 이 look_at 인가"
+                        (`free` = free-moving / `look_at` = subject-centric = object-centric)
+    """
+    import sys
+    root = osp.dirname(osp.dirname(osp.abspath(__file__)))   # camera_generation/dataset
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    try:
+        from lbm.presets import PRESETS, STATIC_PRESETS, resolve_preset
+    except Exception as e:
+        if not getattr(preset_class, "_warned", False):
+            print(f"  [warn] lbm.presets 를 못 읽어 분류를 건너뛴다: {e}")
+            preset_class._warned = True
+        return None
+    if name in STATIC_PRESETS:
+        return "static"
+    try:
+        aim = PRESETS[resolve_preset(name, None)][1]
+    except Exception:
+        return None
+    return "free-moving" if aim == "free" else "subject-centric"
+
+
 def load_video(args):
     corpus, vid = args
     p = osp.join(corpus, "dynpose", vid, "da3", "prompts.json")
@@ -80,6 +108,19 @@ def summarize(name, segs, meta, preset_top=15):
             acc = sorted(acc)
             q = lambda f: acc[min(int(f*len(acc)), len(acc)-1)]
             print(f"  {lbl:22s} median {q(.5):.4f}   p10 {q(.1):.4f}   p90 {q(.9):.4f}   n={len(acc):,}")
+    cls = Counter()
+    cls_presets = defaultdict(set)
+    for p, c in preset.items():
+        k = preset_class(p)
+        if k:
+            cls[k] += c
+            cls_presets[k].add(p)
+    if cls:
+        print(f"\n  분류 (static / free-moving / subject-centric)")
+        for k in ("static", "free-moving", "subject-centric"):
+            if k in cls:
+                print(f"     {k:18s} preset {len(cls_presets[k]):3d} 종   {cls[k]:8,}  ({cls[k]/tot*100:5.2f}%)")
+
     top = preset.most_common() if preset_top <= 0 else preset.most_common(preset_top)
     head = f"전체 {len(preset)} 종" if preset_top <= 0 else f"상위 {preset_top} (전체 {len(preset)} 종)"
     print(f"\n  preset {head}")

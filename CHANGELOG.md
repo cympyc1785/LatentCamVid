@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- `mspost --set cs|rc --add_set csx|rcx --stage merge1050`: 기존 600 의 seed 별 steer·J3 후 세그 결과 (sw/m/<행>) 에 확장분 450 을 swap_scores 로 세그 추가 → x1050 표 (`<set>1050_post{,_vlmfit}.csv`) + APD n 가중 평균 (`<set>1050_diversity_pos.csv`). 기존·확장분 결과는 읽기만 (R1030).
 - steer 단계 확장분 세트 csx·rcx (R1030): `mspost --set csx|rcx` (최소 segswap config, pm3 제외, J3 seed 42 도 새로, `--part all`) · `camsteer` (`rccs_paths_x.json` 별도 경로 파일 · XFARMS csx · use_x · GPU 0~5) · `gj3 --data csx|rcx` (XB 등, xprep 한 실행, xgcache 는 그 세트만). 기존 rc·cs·v6·tru 동작 그대로.
 - `pipelines/r998/run.py --stage plan_add` (`--base_out` `--add_n`): ReCam 확장분 후보 (relab 라벨) 에서 x600 분포에 더해 희귀 label 먼저 `--add_n` 개를 골라 corpus 목록을 바꾼다 (원 후보 목록은 `_cand.txt` 로 보존, R1030).
 - 확장분 세트 `csx`·`rcx` (R1030 CineScene·ReCam x1050): `ms5/xset.py` (SETS·ARMS·EXIST·의존 `CSX_AFTER`, 세그 = 확장분 corpus 목록, GPU 0123+45) · `ms5/run.py --set csx|rcx` · `etss300`·`gdv54` (`SETX` + `bs()` 로 cs·rc 규약 공유) · `r1002 --data csx|rcx`. 기존 rc·cs·tru·v6 동작은 그대로.

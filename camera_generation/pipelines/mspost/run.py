@@ -423,6 +423,76 @@ def post_v6():
         raise SystemExit(4)
     _run_segswap(seed_config_v6(a.seed))
 
+# ---------------------------------------------------------------- [R1030] x1050 = 기존 세트 (--set cs|rc) seed 별 병합 + 확장분 (--add_set csx|rcx) 세그 추가
+def st_merge1050():
+    """이 코드가 답하는 질문: 기존 600 (steer·J3 후 seed 별 merged 세그 결과) 에 확장분 450 을 세그 단위로 더하면 x1050 multi-seed 표는 얼마인가?
+    seed·행마다 swap_scores --jobs (clatr·tag = preds.npy 세그 추가 → eval_only 재집계, coll·box·inv = csv 행 추가, arm 라벨은 기존 쪽으로) → <W>/x1050/s<s>/merged.json
+    → results/20261114_multiseed/<set>1050_post{,_vlmfit}.csv. 기존·확장분 m/ 폴더는 읽기만."""
+    sys.path.insert(0, f"{LC}/scripts/eval"); add = a.add_set; SW = f"{LC}/scripts/eval/swap_scores.py"
+    XA = _load("xset_add", f"{PIPE}/ms5/xset.py"); cor = {a.set: f"{XS().S['B']}/corpus", add: f"{XA.SETS[add]['B']}/corpus"}
+    pr = {a.set: XS().S["prompts"], add: XA.SETS[add]["prompts"]}; _aim = {}
+    def aim(n):
+        if n not in _aim:
+            v, k = n[len("dynpose_"):].rsplit("_", 1)
+            for st in (a.set, add):
+                p = f"{cor[st]}/dynpose/{v}/da3/{pr[st]}"
+                if os.path.isfile(p):
+                    _aim[n] = J(p)[k].get("aim", "look_at"); break
+            else:
+                _aim[n] = "look_at"
+        return _aim[n]
+    Mn = lambda xs: (sum(xs) / len(xs)) if xs else None
+    pc = lambda v: "-" if v is None else f"{100 * v:.2f}"; f4 = lambda v: "-" if v in (None, "") else f"{float(v):.4f}"
+    keys = [x + "_st" for x in BASE_ARMS if x != "pm3"] + ["j3"]; lab_of = {x + "_st": LABEL[x] for x in BASE_ARMS}; lab_of["j3"] = LABEL["j3"]
+    per = {}
+    for s in SEEDS:
+        b0, a0, o0 = W(f"s{s}", "sw", "m"), f"{O}/{add}/s{s}/sw/m", W("x1050", f"s{s}", "m"); jobs = []; plan = {}
+        for k in keys:
+            if not (os.path.isdir(f"{b0}/{k}") and os.path.isdir(f"{a0}/{k}")):
+                log(f"merge1050 s{s} {k}: 없음 (base {os.path.isdir(f'{b0}/{k}')} add {os.path.isdir(f'{a0}/{k}')})"); continue
+            q = f"{o0}/{k}"; os.makedirs(q, exist_ok=True); plan[k] = q
+            for kind in ("clatr", "tag"):
+                jobs.append(dict(mode="clatr", base=f"{b0}/{k}/{kind}/preds.npy", add=[f"{a0}/{k}/{kind}/preds.npy"], drop="", out=f"{q}/{kind}"))
+            for kind, key in (("coll", "entry"), ("box", "name"), ("inv", "name")):
+                bf, af = f"{b0}/{k}/{kind}.csv", f"{a0}/{k}/{kind}.csv"; br = list(csv.DictReader(open(bf))); blab = br[0]["arm"] if br else ""
+                ar = [dict(r, arm=blab) for r in csv.DictReader(open(af))]; ab = f"{q}/{kind}_add.csv"
+                with open(ab, "w", newline="") as fh:
+                    if ar:
+                        w = csv.DictWriter(fh, fieldnames=list(ar[0].keys())); w.writeheader(); w.writerows(ar)
+                jobs.append(dict(mode="csv", base=bf, add=[ab] if ar else [], key=key, drop="", out=f"{q}/{kind}.csv"))
+        jf = f"{o0}/jobs.json"; os.makedirs(o0, exist_ok=True); json.dump(jobs, open(jf, "w"), indent=1)
+        rc = subprocess.call([PL, SW, "--jobs", jf, "--workers", "4"], cwd=LC, env={**os.environ, "CUDA_VISIBLE_DEVICES": a.gpu},
+                             stdout=open(f"{o0}/swap.log", "w"), stderr=subprocess.STDOUT); log(f"merge1050 s{s} swap rc={rc}")
+        res = {}
+        for k, q in plan.items():
+            c = {kk[4:] if kk.startswith("val/") else kk: v for kk, v in J(f"{q}/clatr/metrics.json", {}).items()}; t = {kk[4:] if kk.startswith("val/") else kk: v for kk, v in J(f"{q}/tag/metrics.json", {}).items()}
+            ce = [r for r in csv.DictReader(open(f"{q}/coll.csv")) if not r.get("error")]
+            iv = {r["name"]: float(r["inview_mean"]) for r in csv.DictReader(open(f"{q}/inv.csv")) if r["inview_mean"] not in ("", "None", "nan")}
+            res[lab_of[k]] = dict(n=J(f"{q}/clatr/swap_info.json", {}).get("total", "-"), FD=f4(c.get("clatr/fcd")), Cov=f4(c.get("clatr/coverage")), Tag=f4(t.get("clatr/clatr_score")),
+                                  F1=f4(c.get("captions/fscore")), esdf_all=pc(Mn([float(r["coll_any"]) for r in ce])), esdf_static=pc(Mn([float(float(r["coll_static_frac"]) > 0) for r in ce])),
+                                  esdf_dyn=pc(Mn([float(float(r["coll_dyn_frac"]) > 0) for r in ce])), sif_sc=pc(Mn(list(iv.values()))),
+                                  sif_la=pc(Mn([v for n, v in iv.items() if aim(n) == "look_at"])), n_coll=len(ce), n_inv=len(iv), key=k)
+        json.dump(res, open(W("x1050", f"s{s}", "merged.json"), "w"), indent=1, ensure_ascii=False); per[s] = res; log(f"merge1050 s{s} {json.dumps({l: v['n'] for l, v in res.items()}, ensure_ascii=False)}")
+    K = [("FD", "FD ↓"), ("Cov", "Coverage ↑"), ("Tag", "CLaTr-Tag ↑"), ("F1", "F1 ↑"), ("esdf_all", "ESDF all"), ("esdf_static", "ESDF static"), ("esdf_dyn", "ESDF dyn"),
+         ("sif_sc", "SiF visible (sc) ↑"), ("sif_la", "SiF visible (look_at) ↑")]
+    for of_, labs in ((f"{RES}/{a.set}1050_post.csv", [LABEL[x] for x in ("et_rel", "et_ss300", "gd_rel", "gdv54")] + [LABEL["j3"]]), (f"{RES}/{a.set}1050_post_vlmfit.csv", [LABEL["vlmfit"]])):
+        _table(per, labs, K, of_)
+    json.dump({str(s): per[s] for s in SEEDS}, open(f"{RES}/{a.set}1050_post_per_seed.json", "w"), indent=1, ensure_ascii=False)
+    # APD (camera space) = 세그 평균 → 두 세트 n 가중 평균 (divmetrics.aggregate 가 세그 단순 평균이라 정확)
+    da, db = J(f"{RES}/{a.set}_diversity_pos.json", {}).get("res", {}), J(f"{RES}/{add}_diversity_pos.json", {}).get("res", {}); out = {}
+    for x in DIV_ARMS[add]:
+        u, v = da.get(x), db.get(x)
+        if not (u and v): continue
+        na, nb = u.get("n_pos", 0), v.get("n_pos", 0); w_ = lambda k: (u[k] * na + v[k] * nb) / (na + nb) if (na + nb) and u.get(k) is not None and v.get(k) is not None else None
+        out[x] = dict(n=na + nb, apd_pos_S=w_("apd_pos_S"), apd_rot_deg=w_("apd_rot_deg"), var_pos_S2=w_("var_pos_S2"), var_rot_deg2=w_("var_rot_deg2"))
+    json.dump(dict(res=out, how=f"{a.set} ({RES}/{a.set}_diversity_pos.json) + {add} n 가중 평균"), open(f"{RES}/{a.set}1050_diversity_pos.json", "w"), indent=1)
+    with open(f"{RES}/{a.set}1050_diversity_pos.csv", "w", newline="") as fh:
+        w = csv.writer(fh); w.writerow(["arm", "n", "APD pos/S", "APD rot (deg)", "Var pos/S²", "Var rot (deg²)"])
+        for x, v in out.items():
+            w.writerow([x, v["n"]] + [("-" if v[k] is None else f"{v[k]:.6f}") for k in ("apd_pos_S", "apd_rot_deg", "var_pos_S2", "var_rot_deg2")])
+    log(f"merge1050 APD → {RES}/{a.set}1050_diversity_pos.csv")
+
+
 # ---------------------------------------------------------------- table
 def st_table():
     K = [("FD", "FD ↓"), ("Cov", "Coverage ↑"), ("Tag", "CLaTr-Tag ↑"), ("F1", "F1 ↑"), ("esdf_all", "ESDF all"), ("esdf_static", "ESDF static"), ("esdf_dyn", "ESDF dyn"),
@@ -801,7 +871,7 @@ def st_divpos():
     log(f"divpos → {RES}/{a.set}_diversity_pos.csv"); print(open(f"{RES}/{a.set}_diversity_pos.csv").read())
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(); ap.add_argument("--set", required=True, choices=["rc", "cs", "v6", "tru", "csx", "rcx"]); ap.add_argument("--stage", required=True); ap.add_argument("--seed", type=int, default=42)
+    ap = argparse.ArgumentParser(); ap.add_argument("--set", required=True, choices=["rc", "cs", "v6", "tru", "csx", "rcx"]); ap.add_argument("--add_set", default=""); ap.add_argument("--stage", required=True); ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--gpu", default="1"); ap.add_argument("--gpus", default=""); ap.add_argument("--shard", type=int, default=0); ap.add_argument("--nshard", type=int, default=1)
     ap.add_argument("--cstage", default="full"); ap.add_argument("--arm", default="ours"); ap.add_argument("--seeds", default=""); ap.add_argument("--farms", default=""); ap.add_argument("--dry", action="store_true")
     a = ap.parse_args(); a.seeds_list = [int(x) for x in a.seeds.split(",") if x]

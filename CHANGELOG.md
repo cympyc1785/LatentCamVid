@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- `camera_generation/pipelines/scenecap/run.py`: CineSync 영상마다 `scene_caption.json` (장면 설명). WorldTraj DynamicVerse 기존 캡션을 연결하고, 없는 영상만 같은 프롬프트 (batch_process_scene_caption.py caption_prompt 원문) 로 로컬 Qwen3-VL 생성 (src 에 출처·프레임 수 기록).
 - `r998/run.py --exclude_select` 쉼표로 여러 select (R1031 ReCam x2100: x600 + 확장분 1 둘 다 제외).
 - `cinescene/run.py --graph_workers N`: prep (--prep_retry) 의 장면 그래프 생성을 N 장면 병렬 (기본 1 = 예전 순차). R1031 x2100 325 장면.
 - `cinescene/run.py`: `--exclude_select`·`--base_relabel` 가 쉼표로 여러 파일 (R1031 x2100: x600 + 확장분 둘 다 빼고 · 둘 다 분포 기준).

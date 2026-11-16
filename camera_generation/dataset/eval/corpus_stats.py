@@ -128,11 +128,17 @@ def summarize(name, segs, meta, preset_top=15):
                 stat[k] += c
                 stat_presets[k].add(p)
     if cls:
-        print(f"\n  분류 (lbm/preset_groups.is_object_centric)")
+        # 상호배타 3분류: static(STATIC_PRESETS)을 먼저 떼고 나머지를 is_object_centric 으로 가른다.
+        print(f"\n  분류 (static / free-moving / subject-centric)")
+        ns = sum(stat.values())
+        print(f"     {'static':18s} preset {sum(len(v) for v in stat_presets.values()):3d} 종   {ns:8,}  ({ns/tot*100:5.2f}%)"
+              f"   [free {stat['free-moving']:,} / subject {stat['subject-centric']:,}]")
         for k in ("free-moving", "subject-centric"):
             if k in cls:
-                ex = (f"   그중 static {len(stat_presets[k])} 종 {stat[k]:,}" if stat[k] else "")
-                print(f"     {k:18s} preset {len(cls_presets[k]):3d} 종   {cls[k]:8,}  ({cls[k]/tot*100:5.2f}%){ex}")
+                n, np_ = cls[k] - stat[k], len(cls_presets[k]) - len(stat_presets[k])
+                print(f"     {k:18s} preset {np_:3d} 종   {n:8,}  ({n/tot*100:5.2f}%)")
+        print(f"     (static 포함 2분류: free-moving {cls['free-moving']:,} / "
+              f"subject-centric {cls['subject-centric']:,} — lbm/preset_groups 기준)")
 
     top = preset.most_common() if preset_top <= 0 else preset.most_common(preset_top)
     head = f"전체 {len(preset)} 종" if preset_top <= 0 else f"상위 {preset_top} (전체 {len(preset)} 종)"

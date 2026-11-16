@@ -28,8 +28,9 @@ Follows [Keep a Changelog](https://keepachangelog.com/).
   같이 찍는다. 판정은 **`lbm/preset_groups.is_object_centric` 에 위임**한다 (단일 출처 —
   사용자 11-03 "진짜 subject 위치가 영향을 주는지를 기준으로" · "B 도 free-moving").
   v6_full 합: free-moving 25 종 28,845 (40.08%) / subject-centric 51 종 43,119 (59.92%),
-  후자는 look_at 32 종 35,212 + 비-look_at 19 종 7,907 로 갈린다. `STATIC_PRESETS` 4 종
-  (4,573)은 직교하는 축이라 각 분류 옆에 겹침만 표시한다.
+  후자는 look_at 32 종 35,212 + 비-look_at 19 종 7,907 로 갈린다. 출력은 `STATIC_PRESETS` 4 종
+  (4,573)을 먼저 뗀 **상호배타 3분류** — static 4 종 4,573 (6.35%) / free-moving 24 종 27,670
+  (38.45%) / subject-centric 48 종 39,721 (55.20%) — 로 찍고, static 을 녹인 2분류를 괄호에 같이 둔다.
   (초판은 `presets.py` 의 `aim` 으로 갈라 `track_pedestal_up_dolly_in` 류 19 종 7,907 세그를
   free-moving 으로 잘못 넣었다 — 기존 분류기를 grep 하지 않은 탓이고, 같은 커밋에서 정정했다.)
   실측: v6_full train+test 71,964 세그 / 영상 11,329 / **preset 76 종**

@@ -80,7 +80,7 @@ env: 채점은 `vista4d`, CLaTr-Tag 는 `latentcam`. job 은 gpuq 에 (`tmp/gpuq
 | 자릿수 | FD · CLaTr(-Tag) · ESDF · SiF **소수 2 자리**, Cov · F1 · APD **4 자리** |
 | 단위 | 충돌률·SiF 는 **%** (×100). FD·Cov·F1·CLaTr 는 원 값 |
 | 집계 | 세그 평균 (median 대표값 안 씀). SiF 는 세그 내 프레임 평균 → 세그 평균 |
-| CLaTr 잠재 | 평균 μ (`sample_mean=true`) 가 11-14 부터 기본 — 기본값 최종 결정은 사용자 대기. 원 코드 검토 (11-18): **E.T. (DIRECTOR `src/evaluate.py`)** = μ (`configs/diffuser/clatr/temos.yaml sample_mean: true`) + seed 고정 · **GenDoP (`evaluate/CLaTr` `src.extraction`)** = 재매개 샘플 1 회 (sample_mean 미지정 → False, config `seed: 42` 는 어디서도 안 씀 → 실행마다 다름) · **WorldDirector (SCVideo `main/evaluate/CLaTr`)** = GenDoP 와 같은 코드 (출력 경로만 다름) → 샘플·seed 없음 |
+| CLaTr 잠재 | **무작위 샘플 1 회 (GenDoP·WorldDirector 공식과 같음) — 11-18 사용자 확정, 보고 표도 이 방식.** μ 는 `CLATR_MEAN=1` 일 때만 (재현 대조·diversity 부록). 원 코드 검토 (11-18): **E.T. (DIRECTOR `src/evaluate.py`)** = μ (`configs/diffuser/clatr/temos.yaml sample_mean: true`) + seed 고정 · **GenDoP (`evaluate/CLaTr` `src.extraction`)** = 재매개 샘플 1 회 (sample_mean 미지정 → False, config `seed: 42` 는 어디서도 안 씀 → 실행마다 다름) · **WorldDirector (SCVideo `main/evaluate/CLaTr`)** = GenDoP 와 같은 코드 (출력 경로만 다름) → 샘플·seed 없음 |
 | seed | 본 표 42 (GenDoP release·영상 = 0) |
 | 우선 확인 | 결과가 나오면 **충돌 (ESDF static·dyn) 과 SiF 먼저**, trade-off 언급 |
 | 원본 수치 | wandb·csv 원본 그대로 옮긴다. 임의 요약·반올림 변경 금지 |

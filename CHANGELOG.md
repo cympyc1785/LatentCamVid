@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Changed
+- 문서의 CLaTr 잠재 기본값을 **무작위 샘플 1 회** (GenDoP·WorldDirector 공식) 로 정정 — SPECS §4·§6 · evaluation.md (11-18 사용자 확정, 코드 기본은 11-15 부터 이미 샘플, μ 는 `CLATR_MEAN=1`).
 - 9 월판 하위 문서 5 개 (`camera_generation/{dataset/pipeline.md, dataset/USAGE.md, dataset/exec/USAGE.md, latentcam/pipeline.md, latentcam/train.md}`) 를 `_archive/docs_202609/` 로 이동, 참조 경로 갱신 (pipeline.md · train.md · Vista4D_USAGE.md). `CLAUDE.md` GPU 규칙 한 줄로 정리 (0~5 허용 · 6·7 금지 · 긴 학습 0~3). `.claude/watch.md` 를 지금 도는 것만 남기고 이전 행은 `.claude/_archive/watch_until_20261118.md` 로. `evaluation.md` 에 token ablation 표 위치·E.T./GenDoP/WorldDirector CLaTr 추출 방식 검토 결과 추가.
 
 ### Added

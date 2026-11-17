@@ -194,7 +194,7 @@
 
 > 이 섹션이 답하는 질문: "표의 각 열은 무엇을, 어떤 세그에서, 어떤 코드로 계산했고 단위는 무엇인가?"
 
-공통: 표 값 = 세그 값의 평균 (median 대표값 안 씀). **CLaTr 잠재 = 평균 (μ, `sample_mean=true`, 11-14 부터 `src/extraction` 기본)** — E.T. 평가 config (DIRECTOR diffuser/clatr/temos.yaml) 와 같다. **GenDoP 공식 (README `evaluate/CLaTr` src.extraction) 은 무작위 샘플 1 회 (seed 미적용)** — 11-15 확인, 11-14 에 'GenDoP 도 평균' 이라 쓴 것은 오류. 예전 (무작위 샘플, 실행마다 FD·Cov·F1 흔들림) 은 `CLATR_SAMPLE=1` 로만, 11-14 이전 표는 샘플 판. 충돌·SiF 는 % (×100), FD·Coverage·F1·CLaTr 은 원 값. 본 표 seed = 42 (GenDoP release·영상 = 0), multi-seed = 42·0·1.
+공통: 표 값 = 세그 값의 평균 (median 대표값 안 씀). **CLaTr 잠재 = 무작위 샘플 1 회 (GenDoP·WorldDirector 공식 추출과 같음, seed 미적용) — 2026-11-18 사용자 확정 "더 최근인 GenDoP, WorldDirector 를 따라가자", 보고 표는 이미 이 방식.** 코드 기본 (`main/evaluate/CLaTr/src/extraction.py`, 11-15 부터) 도 샘플이고, μ (`sample_mean=true`, E.T. 방식) 는 `CLATR_MEAN=1` 또는 `CLATR_EXTRA="+model.sample_mean=true"` 일 때만 — 재현 대조·diversity embedding 부록 (μ) 용. preds.npy 옆 `preds_meta.json` 의 `sample_mean` 으로 판을 구별한다. 충돌·SiF 는 % (×100), FD·Coverage·F1·CLaTr 은 원 값. 본 표 seed = 42 (GenDoP release·영상 = 0), multi-seed = 42·0·1.
 채점 드라이버 = `tmp/r878/run.py score` (CLaTr·ESDF·traj) + `dataset/eval/box_sif.py` + `tmp/r931/tagclatr.py` (CLaTr-Tag) + `dataset/eval/subject_inview.py` (SiF visible). 예측·지표 보존은 §3.
 
 | 열 | 정의 | 대상 세그 | 코드 |
@@ -247,7 +247,7 @@
 | 단일 seed 표 · 세그 교체/보충 | `pipelines/segswap/run.py --config configs/<set>.json` (바뀐 세그만 생성·steer·채점 → 기존 세그별 결과와 병합). config `split` = CineSync split, 시작 때 세그 집합이 split 과 같은지 확인 |
 | multi-seed (생성·pre 채점) | `pipelines/ms5/run.py --set v6|rc|cs|tru` (+ `ms5/xset.py`). 생성은 `SEG_TODO` (pred 없는 세그만). TRUMANS 채점은 `--stage scoreall` (모든 arm·seed 를 프로세스 하나 · 장면 영상당 한 번) · `--stage invall --part i --nparts n` (SiF visible, 영상 단위 조각, 모든 arm·seed) |
 | multi-seed (steer·J3 후 지표 · diversity) | `pipelines/mspost/run.py` (camsteer C25x4 · gj3 J3 seed 별, 6 행 표, diversity = camera space APD/Var `--stage divpos`) |
-| CLaTr 결정성 | CLaTr 추출은 기본이 잠재 **샘플링** 이라 같은 입력을 다시 돌려도 FD·Coverage·caption P/R/F 가 흔들린다 (50 세그 실측: FD 1411.99 vs 1402.76, F1 0.0339 vs 0.0393). 대조·diversity 는 `CLATR_EXTRA="+model.sample_mean=true"` (μ, 재현 동일) |
+| CLaTr 결정성 | CLaTr 추출은 기본이 잠재 **샘플링** (본 표 규약, 11-18 확정) 이라 같은 입력을 다시 돌려도 FD·Coverage·caption P/R/F 가 흔들린다 (50 세그 실측: FD 1411.99 vs 1402.76, F1 0.0339 vs 0.0393). 대조·diversity 는 `CLATR_EXTRA="+model.sample_mean=true"` (μ, 재현 동일) |
 | 처리량 | 모델 상주: arm 여러 개를 한 프로세스 (`swap_scores.py --jobs`, `clatr_score_dir.py` 여러 `label=dir`, tagclatr `--arms` 목록). CPU job 은 gpuq `mem_gb 0` (GPU 여유와 무관하게 올라감). GPU 유휴 판단은 `nvidia-smi pmon` SM% (query-gpu utilization 은 여기서 틀리게 나온다) |
 
 ---

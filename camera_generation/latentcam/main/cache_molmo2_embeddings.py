@@ -741,6 +741,56 @@ def main_vit_only(args):
           f'in {time.time() - t0:.0f}s', flush=True)
 
 
+def main_siglip2(args):
+    """`--siglip2 <ckpt>` (R1037): **순정 SigLIP2** (Molmo2 를 전혀 거치지 않음, 문장도 없음) 비전 인코더의
+    마지막 hidden (post-LN, 1152-d, 384 px → 27x27 patch) 을 프레임 안에서 pool x pool 평균 → 씬당 1파일
+    `{'emb': (T*pool*pool, 1152) fp16}`. 격자·키·파일 이름은 기존 video 캐시와 같아 하류는
+    `peav_video_cache_dir` · `video_latent_dim: 1152` · peav_text_cache null 만 바꾸면 된다.
+    `--vit_only` (Molmo2 체크포인트 안의 튜닝된 ViT) 와 달리 공개 SigLIP2 가중치 그대로다."""
+    import os
+    from transformers import AutoImageProcessor, AutoModel
+    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+    t0 = time.time()
+    proc = AutoImageProcessor.from_pretrained(args.siglip2)
+    vm = AutoModel.from_pretrained(args.siglip2, dtype=torch.bfloat16).vision_model.to(device).eval()
+    print(f'[load] SigLIP2 vision in {time.time() - t0:.1f}s ({args.siglip2})', flush=True)
+    items = collect(args.root, args.splits.split(','), args.seg_prefix)
+    scenes = {}
+    for it in items:
+        prev = scenes.setdefault(it['scene_key'], (it['chunk'], it['frame_idx']))
+        assert prev[1] == it['frame_idx'], f"{it['scene_key']}: frame_idx 가 세그먼트마다 다르다"
+    keys = sorted(scenes)[:args.limit_scenes] if args.limit_scenes else sorted(scenes)
+    if args.num_shards > 1:
+        keys = [k for i, k in enumerate(keys) if i % args.num_shards == args.shard_id]
+    print(f'[data] {len(items)} segments / {len(scenes)} scenes  [shard {args.shard_id}/{args.num_shards}: {len(keys)}]', flush=True)
+    makedirs(args.video_out, exist_ok=True)
+    ndone, nskip, t0 = 0, 0, time.time()
+    for n, sk in enumerate(keys):
+        vp = osp.join(args.video_out, f'{sk}.pt')
+        if args.skip_done and osp.exists(vp):
+            nskip += 1
+            continue
+        chunk, (s, e) = scenes[sk]
+        video = load_frames(args.root, chunk, int(s), int(e))
+        px = proc(images=list(video), return_tensors='pt')['pixel_values'].to(device, torch.bfloat16)
+        with torch.no_grad():
+            feat = vm(pixel_values=px).last_hidden_state               # (T, N, 1152)
+        T, N = feat.shape[:2]
+        side = int(round(N ** 0.5))
+        assert side * side == N and T == video.shape[0], f'{sk}: feat {tuple(feat.shape)}'
+        emb = pool_video(feat.reshape(T * N, -1).float(), torch.ones(T * N, dtype=torch.bool, device=device),
+                         T, side, args.video_pool)
+        tmp = f'{vp}.tmp.{os.getpid()}'
+        torch.save({'emb': emb.half().cpu(), 'frames': int(T),
+                    'meta': {'src': 'siglip2', 'ckpt': args.siglip2, 'side': side, 'pool': args.video_pool}}, tmp)
+        os.replace(tmp, vp)
+        ndone += 1
+        if n == 0 or ndone % 200 == 0:
+            print(f'[siglip2] {n + 1}/{len(keys)} done {ndone} skip {nskip}  '
+                  f'{(time.time() - t0) / max(ndone, 1):.2f}s/scene  emb {tuple(emb.shape)}', flush=True)
+    print(f'[siglip2] ALL DONE shard {args.shard_id}: wrote {ndone} skip {nskip} in {time.time() - t0:.0f}s', flush=True)
+
+
 def main(args):
     from transformers import AutoProcessor, AutoModelForImageTextToText
     global PROBE, TIMING
@@ -1179,6 +1229,8 @@ if __name__ == '__main__':
     p.add_argument('--timing_out', default=None)                      # json 경로 (선택)
     # D269: SigLIP2 ViT 출력만 (LM 없음). text 는 안 굽는다 — `main_vit_only` docstring.
     p.add_argument('--vit_only', action='store_true')
+    # R1037: 순정 SigLIP2 (Molmo2 미경유) 체크포인트 경로. 주면 main_siglip2 (기본 None = 예전 그대로).
+    p.add_argument('--siglip2', default=None)
     _a = p.parse_args()
     assert 0 <= _a.shard_id < _a.num_shards, f'shard_id {_a.shard_id} / num_shards {_a.num_shards}'
     if _a.joint:
@@ -1187,6 +1239,8 @@ if __name__ == '__main__':
     if _a.merge_shards:
         assert _a.num_shards > 1, '--merge_shards 는 --num_shards > 1 일 때만 뜻이 있다'
         merge_shards(_a)
+    elif _a.siglip2:
+        main_siglip2(_a)
     elif _a.vit_only:
         main_vit_only(_a)
     else:

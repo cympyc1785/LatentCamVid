@@ -47,6 +47,13 @@ main session 은 컨텍스트가 압축되거나 세션이 끝나면 **자기가
 | `r1035_{dit,depth,pc4d}_{infer,score,inview}` | ablation 3 개 v6 test 평가 (screen q_r1035_*) | `tmp/gpuq/done/r1035_*` → 결과 `tmp/r1035/score_abl_<key>/` |
 | `r1031rcx2_*` · `ms5rcx2_*` · `mspost_rcx2_*` → `mspost_rc2100` | ReCam x2100 multi-seed 체인 | 감시 bg b1ct6k3eq (`done/mspost_rc2100` 또는 실패 rc) → 표 `results/20261114_multiseed/rcx2_*` |
 
+### 밤샘 자동화 (11-18 02시 기동)
+| 무엇 | bg | 로그 | 끝 |
+|---|---|---|---|
+| novae 끝 → `queue_eval.py novae` → txttag smoke (GPU 3) → `train txttag --gpu 3` (screen train3) | bmx48h2ql | (task 출력) | tag 학습 기동 |
+| SigLIP2 캐시 gpuq `r1037_siglip2_smoke` → `_s0..s3` (GPU 4·5, prio 9) → `/dev/shm/siglip2_v6full` 복사 → func smoke (여유 ≥40 GB GPU) → R1032 (pid 526104·526105) 끝 → `train siglip --gpu 1` (screen train7) | bpx2u10hy | tmp/r1037/chain.out | `R1037 CHAIN DONE` |
+| ablation 학습 50 val 끝 ∧ 프로세스 없음 → `queue_eval.py` (traj · pts · txtrule:rule+vlm · txttag:tag+vlm · siglip) | bfkx1n6ks | tmp/r1036/autoeval.out | `AUTOEVAL ALL QUEUED` |
+
 ### 상시 감시
 | 무엇 | pid | 재무장 |
 |---|---|---|
@@ -54,3 +61,6 @@ main session 은 컨텍스트가 압축되거나 세션이 끝나면 **자기가
 
 ### 정리 후보 (승인 필요)
 - `/dev/shm/molmo2_v6full_l21` 189 GB (RAM tmpfs) — V 를 쓰는 학습이 지금 없음. 다음 Molmo2 V 학습 전까지 내려도 됨.
+| q_r1035_dit_score (gpuq, GPU 5) | [R1035] ablation 평가 r1035_dit_score | tmp/gpuq/logs_r1035_dit_score.out · done/r1035_dit_score | 11-18 01:21 |
+| q_r1035_dit_inview (gpuq, GPU 5) | [R1035] ablation 평가 r1035_dit_inview | tmp/gpuq/logs_r1035_dit_inview.out · done/r1035_dit_inview | 11-18 01:21 |
+| q_r1035_depth_inview (gpuq, GPU 4) | [R1035] ablation 평가 r1035_depth_inview | tmp/gpuq/logs_r1035_depth_inview.out · done/r1035_depth_inview | 11-18 01:46 |

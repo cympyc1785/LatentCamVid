@@ -9,6 +9,9 @@
 
 ## [Unreleased]
 
+### Changed
+- 9 월판 하위 문서 5 개 (`camera_generation/{dataset/pipeline.md, dataset/USAGE.md, dataset/exec/USAGE.md, latentcam/pipeline.md, latentcam/train.md}`) 를 `_archive/docs_202609/` 로 이동, 참조 경로 갱신 (pipeline.md · train.md · Vista4D_USAGE.md). `CLAUDE.md` GPU 규칙 한 줄로 정리 (0~5 허용 · 6·7 금지 · 긴 학습 0~3). `.claude/watch.md` 를 지금 도는 것만 남기고 이전 행은 `.claude/_archive/watch_until_20261118.md` 로. `evaluation.md` 에 token ablation 표 위치·E.T./GenDoP/WorldDirector CLaTr 추출 방식 검토 결과 추가.
+
 ### Added
 - 인수인계 문서 (R1039): 최상위 `train.md` (main 정의 · ablation 드라이버 · 중요 run 목록 · 학습 데이터 경로) · `evaluation.md` (test 세트 · SOTA 행 · 추론·채점 순서 · 보고 규약 · 결과 위치) 신설, `SPECS.md` §7 (경로 지도 · env · GPU·자원 · 지뢰), `CLAUDE.md` "새 세션 시작" 읽는 순서, `pipeline.md` 맨 앞 현행 요약 (9 월판 본문보다 우선).
 - MMDiT subject 점 stream (R1035): `subject_pts_dim>0` 이면 stream ⑤ 에 프레임마다 학습 query 4 개로 pool 한 점 토큰 (invalid 점 key padding), track·box 와 같이 쓰면 같은 stream 에 이어 붙임. 기본 0 = 예전 state_dict 동일. dataset `subject_pts_gate_file` (예 target_track_oc.npz — free 세그 점 없음, 기본 null).

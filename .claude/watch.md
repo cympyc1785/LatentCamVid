@@ -27,34 +27,30 @@ main session 은 컨텍스트가 압축되거나 세션이 끝나면 **자기가
 - 세 가지를 모두 적는다 — **살아있나 / 나아가나 / 끝났나.** `Traceback|OOM` 만 걸면
   **죽는 것만** 잡고 **멈춘 것은 못 잡는다.**
 
-## 지금 돌고 있는 것
+## 지금 돌고 있는 것 (11-18 00:5x 정리 — 이전 행 2,700 줄은 `.claude/_archive/watch_until_20261118.md`)
 
-### R22 TRUMANS board source video 2x2 (D272, 807 chunk)
-- screen  : r22b_render   pid: 3366008  GPU: 2 (worker 6, Cycles 16spp, D283 smooth_kf+pos kf6, D276 rgb --anim + D279 geom --anim + D278 probe 서버, GPU3 는 R39 VLM 에 비움)
-- 로그    : <repo>/tmp/r22b/render_full.out (clip 별 tmp/r22b/log/, chunk 상태 tmp/r22b/status/)
-- 살아있나: pid 존재 + GPU 2/3 에 blender 프로세스
-- 나아가나: status/*.json 개수 증가 (pilot 6 에서 시작, 파일럿 속도 ~6 chunk/h @4 worker)
-- 끝났나  : 로그 `[render] ALL DONE` → `--stage report` → 다음: d273 bank → raycast → caption → export
-- 이상신호: Traceback / 1시간 status 정지 / complete 비율 급락
+### 학습 (GPU 0~3)
+| screen | pid | GPU | run (results/…) | 로그 | 끝나면 |
+|---|---|---|---|---|---|
+| train6 | 1761604 | 0 | R1036 rule `20261118_002242_dsv6only_abl_rule_…` | tmp/datascale/train_abl_txtrule.log | `queue_eval.py txtrule` — 평가 문장 rule **과 VLM 둘 다** (사용자 11-18) |
+| train2 | 1171299 | 0 | R1035 traj `20261117_233936_…_track3d_nobox_…` | tmp/datascale/train_abl_traj.log | `queue_eval.py traj` |
+| train4 | 1550016 | 3 | R1035 pts `20261117_235305_…_pts64_…` | tmp/datascale/train_abl_pts.log | `queue_eval.py pts` |
+| train3 | 553993 | 3 | R1035 novae `20261117_020414_…_novae_…` (last.pth 11-18 00:17) | tmp/datascale/train_abl_novae.log | 대기 셸 (bg bmx48h2ql) 이 `queue_eval.py novae` → txttag func smoke GPU 3 → `run.py train txttag --gpu 3` (screen train3) |
+| train1 | 526104·526105 | 1·2 | R1032 GenDoP 영상 + CLIP 공동학습 (accelerate DDP) | tmp/r1032/ | ETA 11-19 09~10 시 → 평가 · 그 자리에 R1037 SigLIP2 |
 
-### R22 TRUMANS d277T 선행 graph+mesh (CPU, 3,440 board clip)
-- screen  : d277T_prep0..11 (CPU, run_bank --stages graph,mesh --num_shards 12, OMP/MKL 4스레드 — 01:50 24→12 축소)
-- 로그    : <repo>/tmp/r22b/banklog/d277T_prep12_s*.out, 씬 로그 tmp/r22b/banklog/d277T/
-- 나아가나: out_trumans/<clip>/{.graph_s115, mesh_grid.npz} 증가 (smoke 1편 graph 209 s + mesh 67 s → 24샤드 ≈ 11 h)
-- 끝났나  : 24 screen 종료 + 3,440 mesh_grid → GPU 단계 (cloud,route,tau,fit,emit; BANK_GPU_ALLOW=0123, 카드당 2)
-- 이상신호: `FAIL` 줄 / Traceback / 30분간 증가 0
+- 살아있나: pid + `nvidia-smi --query-compute-apps`. 나아가나: `ckpts/last.pth` mtime (main 계열 epoch ~26 분). 끝났나: 프로세스 종료 + last.pth (50 ep).
+- 이상신호: Traceback / OOM / last.pth 1 시간 이상 정지.
 
-### R52 DynPose 확장 D284 — scene graph (CPU 36) + 강등·뱅크 d185 체인 (GPU 0,2,3) — 09:55 재개 (사용자 "d200처럼 dynpose 확장 돌리던거 이어서")
-- screen  : d284_graph0..35 (d182 `--stages graph --num_shards 36`, OMP 2) · d284_chain (chain_bank_rounds d185, --gpus 0,2,3 --bank_shards 6 inproc)
-- 로그    : <repo>/tmp/d284/graph_logs/g36_s*.out (append) · tmp/d284/chain_d185/chain.out (append), bank_logs_rNN/
-- 나아가나: out_dynpose/<v>/.graph_d182 · hole_bank_d185/canonical 신규
-- 끝났나  : chain 이 graph 종료 + ready 0 으로 끝남 → d199 → desc → captions → export → 캐시
-- 이상신호: `FAIL(` / Traceback / OOM
+### 평가·채점 (gpuq, GPU 4·5)
+| job | 무엇 | 끝 |
+|---|---|---|
+| `r1035_{dit,depth,pc4d}_{infer,score,inview}` | ablation 3 개 v6 test 평가 (screen q_r1035_*) | `tmp/gpuq/done/r1035_*` → 결과 `tmp/r1035/score_abl_<key>/` |
+| `r1031rcx2_*` · `ms5rcx2_*` · `mspost_rcx2_*` → `mspost_rc2100` | ReCam x2100 multi-seed 체인 | 감시 bg b1ct6k3eq (`done/mspost_rc2100` 또는 실패 rc) → 표 `results/20261114_multiseed/rcx2_*` |
 
-### R59 D287 학습 재개 dynpose_d200_molmo2_l21_da3_unposed (epoch 1 부터, 2026-09-27 14:35, 사용자 "지금 학습중인거는 멈추고 이거나 이어서")
-- screen  : train1        GPU: 1        wandb faq38efm
-- 로그    : <repo>/tmp/r59/train.log (append, 재개 시작 줄 tmp/r59/resume_line.txt)
-- 살아있나: train_latent_cam_dm ... da3_unposed 프로세스 + GPU 1 점유
-- 나아가나: tqdm `Epoch N` 증가
-- 끝났나  : epoch_cap 50 → results/20260927_000831_dynpose_d200_molmo2_l21_da3_unposed/ckpts/last.pth
-- 이상신호: Traceback / OOM / nan / 30분간 it 정지
+### 상시 감시
+| 무엇 | pid | 재무장 |
+|---|---|---|
+| `tmp/gpuwatch/all.sh` (GPU 유휴·용량·크래시 통합, GPUWATCH_IGNORE="4 5") | 1791342 | 115 분마다 |
+
+### 정리 후보 (승인 필요)
+- `/dev/shm/molmo2_v6full_l21` 189 GB (RAM tmpfs) — V 를 쓰는 학습이 지금 없음. 다음 Molmo2 V 학습 전까지 내려도 됨.

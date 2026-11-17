@@ -52,11 +52,11 @@
 
 | 문서 | 행 | 무엇을 답하나 |
 |---|---|---|
-| `camera_generation/dataset/pipeline.md` | 587 | ① 의 **구조**. 영상 1편 → (source video, target camera, caption). Part A 실사 / Part B TRUMANS |
-| `camera_generation/dataset/USAGE.md` | 219 | ① 의 **실행**. cwd 규칙, 자주 치는 명령, 산출물 규약, 지뢰 |
-| `camera_generation/dataset/exec/USAGE.md` | 671 | ① 의 **드라이버별 인자 사전**. `exec/*.py` 를 하나씩 |
-| `camera_generation/latentcam/pipeline.md` | 463 | ② 의 **모델 구조**. CameraVAE + 8층 DiT, arm 축 5개, 모듈별 생사 판정 |
-| `camera_generation/latentcam/train.md` | 424 | ②③ 의 **실행**. 기동 한 줄, 손실, wandb 키 사전, 평가 두 층위 |
+| `_archive/docs_202609/camera_generation/dataset/pipeline.md` | 587 | ① 의 **구조**. 영상 1편 → (source video, target camera, caption). Part A 실사 / Part B TRUMANS |
+| `_archive/docs_202609/camera_generation/dataset/USAGE.md` | 219 | ① 의 **실행**. cwd 규칙, 자주 치는 명령, 산출물 규약, 지뢰 |
+| `_archive/docs_202609/camera_generation/dataset/exec/USAGE.md` | 671 | ① 의 **드라이버별 인자 사전**. `exec/*.py` 를 하나씩 |
+| `_archive/docs_202609/camera_generation/latentcam/pipeline.md` | 463 | ② 의 **모델 구조**. CameraVAE + 8층 DiT, arm 축 5개, 모듈별 생사 판정 |
+| `_archive/docs_202609/camera_generation/latentcam/train.md` | 424 | ②③ 의 **실행**. 기동 한 줄, 손실, wandb 키 사전, 평가 두 층위 |
 | `video_generation/Vista4D_USAGE.md` | 309 | ④ 의 **실행**. 경로 셋, 카메라 규약, local 패치 2건 |
 
 > **이 문서는 위 여섯을 대체하지 않는다.** 어느 단계를 실제로 돌리려면 해당 문서를 연다.
@@ -86,14 +86,14 @@
 
 > **vLLM 은 상시 기동 금지.** 단계 직전에 `camera_generation/dataset/exec/serve_qwen3vl.sh` 로 올리고 끝나면 내린다.
 
-전체 실행 순서는 `camera_generation/dataset/pipeline.md:536`(실사) 와 `:558`(TRUMANS).
+전체 실행 순서는 `_archive/docs_202609/camera_generation/dataset/pipeline.md:536`(실사) 와 `:558`(TRUMANS).
 
 ### 1.3 갈래 둘
 
 | 갈래 | 소스 | 문서 |
 |---|---|---|
-| Part A — 실사 | Vista4D / DynPose-100K. DA3 recon + SAM3 분할 + GeoCalib 중력 | `camera_generation/dataset/pipeline.md:56` 부터 |
-| Part B — 합성 | TRUMANS. mesh GT 가 있어 충돌·지면·subject 를 GT 로 판정 | `camera_generation/dataset/pipeline.md:347` 부터 |
+| Part A — 실사 | Vista4D / DynPose-100K. DA3 recon + SAM3 분할 + GeoCalib 중력 | `_archive/docs_202609/camera_generation/dataset/pipeline.md:56` 부터 |
+| Part B — 합성 | TRUMANS. mesh GT 가 있어 충돌·지면·subject 를 GT 로 판정 | `_archive/docs_202609/camera_generation/dataset/pipeline.md:347` 부터 |
 
 ---
 
@@ -101,7 +101,7 @@
 
 ### 2.1 기동
 
-정본은 `camera_generation/latentcam/train.md:58`. 세 가지가 **전부 필수**다.
+정본은 `_archive/docs_202609/camera_generation/latentcam/train.md:58`. 세 가지가 **전부 필수**다.
 
 - `cd main` — hydra 가 `main/conf/` 를 잡고 `result_dir` 이 상대경로다 (`camera_generation/latentcam/main/train_latent_cam_dm.py:572`).
 - `PYTHONPATH=<repo>:.` — 빠지면 `ModuleNotFoundError: utils` 로 즉사. **두 번 밟은 실수다.**
@@ -115,14 +115,14 @@
 |---|---|
 | GPU | **0~5 허용, 6·7 금지, 긴 학습은 0~3** (2026-11-17). 정본은 `CLAUDE.md` 의 `## Don't` |
 | screen | 학습 `train1~4`, 추론 `infer1~4`. 무엇이 도는지는 `.claude/watch.md` 에 **적는다** |
-| epoch 상한 | **50.** 마지막 인덱스 49, 최종은 `last.pth` (`camera_generation/latentcam/train.md:173`) |
-| smoke | `WANDB_MODE=disabled` (`camera_generation/latentcam/train.md:132`) |
+| epoch 상한 | **50.** 마지막 인덱스 49, 최종은 `last.pth` (`_archive/docs_202609/camera_generation/latentcam/train.md:173`) |
+| smoke | `WANDB_MODE=disabled` (`_archive/docs_202609/camera_generation/latentcam/train.md:132`) |
 | 로그 | `<repo>/tmp/` 아래. `/tmp` 는 시스템이 비운다 |
 
 ### 2.3 arm 은 yaml 한 장
 
 `main/conf/experiment/<exp>.yaml` 이 arm 을 정의한다. 축 다섯(geo / video / 조건추가 / text /
-코퍼스)은 `camera_generation/latentcam/pipeline.md:236` 부터. 모델 본체(CameraVAE + 8층 DiT)는 `:67` 부터.
+코퍼스)은 `_archive/docs_202609/camera_generation/latentcam/pipeline.md:236` 부터. 모델 본체(CameraVAE + 8층 DiT)는 `:67` 부터.
 
 ---
 
@@ -130,7 +130,7 @@
 
 ### 3.1 두 층위 — 섞으면 안 된다
 
-`camera_generation/latentcam/train.md:198` 이 정본. 요약만:
+`_archive/docs_202609/camera_generation/latentcam/train.md:198` 이 정본. 요약만:
 
 | 층위 | 무엇 | 표본 |
 |---|---|---|

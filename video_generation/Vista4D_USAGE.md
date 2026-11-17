@@ -112,7 +112,7 @@ argparse 기본값 (`:169-188`): `--gpu 1` · `--seed 52106` · `--res 384p` · 
 > SAM3 자체를 안 타서 (`video_generation/models/Vista4D/scripts/preprocess/recon_and_seg_single.py:75-84`) `dynamic_mask` 가 비고,
 > 동적 물체가 배경 점군에 섞여 49 프레임 내내 끌려다닌다.
 
-드라이버 쪽 플래그 표·함정은 `camera_generation/dataset/exec/USAGE.md:323-367` 에 있다.
+드라이버 쪽 플래그 표·함정은 `_archive/docs_202609/camera_generation/dataset/exec/USAGE.md:323-367` 에 있다.
 여기서는 **모델 쪽**만 적는다.
 
 ### 시드
@@ -288,7 +288,7 @@ recon 산출물·SAM3 를 재사용하려고 `V4` 를 절대경로로 박아 둔
 
 | 쓰는 곳 | 쓰는 것 |
 |---|---|
-| `camera_generation/dataset/lbm/cloud.py:35 import_vista4d` | point cloud 구축 (`camera_generation/dataset/pipeline.md:172`) |
+| `camera_generation/dataset/lbm/cloud.py:35 import_vista4d` | point cloud 구축 (`_archive/docs_202609/camera_generation/dataset/pipeline.md:172`) |
 | `camera_generation/dataset/fit/graph/{extract_nouns_vlm,describe_instances_vlm}.py` | recon 프레임 |
 | `camera_generation/dataset/fit/ingest/{sam3_static_instances,trumans_to_recon}.py` | SAM3 · recon 포맷 |
 | `camera_generation/dataset/fit/caption/make_avg_scale_trumans.py` | 스케일 |

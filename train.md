@@ -2,7 +2,7 @@
 
 > 이 문서가 답하는 질문: "지금 main 모델은 무엇이고, 학습·ablation 을 어떤 명령으로 띄우며, 어떤 규칙을 지키고, 중요한 이전 run 은 어디에 있나?"
 >
-> 9 월판 상세 문서 `camera_generation/latentcam/train.md` (8 층 DiT 시절) 는 손실·wandb 키 사전 같은 **변하지 않는 부분**만 참고한다.
+> 9 월판 상세 문서 `_archive/docs_202609/camera_generation/latentcam/train.md` (8 층 DiT 시절) 는 손실·wandb 키 사전 같은 **변하지 않는 부분**만 참고한다.
 > 모델 구조·조건 규약은 SPECS.md §2.2, 평가는 `evaluation.md`.
 
 ---
@@ -71,7 +71,9 @@ python run.py train <key> --gpu G    # screen = ABL[key][2], 로그 tmp/datascal
 
 모두 `camera_generation/latentcam/results/` 아래, 이름 공통 꼬리 `_molmo2_l21_noprobe_fm_vaeCrepenclin_zstd_track3d_box3d_mmdit_dense_dp_trackxattn_oc` 는 생략.
 
-### 4.1 token ablation (11-09, nodrop) — main 기준
+### 4.1 token ablation (11-09, nodrop, R941) — main 기준
+전부 `ckpts/last.pth` 있음 (11-18 확인). 표 = `results/20261108_main_table/tok_ablation_v6only_nodrop_r962.csv`, eval 폴더 = `eval_my/<RUN>__last__seed42__v6full_vlm`.
+
 | run | 조건 |
 |---|---|
 | `20261109_223713_dsv6only_vlm_nodyn_nodrop_T` | T |
@@ -94,8 +96,8 @@ python run.py train <key> --gpu G    # screen = ABL[key][2], 로그 tmp/datascal
 | pc4d | `20261117_021910_…_pc4d_…` | depth 영상 → 4D 점 구름 (정적 FPS 512 + 동적 256/f) | 학습 끝, 평가 대기열 |
 | traj | `20261117_233936_…_track3d_nobox_…` | box 끔 (track 만) | 학습 중 GPU 0 train2 |
 | pts | `20261117_235305_…_pts64_…` | track·box → CoTracker 3D 점 64 (R1033) | 학습 중 GPU 3 train4 |
-| txtrule | `20261118_002242_dsv6only_abl_rule_…` | 학습 텍스트 = rule (`prompts_v3ffin`) | 학습 중 GPU 0 train6 |
-| (txttag) | 예정 | 학습 텍스트 = tag LLM 문장 (`prompts_tagtext.json`, tagtext_r10m) | UMT5 캐시 굽는 중 |
+| txtrule | `20261118_002242_dsv6only_abl_rule_…` | 학습 텍스트 = rule (`prompts_v3ffin`) — 평가는 rule test 와 VLM test 둘 다 | 학습 중 GPU 0 train6 |
+| (txttag) | 예정 | 학습 텍스트 = tag LLM 문장 (`prompts_tagtext.json`, tagtext_r10m) | 캐시 완료, novae 끝나면 GPU 3 train3 자동 기동 — 평가는 tag test 와 VLM test 둘 다 |
 
 ### 4.4 이전 세대 (참고만)
 - R811 (v6_full rule:VLM 50:50) · R812 (VLM 만) · R815 (dyn 끔) · R816 (TRUMANS 만) · R817 (v6 만) — 11-06, v6_full (v6+TRUMANS) 학습. `20261106_*_dsv6full_*`, `20261108_042345_dsv6full_rule_*`.

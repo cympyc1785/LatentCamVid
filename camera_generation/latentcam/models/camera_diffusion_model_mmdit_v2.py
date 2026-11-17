@@ -35,7 +35,7 @@ class CameraDiffusionMMDiT(nn.Module):
                  depth_vid_cond=True, depth_vid_dropout=0.1, srccam_dropout=0.1, dropout=0.1,
                  pc_cond=False, pc_dyn_queries=8, pc_dropout=0.1, video_point_pe=False,
                  depth_vid_dense=False, depth_vid_dense_depth=True, depth_vid_dense_plucker=True, depth_vid_dense_q=16,
-                 track_xattn_dim=0, video_dense_pe=False, qk_norm_fix=False, **_unused):
+                 track_xattn_dim=0, video_dense_pe=False, qk_norm_fix=False, subject_pts_dim=0, subject_pts_q=4, **_unused):
         super().__init__()
         self.cond_dim, self.hidden_dim, self.num_layers = int(cond_dim), hidden_dim, num_layers
         self.cam_in = nn.Linear(cam_dim + self.cond_dim, hidden_dim)
@@ -99,7 +99,24 @@ class CameraDiffusionMMDiT(nn.Module):
             assert self.cond_dim == 0, "track_xattn_dim 과 cond_dim (concat) 은 같이 못 쓴다"
             self.tx_in = nn.Sequential(nn.Linear(self.track_xattn_dim, hidden_dim), nn.SiLU(), nn.Linear(hidden_dim, hidden_dim))
             self.tx_null = nn.Parameter(torch.zeros(1, 1, hidden_dim))
-        self.layers = MMDiT(depth=num_layers, dim_modalities=(hidden_dim,) * (5 if self.track_xattn_dim > 0 else 4), dim_cond=hidden_dim, qk_rmsnorm=True, num_residual_streams=1,
+        # [R1035] subject 점 집합 (CoTracker 2D 점 → 3D, (B,F,N,4)=[xyz, valid]) 을 stream ⑤ 에 프레임마다 학습 query Q 개로 pool 한 토큰으로.
+        #   invalid (가려짐·잘림·안 보임) 점은 key padding 으로 빼고, 점이 하나도 없는 프레임은 빈 key 하나만 보인다 (R582 동적 점과 같은 방식).
+        #   subject_pts_dim=0 (기본) 이면 모듈 없음 = 예전 state_dict·동작 동일. track·box (track_xattn_dim) 와 같이 쓰면 같은 stream 에 이어 붙인다.
+        self.subject_pts_dim, self.sp_q_n = int(subject_pts_dim or 0), int(subject_pts_q)
+        self.subject_pts_mode, self.subject_pts_fourier, self.subject_pts_stats = "mmdit_pool", 8, False
+        if self.subject_pts_dim > 0:
+            if not hasattr(self, "pc_freq"):
+                self.register_buffer("pc_freq", 2.0 ** torch.arange(-4, 4, dtype=torch.float32), persistent=False)
+            self.pts_mlp = nn.Sequential(nn.Linear(3 + 3 * 2 * 8, hidden_dim), nn.SiLU(), nn.Linear(hidden_dim, hidden_dim))
+            self.sp_q = nn.Parameter(torch.randn(self.sp_q_n, hidden_dim) * 0.02)
+            self.sp_pool = CrossAttention(hidden_dim, num_heads)
+            self.sp_pool_ln = nn.LayerNorm(hidden_dim)
+            self.sp_empty = nn.Parameter(torch.zeros(1, 1, hidden_dim))
+            self.sp_type = nn.Parameter(torch.zeros(1, hidden_dim))
+            if self.track_xattn_dim == 0:
+                self.tx_null = nn.Parameter(torch.zeros(1, 1, hidden_dim))
+        self.use_s5 = self.track_xattn_dim > 0 or self.subject_pts_dim > 0
+        self.layers = MMDiT(depth=num_layers, dim_modalities=(hidden_dim,) * (5 if self.use_s5 else 4), dim_cond=hidden_dim, qk_rmsnorm=True, num_residual_streams=1,
                             heads=num_heads)
         # [R746] mmdit 0.3.0 의 MMDiTBlock 은 qk_rmsnorm 을 JointAttention 에 넘기지 않아 위 qk_rmsnorm=True 가 무효였다 (R580~ 전부 qk norm 없음).
         # qk_norm_fix=True 면 블록마다 stream 별 q·k MultiHeadRMSNorm 을 실제로 붙인다. False (기본) = 예전 ckpt 와 state_dict·동작 동일.
@@ -230,14 +247,25 @@ class CameraDiffusionMMDiT(nn.Module):
         te = self.time_proj(self.time_mlp(t))
         if te.dim() == 3:
             te = te.mean(1)
-        if self.track_xattn_dim > 0:                                   # [R598] ⑤ track·box stream
-            if cond is not None and cond.shape[1] > 1:
+        if self.use_s5:                                                # [R598] ⑤ track·box stream (+ [R1035] subject 점)
+            if self.track_xattn_dim > 0 and cond is not None and cond.shape[1] > 1:
                 Ft = cond.shape[1]
                 h_trk = self.tx_in(cond.to(dt)) + self._pe_at(torch.arange(Ft, device=dev, dtype=torch.float32) * (Fsrc - 1) / max(Ft - 1, 1), dt)[None]
                 h_trk = torch.cat([self.tx_null.to(dt).expand(B, -1, -1), h_trk], 1)
             else:                                                      # 조건 없음 (drop_track) → null 토큰 하나
                 h_trk = self.tx_null.to(dt).expand(B, -1, -1)
             m_trk = torch.ones(B, h_trk.shape[1], dtype=torch.bool, device=dev)
+            sp = _unused.get("subject_pts")
+            if self.subject_pts_dim > 0 and sp is not None:            # [R1035]
+                Fp, Np, H, Q = sp.shape[1], sp.shape[2], self.hidden_dim, self.sp_q_n
+                val = sp[..., 3] > 0.5
+                fe = self.pts_mlp(self._fourier(sp[..., :3].to(dt))).reshape(B * Fp, Np, H)
+                kv = torch.cat([self.sp_empty.to(dt).expand(B * Fp, 1, H), fe], 1)
+                kpm = ~torch.cat([torch.ones(B * Fp, 1, dtype=torch.bool, device=dev), val.reshape(B * Fp, Np)], 1)
+                ptok = self.sp_pool_ln(self.sp_pool(self.sp_q.to(dt)[None].expand(B * Fp, -1, -1), kv, key_padding_mask=kpm)).reshape(B, Fp * Q, H)
+                fpos = torch.arange(Fp, device=dev, dtype=torch.float32).repeat_interleave(Q) * (Fsrc - 1) / max(Fp - 1, 1)
+                ptok = ptok + self._pe_at(fpos, dt)[None] + self.sp_type.to(dt)
+                h_trk = torch.cat([h_trk, ptok], 1); m_trk = torch.cat([m_trk, val.any(-1).repeat_interleave(Q, 1)], 1)
             outs = self.layers(modality_tokens=(h_cam, h_txt, h_vid, h_geo, h_trk), modality_masks=(None, m_txt, m_vid, m_geo, m_trk), time_cond=te)
             return self.out(outs[0])
         h_cam, _, _, _ = self.layers(modality_tokens=(h_cam, h_txt, h_vid, h_geo), modality_masks=(None, m_txt, m_vid, m_geo), time_cond=te)

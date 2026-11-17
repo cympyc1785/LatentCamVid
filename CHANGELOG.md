@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- MMDiT subject 점 stream (R1035): `subject_pts_dim>0` 이면 stream ⑤ 에 프레임마다 학습 query 4 개로 pool 한 점 토큰 (invalid 점 key padding), track·box 와 같이 쓰면 같은 stream 에 이어 붙임. 기본 0 = 예전 state_dict 동일. dataset `subject_pts_gate_file` (예 target_track_oc.npz — free 세그 점 없음, 기본 null).
 - ReCam x2100 세트 `rcx2` (`/data1/cympyc1785/data/rc_first49_x2100_all`, 1·2 차 다운로드 폴더의 하드링크 합본 1050 세그): ms5 xset · etss300 · gdv54 · r1002 · camsteer · gj3 · mspost 에 csx2·rcx 와 같은 분기로 추가 (기존 세트 동작 불변).
 - `export_subject_points.py` 인자 `--trk` · `--graph` · `--track_file` · `--stat_graph` · `--seg_list` (R1033 v6: CoTracker 파일의 graph_root 노드 사용, stat anchor 는 root 순서대로). 안 주면 예전 d200 그대로.
 - `pipelines/r998` plan_add `--base_out` 쉼표 여러 세트 · `--joint_out` (후보 폴더 여러 개를 함께 '희귀 label 먼저' 로 고르고 폴더별로 씀, R1031 ReCam x2100). 안 주면 예전 그대로.
@@ -79,6 +80,7 @@
 - `camera_generation/registry/` (models.json · results.json · README): SOTA 표 행 → ckpt·설정, 세트×행 칸 → 예측·채점·표 출처와 최신 판정 (표준화 6·7번).
 
 ### Fixed
+- train·eval: subject_pts kwargs 가 `if video_latent_dim > 0:` 안에 있어 V 없는 arm 에서 점 모듈이 안 만들어지던 것 (R1035).
 - `cinescene plan_add`: 장면 그래프 실패 장면이 있으면 select_relabel2 생성 중 KeyError → 그 장면은 근사 라벨 그대로 (선정에서는 빠짐).
 - `scenecap` vLLM 기동: vllm env bin 을 PATH 에 (ninja 없음 오류).
 - `ms5/xset.py` csx·rcx: r1002 호출을 `camera_generation/pipelines/r1002/run.py` 로 (예전 tmp 사본엔 csx·rcx 없음). 기존 세트는 그대로 tmp 사본.

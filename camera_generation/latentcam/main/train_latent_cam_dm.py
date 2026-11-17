@@ -1089,15 +1089,16 @@ def train():
             if _vid_kw['peav_readout_aux_dim'] > 0:
                 assert _auxw > 0, \
                     "peav_readout_aux_dim>0 인데 peav_readout_aux_w=0 이면 head 가 학습되지 않는다"
-        # [R382 FIX] subject 점 조건 kwargs 는 readout 과 무관하다 — 예전엔 위 `if _rol > 0:` 안에 있어서 readout 없는 arm
-        # (MTp · MTpf · R379) 은 점 모듈 없이 학습됐다 (FIX.log 10-14). subject_pts_cond=false 면 0 = 예전과 같은 state_dict.
-        if getattr(cfg, 'subject_pts_cond', False):
-            _vid_kw.update(
-                subject_pts_dim=int(getattr(cfg, 'subject_pts_dim', 64) or 64),   # [R361]
-                subject_pts_feat=bool(getattr(cfg, 'subject_pts_feat', False)),   # [R369]
-                subject_pts_mode=str(getattr(cfg, 'subject_pts_mode', 'pool') or 'pool'),   # [R379]
-                subject_pts_fourier=int(getattr(cfg, 'subject_pts_fourier', 0) or 0),   # [R382]
-                subject_pts_stats=bool(getattr(cfg, 'subject_pts_stats', False)))   # [R382]
+    # [R1035] video_latent_dim=0 (main T+S+G) 에서도 점 kwargs 를 넘기도록 `if _vld > 0:` 밖으로 (예전엔 V 없는 arm 에 조용히 안 넘어감).
+    # [R382 FIX] subject 점 조건 kwargs 는 readout 과 무관하다 — 예전엔 위 `if _rol > 0:` 안에 있어서 readout 없는 arm
+    # (MTp · MTpf · R379) 은 점 모듈 없이 학습됐다 (FIX.log 10-14). subject_pts_cond=false 면 0 = 예전과 같은 state_dict.
+    if getattr(cfg, 'subject_pts_cond', False):
+        _vid_kw.update(
+            subject_pts_dim=int(getattr(cfg, 'subject_pts_dim', 64) or 64),   # [R361]
+            subject_pts_feat=bool(getattr(cfg, 'subject_pts_feat', False)),   # [R369]
+            subject_pts_mode=str(getattr(cfg, 'subject_pts_mode', 'pool') or 'pool'),   # [R379]
+            subject_pts_fourier=int(getattr(cfg, 'subject_pts_fourier', 0) or 0),   # [R382]
+            subject_pts_stats=bool(getattr(cfg, 'subject_pts_stats', False)))   # [R382]
     # [R425] 점유 격자 CA — readout·subject 점과 무관하게 cfg 만 본다 (R382 교훈: 조건 kwargs 를 다른 분기 안에 두지 않는다).
     # [R529 FIX] 이 두 블록이 `if _vld > 0:` (영상 feature) 안에 있어 Molmo2 없는 arm 은 depth/격자 모듈 없이 만들어졌다 → 밖으로.
     #   영상 있는 arm 은 같은 kwargs 가 들어가 예전과 같다.

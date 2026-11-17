@@ -1461,6 +1461,10 @@ class CamDataset(torch.utils.data.Dataset):
             tt = np.load(osp.join(sd, 'da3', 'target_track.npz'), allow_pickle=True)
             cache = {'pts': z['pts'], 'valid': z['valid'], 'aid': {str(a): i for i, a in enumerate(z['anchor_id'])},
                      'seg2aid': {str(k): str(a) for k, a in zip(tt['keys'], tt['anchor_id'])}}
+            _ocf = getattr(self.cfg, 'subject_pts_gate_file', None)   # [R1035] 예 target_track_oc.npz — 그 파일에서 valid=False 인 키 (free-moving) 는 점 없음. None = 예전 그대로
+            if _ocf:
+                to = np.load(osp.join(sd, 'da3', str(_ocf)), allow_pickle=True)
+                cache['gate'] = {str(k): bool(v) for k, v in zip(to['keys'], to['valid'])}
             if getattr(self.cfg, 'subject_pts_feat', False):          # [R369] 소스 카메라 (images_4 640x360 규약) — 점 2D 위치용
                 pz = np.load(osp.join(sd, 'da3', 'pose.npz'))
                 cache['E'] = torch.from_numpy(pz['extrinsics'].astype(np.float32)); cache['K'] = torch.from_numpy(pz['intrinsics'].astype(np.float32))
@@ -1468,6 +1472,8 @@ class CamDataset(torch.utils.data.Dataset):
         T = extrinsics.shape[0]; N = int(getattr(self.cfg, 'subject_pts_n', 64) or 64)
         C_ = 6 if getattr(self.cfg, 'subject_pts_feat', False) else 4
         ai = cache['aid'].get(cache['seg2aid'].get(str(seg_key), ''), None)
+        if 'gate' in cache and not cache['gate'].get(str(seg_key), False):   # [R1035]
+            ai = None
         if ai is None:
             return torch.zeros(T, N, C_)
         P = torch.from_numpy(cache['pts'][ai].astype(np.float32)); V = torch.from_numpy(cache['valid'][ai])     # (F,P,3), (F,P)

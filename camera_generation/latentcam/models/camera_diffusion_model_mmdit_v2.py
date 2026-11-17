@@ -35,7 +35,7 @@ class CameraDiffusionMMDiT(nn.Module):
                  depth_vid_cond=True, depth_vid_dropout=0.1, srccam_dropout=0.1, dropout=0.1,
                  pc_cond=False, pc_dyn_queries=8, pc_dropout=0.1, video_point_pe=False,
                  depth_vid_dense=False, depth_vid_dense_depth=True, depth_vid_dense_plucker=True, depth_vid_dense_q=16,
-                 track_xattn_dim=0, video_dense_pe=False, qk_norm_fix=False, subject_pts_dim=0, subject_pts_q=4, **_unused):
+                 track_xattn_dim=0, video_dense_pe=False, qk_norm_fix=False, subject_pts_dim=0, subject_pts_q=4, pc_static_feat_dim=0, **_unused):
         super().__init__()
         self.cond_dim, self.hidden_dim, self.num_layers = int(cond_dim), hidden_dim, num_layers
         self.cam_in = nn.Linear(cam_dim + self.cond_dim, hidden_dim)
@@ -88,6 +88,11 @@ class CameraDiffusionMMDiT(nn.Module):
             self.pc_dpool_ln = nn.LayerNorm(hidden_dim)
             self.pc_dempty = nn.Parameter(torch.zeros(1, 1, hidden_dim))    # 동적 점이 없는 프레임도 key 하나는 보이게
             self.pc_type = nn.Parameter(torch.zeros(2, hidden_dim))         # [정적, 동적]
+        # [R1038] 정적 점 토큰에 사전학습 point encoder (Utonia) 점별 특징을 더한다. 0 = 모듈 없음 (예전 state_dict 그대로)
+        self.pc_static_feat_dim = int(pc_static_feat_dim) if self.pc_cond else 0
+        if self.pc_static_feat_dim > 0:
+            self.pc_feat_s = nn.Sequential(nn.LayerNorm(self.pc_static_feat_dim), nn.Linear(self.pc_static_feat_dim, hidden_dim), nn.SiLU(),
+                                           nn.Linear(hidden_dim, hidden_dim))
         if self.video_point_pe:
             self.vp_mlp = nn.Sequential(nn.Linear(fdim, hidden_dim), nn.SiLU(), nn.Linear(hidden_dim, hidden_dim))
             nn.init.zeros_(self.vp_mlp[-1].weight); nn.init.zeros_(self.vp_mlp[-1].bias)
@@ -227,6 +232,9 @@ class CameraDiffusionMMDiT(nn.Module):
             gparts.append(stok); gmasks.append(sm)
         if self.pc_cond and pc_static is not None:                     # [R582] 정적 점: 시간 PE 없음
             stok = self.pc_mlp_s(self._fourier(pc_static.to(dt))) + self.pc_type[0]
+            psf = _unused.get("pc_static_feat")
+            if self.pc_static_feat_dim > 0 and psf is not None:            # [R1038] Utonia 점별 특징
+                stok = stok + self.pc_feat_s(psf.to(dt))
             spm = pc_static_valid.bool()
             if self.training and self.pc_dropout > 0:
                 spm = spm & (torch.rand(B, 1, device=dev) >= self.pc_dropout)

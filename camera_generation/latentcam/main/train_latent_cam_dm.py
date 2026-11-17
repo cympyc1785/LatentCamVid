@@ -656,6 +656,8 @@ def build_video_cond(data, device):
             kw[k] = data[k].to(device).float()
         for k in ('pc_static_valid', 'pc_dyn_valid'):
             kw[k] = data[k].to(device).bool()
+        if 'pc_static_feat' in data:   # [R1038]
+            kw['pc_static_feat'] = data['pc_static_feat'].to(device).float()
     if kw and 'video_points' in data:
         kw['video_points'] = data['video_points'].to(device).float()
         kw['video_points_valid'] = data['video_points_valid'].to(device).bool()
@@ -696,6 +698,8 @@ def mmdit_kw(cfg):
         kw['depth_vid_cond'] = False
     if getattr(cfg, 'scene_points4d_cond', False):
         kw.update(pc_cond=True, pc_dyn_queries=int(getattr(cfg, 'pc_dyn_queries', 8)), pc_dropout=float(getattr(cfg, 'pc_dropout', 0.1)))
+        if int(getattr(cfg, 'pc_static_feat_dim', 0) or 0) > 0:   # [R1038] Utonia 정적 점 특징
+            kw['pc_static_feat_dim'] = int(cfg.pc_static_feat_dim)
     if getattr(cfg, 'video_point_pe', False):
         assert getattr(cfg, 'video_patch_points', False), "video_point_pe 는 video_patch_points=true (patch_points_8x8) 가 필요"
         kw['video_point_pe'] = True

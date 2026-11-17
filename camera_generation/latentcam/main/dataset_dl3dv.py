@@ -1296,7 +1296,19 @@ class CamDataset(torch.utils.data.Dataset):
         if dy.shape[0] < e - s:                                              # 소스가 짧으면 마지막 프레임 반복 (_depth_vid 와 같은 규칙)
             k = e - s - dy.shape[0]
             dy = torch.cat([dy, dy[-1:].expand(k, -1, -1)], 0); dv = torch.cat([dv, dv[-1:].expand(k, -1)], 0)
-        return {'pc_static': st, 'pc_static_valid': sv, 'pc_dyn': tf(dy) * dv[..., None], 'pc_dyn_valid': dv}
+        out = {'pc_static': st, 'pc_static_valid': sv, 'pc_dyn': tf(dy) * dv[..., None], 'pc_dyn_valid': dv}
+        if getattr(self.cfg, 'pc_static_feat_file', None):   # [R1038] Utonia 점별 특징 (scripts/data/cache_utonia_static.py, 행 = static FPS 순)
+            if getattr(self, '_pcf', None) is None:
+                d = str(self.cfg.pc_static_feat_file)
+                self._pcf = (np.load(osp.join(d, 'feat.npy'), mmap_mode='r'), json.load(open(osp.join(d, 'keys.json'))))
+            arr, keys = self._pcf
+            sk = osp.relpath(self.scene_dir_list[scene_idx], self.root)   # 'dynpose/<v>' (cache keys.json 과 같은 키)
+            r = keys.get(sk)
+            if r is None:
+                raise KeyError(f"[R1038] Utonia 특징에 장면이 없다: {sk}")
+            f = torch.from_numpy(np.asarray(arr[r, :n_s], dtype=np.float32))
+            out['pc_static_feat'] = f * sv[:f.shape[0], None]
+        return out
 
     def _depth_vid_dense(self, scene_idx, s, e, norm_scale):
         """[R588] `<scene>/da3/dense_depth378.npz` (fit/bank/depth_vid_cache.py --mode dense: Molmo2 처럼 S×S 로 늘린 원본 z, nearest) 의 [s,e)

@@ -290,6 +290,8 @@ scene_points4d_cond: false   # [R582] true = 4D 점 구름 (da3/scene_points4d.n
 scene_points4d_file: scene_points4d.npz
 pc_static_n: 1024            # 정적 점 토큰 수 (FPS 순서 앞)
 pc_dyn_n: 256                # 프레임당 동적 점 수
+pc_static_feat_file: null     # [R1038] Utonia 정적 점 특징 폴더 (feat.npy + keys.json, scripts/data/cache_utonia_static.py). null = 예전 그대로
+pc_static_feat_dim: 0        # [R1038] 그 특징 차원 (utonia 1386). 0 = 모듈 없음
 pc_dyn_queries: 8            # 프레임당 동적 토큰 수 (attention pool)
 pc_dropout: 0.1
 video_dense_pe: false        # [R600] true = dense depth·Plücker (depth_vid_dense) stem 특징을 프레임마다 8x8 로 pool 해 Molmo2 패치 토큰에 더함 (mmdit 전용)

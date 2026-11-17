@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- Utonia 정적 점 특징 (R1038): `scripts/data/cache_utonia_static.py` (scene_points4d static ÷S → Utonia PTv3 점별 1386-d, 영상당 파일 없이 feat.npy memmap + keys.json), MMDiT `pc_static_feat_dim` (정적 점 토큰 += LN·MLP(특징)), dataset `pc_static_feat_file`, config 기본 null/0 = 예전 그대로.
 - `cache_molmo2_embeddings.py --siglip2 <ckpt>` (R1037): 순정 SigLIP2 (Molmo2 미경유, 문장 없음) 비전 마지막 hidden 1152-d 를 프레임 안 8x8 평균 → 기존 video 캐시와 같은 씬당 1파일 형식. 기본 None = 예전 경로 그대로. 가중치 `camera_generation/tools/siglip2/so400m-patch14-384`.
 
 ### Changed

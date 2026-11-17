@@ -5,6 +5,19 @@
 여기서 그걸 복사하면 두 곳이 갈라진다 (실제로 `video_generation/FIX.log` 와 Vista4D `config.md` 의 `file:line` 이
 그렇게 갈라졌다 — R12 에서 3건 수정).
 
+> **2026-11-18 현행 요약 (이 블록이 아래 9 월판 본문보다 우선한다).**
+>
+> | 무엇 | 현행 문서 |
+> |---|---|
+> | 학습 (main 정의 · 기동 · 중요 run) | 최상위 `train.md` |
+> | 추론·평가 (test 세트 · 드라이버 · 결과 위치 · 보고 규약) | 최상위 `evaluation.md` |
+> | 데이터 저장소 CineSync · 모델 규약 · 지표 정의 · gpuq · 표준 진입점 | `SPECS.md` §1~§6 |
+> | 경로·폴더 지도 · 자주 쓰는 env | `SPECS.md` §7 |
+> | 실험 드라이버 (채점·multi-seed·SOTA 세트·steer) | `camera_generation/pipelines/README.md` (코드는 여기, 산출물은 여전히 `tmp/<dir>/`) |
+>
+> 9 월판과 달라진 것: 모델은 8 층 DiT → **MMDiT** (SPECS §2.2) · 데이터는 v1/d200 → **v6** (`latentcam_dynpose_v6_full`, CineSync `v6`) · GPU 는 0~5 허용 (긴 학습 0~3) · 평가는 `run_gendop_eval.py` 대신 `pipelines/{r878,segswap,ms5,mspost}` · baseline 은 E.T.·GenDoP 의 release + CineSync 재학습판.
+> 아래 §0~§5 의 하위 문서 (`camera_generation/*/pipeline.md · train.md · USAGE.md`) 는 9 월 기준이라 데이터 구축 단계 구조·인자 사전으로만 참고한다.
+
 | 물음 | 답 |
 |---|---|
 | 단계는 몇 개인가 | **넷.** 데이터 구축 → 학습 → 평가 → 영상 생성. 앞 셋은 `camera_generation/`, 마지막은 `video_generation/` |
@@ -100,7 +113,7 @@
 
 | | |
 |---|---|
-| GPU | **0~3 만.** `CLAUDE.md` 의 `## Don't` (`camera_generation/latentcam/train.md:82`) |
+| GPU | **0~5 허용, 6·7 금지, 긴 학습은 0~3** (2026-11-17). 정본은 `CLAUDE.md` 의 `## Don't` |
 | screen | 학습 `train1~4`, 추론 `infer1~4`. 무엇이 도는지는 `.claude/watch.md` 에 **적는다** |
 | epoch 상한 | **50.** 마지막 인덱스 49, 최종은 `last.pth` (`camera_generation/latentcam/train.md:173`) |
 | smoke | `WANDB_MODE=disabled` (`camera_generation/latentcam/train.md:132`) |

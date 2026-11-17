@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- 인수인계 문서 (R1039): 최상위 `train.md` (main 정의 · ablation 드라이버 · 중요 run 목록 · 학습 데이터 경로) · `evaluation.md` (test 세트 · SOTA 행 · 추론·채점 순서 · 보고 규약 · 결과 위치) 신설, `SPECS.md` §7 (경로 지도 · env · GPU·자원 · 지뢰), `CLAUDE.md` "새 세션 시작" 읽는 순서, `pipeline.md` 맨 앞 현행 요약 (9 월판 본문보다 우선).
 - MMDiT subject 점 stream (R1035): `subject_pts_dim>0` 이면 stream ⑤ 에 프레임마다 학습 query 4 개로 pool 한 점 토큰 (invalid 점 key padding), track·box 와 같이 쓰면 같은 stream 에 이어 붙임. 기본 0 = 예전 state_dict 동일. dataset `subject_pts_gate_file` (예 target_track_oc.npz — free 세그 점 없음, 기본 null).
 - ReCam x2100 세트 `rcx2` (`/data1/cympyc1785/data/rc_first49_x2100_all`, 1·2 차 다운로드 폴더의 하드링크 합본 1050 세그): ms5 xset · etss300 · gdv54 · r1002 · camsteer · gj3 · mspost 에 csx2·rcx 와 같은 분기로 추가 (기존 세트 동작 불변).
 - `export_subject_points.py` 인자 `--trk` · `--graph` · `--track_file` · `--stat_graph` · `--seg_list` (R1033 v6: CoTracker 파일의 graph_root 노드 사용, stat anchor 는 root 순서대로). 안 주면 예전 d200 그대로.

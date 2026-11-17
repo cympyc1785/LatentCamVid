@@ -226,7 +226,7 @@
 | 항목 | 규칙 |
 |---|---|
 | 등록 | `tmp/gpuq/queue.jsonl` 에 한 줄 JSON `{id, desc, cmd ({GPU} 자리표시), mem_gb, gpus, prio, train, cwd}` 를 **덧붙인다**. 통째로 고쳐 쓸 때는 백업 + 원자 교체 (§1.7) |
-| GPU 범위 | 단일 출처 = `tmp/gpuq/allowed` (현재 `0123`). `tmp/gpuq/reserve` 에 적힌 GPU 는 배정기가 안 쓴다 (측정·학습 전용으로 비울 때) |
+| GPU 범위 | 단일 출처 = `tmp/gpuq/allowed` (현재 `012345`, 긴 학습은 0~3). `tmp/gpuq/reserve` 에 적힌 GPU 는 배정기가 안 쓴다 (측정·학습 전용으로 비울 때) |
 | 우선순위 | 숫자가 작을수록 먼저. 관례: 10~13 긴급·사용자 요청 즉시 · 14~18 표 채우기 · 20~25 multi-seed · 27~30 탐색 실험 |
 | 메모리 | `mem_gb` = smoke 실측 peak (모르면 넉넉히). 배정기가 카드별 예약 합으로 판단 |
 | 의존 | cmd 안에서 `done/<id>` 를 기다리고 내용이 `0` 이 아니면 exit 4 (기존 job 형식 그대로) |
@@ -249,3 +249,65 @@
 | multi-seed (steer·J3 후 지표 · diversity) | `pipelines/mspost/run.py` (camsteer C25x4 · gj3 J3 seed 별, 6 행 표, diversity = camera space APD/Var `--stage divpos`) |
 | CLaTr 결정성 | CLaTr 추출은 기본이 잠재 **샘플링** 이라 같은 입력을 다시 돌려도 FD·Coverage·caption P/R/F 가 흔들린다 (50 세그 실측: FD 1411.99 vs 1402.76, F1 0.0339 vs 0.0393). 대조·diversity 는 `CLATR_EXTRA="+model.sample_mean=true"` (μ, 재현 동일) |
 | 처리량 | 모델 상주: arm 여러 개를 한 프로세스 (`swap_scores.py --jobs`, `clatr_score_dir.py` 여러 `label=dir`, tagclatr `--arms` 목록). CPU job 은 gpuq `mem_gb 0` (GPU 여유와 무관하게 올라감). GPU 유휴 판단은 `nvidia-smi pmon` SM% (query-gpu utilization 은 여기서 틀리게 나온다) |
+
+---
+
+## 7. 경로·폴더 지도 · 자주 쓰는 것 · 지뢰 (2026-11-18, 새 세션 인수인계용)
+
+> 이 섹션이 답하는 질문: "새 세션이 바로 이어서 일하려면 무엇이 어디에 있고, 무엇을 쓰며, 무엇을 조심해야 하나?"
+
+### 7.1 저장소 안 (`/data1/cympyc1785/LatentCamVid`)
+
+| 경로 | 무엇 |
+|---|---|
+| `CLAUDE.md` · `SPECS.md` · `pipeline.md` · `train.md` · `evaluation.md` · `CHANGELOG.md` · `DECISIONS.md` | 사람이 보는 문서 (최상위만) |
+| `.claude/` | 에이전트 문서: `request_queue.md` (요청 대기열) · `tasks.md` · `plans.md` · `goals.md` · `context.md` · `watch.md` (지금 감시 중) · `EXPERIMENTS.log` (학습 기록, `## R<번호>`) · `FIX.log` · `gpu_queue.md` · `history/` |
+| `camera_generation/latentcam/` | 모델·학습·추론. `main/` (train_latent_cam_dm.py · dataset_dl3dv.py · conf/config.yaml) · `models/` (camera_diffusion_model_mmdit_v2.py = main) · `scripts/eval_testset.py` · `scripts/eval/` (clatr_score_dir · evsrc) · `results/<날짜>_<exp>/` (학습 run: config.yaml · ckpts) · `eval_my/` (추론 결과) |
+| `camera_generation/dataset/` | 데이터 구축 (`exec/` 드라이버 · `fit/bank/` 뱅크·subject · `eval/` 채점기 box_sif · subject_inview · pred_collision_rate · `cinesync/` 저장소 코드 · `configs/bank/`) · `out_dynpose_v5*/<video>/scene_graph.json` (graph) |
+| `camera_generation/pipelines/<rNNN\|이름>/` | 실험 드라이버 (README.md 에 "답하는 질문" 목록). 산출물은 `tmp/<dir>/` |
+| `camera_generation/models/` | vendored baseline (DIRECTOR=E.T. · GenDoP 등, git 밖) |
+| `tmp/` | 작업 공간 (gitignore). 중요: `gpuq/` (배정기) · `gpuwatch/` (감시) · `datascale/run.py` (ablation 학습 드라이버) · `r1035/queue_eval.py` (ablation 평가 등록) · `r891/entries_oc_v6test.txt` |
+| `results/<날짜>_<내용>/` | 표·영상·요약 (gitignore) |
+| `DATA` | → `/data1/cympyc1785/data` symlink |
+
+### 7.2 저장소 밖
+
+| 경로 | 무엇 |
+|---|---|
+| `/data1/cympyc1785/data/CineSync/` | 표준 데이터 저장소 (§1). `splits/` = v6_test · v6_train(_frac25/50) · trumans_trackh01 · trumans_all · recam_test · cinescene_test · keep_1114 · `vocab/` (VLM judge prompt 등) |
+| `/data1/cympyc1785/data/DynPose-LBM/latentcam_dynpose_v6_full/` | 학습 코퍼스 (train.md §5) |
+| `/data1/cympyc1785/data/DynPose-LBM/latentcam_dynpose_v5f_r10m` · `_v5f_all` | v6 의 원본 세대 — **읽기 전용** |
+| `/data1/cympyc1785/data/DynPose-LBM/tagtext_r10m/` | tag LLM 문장 정본 (train+test) |
+| `/data1/cympyc1785/data/DynPose-LBM/{et,gendop,clatr}_dynpose_v6*` | baseline·CLaTr 학습/평가 데이터 |
+| `/data1/cympyc1785/data/DynPose-100K/eval_data/recon_and_seg/<video>/` | 원 영상·recon·SAM3 mask |
+| `/data1/cympyc1785/data/worldtraj` | **절대 건드리지 않는다** |
+| `/data1/cympyc1785/pipeline/` | 외부 파이프라인 (GenDoP fork · cotracker3 · …) |
+
+### 7.3 env (`/data1/cympyc1785/miniconda3/envs/<env>/bin/python`)
+
+| env | 쓰는 곳 |
+|---|---|
+| `latentcam` | 학습 · eval_testset · umT5 캐시 · tagclatr |
+| `vista4d` | 채점 (r878 · box_sif · subject_inview · ESDF) |
+| `GenDoP` | GenDoP 학습·추론 · native_captions (tag) |
+| `dynamicverse` | CoTracker3 |
+| `sam3` · `vllm` | SAM3 분할 · Qwen3-VL / Qwen3 LLM 서버 (필요할 때만 띄우고 내린다) |
+
+### 7.4 GPU · 자원
+
+- 허용 GPU = `tmp/gpuq/allowed` (현재 `012345`). 긴 학습 0~3, 4·5 는 짧은 일. 6·7 금지.
+- gpuq: `queue.jsonl` 에 한 줄 덧붙이면 배정기 (`dispatch.py`) 가 빈 GPU 에 올린다. 완료 표시 `done/<id>` (내용 = rc). 일시정지 = gpus "" + `gpus_paused`.
+- 파일 수 한도 5,000 만 (project 1002, `lfs quota -p 1002`) — 새 대량 산출 전에 확인. 용량 남은 800 GB / 여유 100 만 파일 아래면 경고.
+
+### 7.5 자주 밟는 지뢰
+
+| 지뢰 | 회피 |
+|---|---|
+| `tmp/` 전체 grep · find | 수백만 파일이라 2 분 넘게 걸린다 — 경로를 좁히거나 `camera_generation/` 만 |
+| v6 da3 의 prompts 등이 v5f 로 가는 symlink | 새 파일은 새 이름 (실파일) 으로. 덮어쓰면 원본이 바뀐다 (`os.path.islink` 확인) |
+| E.T. 데이터 dir 의 하위 폴더 symlink | 새 판은 실폴더 + hardlink 로 만든다 (R1034) |
+| config 키 추가 누락 | 새 hydra 키는 `main/conf/config.yaml` 에 기본값부터 |
+| V 없는 arm 에 조건 kwargs 전달 누락 | train/eval 의 모델 kwargs 블록이 `if _vld > 0:` 안에 있으면 안 된다 (R1035 pts) |
+| pkill -f 패턴 | 금지 — screen quit 또는 정확한 pid |
+| 채점 job 의존 누락 | 새 세트 (rcx2 등) 는 vlmcap 같은 앞 단계 산출을 먼저 확인, 감시자도 같이 건다 |
+| OOM 재시도 | gpuq 가 3 회 자동 재시도, 그래도 실패면 `mem_gb` 올려 새 id |

@@ -13,6 +13,7 @@ Dynamic camera and video generation with from source video and user prompt.
   (2026-11-12 사용자 "지금부터 gpu 0~3만 사용할 수 있어" — 11-09 "0~5" 와 11-11 GPU 7 임시 허용을 대체).
   CinemaTraj `run_bank.py` 의 `BANK_GPU_ALLOW` 기본값은 `"01234"` 다.
   (2026-11-14 01:21 사용자 "한시간 뒤에 gpu 4, 5 작업 빼고 다른 사람이 쓰게" → 임시 4·5 허용 종료, `tmp/gpuq/allowed` = `0123`.)
+  (2026-11-16 11:1x 사용자 "gpu 4, 5까지 쓸 수 있어" → 다시 **0~5** 허용, `tmp/gpuq/allowed` = `012345`. 6·7 금지.)
 
 ## Coding conventions
 
@@ -63,6 +64,24 @@ gitignore 대상이며, 작업이 끝나면 남길 것만 `results/` 로 옮기�
 ## Specifics
 
 - 코드 구조 및 기타 프로젝트 convention들은 `SPECS.md`를 이용한다.
+
+### 새 세션 시작 (인수인계 순서, 2026-11-18)
+
+컨텍스트 없이 시작하면 아래 순서로 읽고 이어간다. 기억에 의존하지 않는다.
+
+| 순서 | 파일 | 얻는 것 |
+|---|---|---|
+| 1 | memory `MEMORY.md` (자동 로드) | 사용자 결정·선호 (최신이 우선) |
+| 2 | `.claude/request_queue.md` `## Working` · `## Request` | 지금 하던 요청 · 남은 요청 |
+| 3 | `.claude/watch.md` + `screen -ls` + `nvidia-smi` | 지금 도는 학습·추론 (screen · pid · 로그) |
+| 4 | `.claude/plans.md` · `tmp/gpuq/queue.jsonl` · `tmp/gpuq/done/` | 계획·대기 job 상태 |
+| 5 | `train.md` | main 모델 정의 · 학습 기동 · 중요한 run |
+| 6 | `evaluation.md` | test 세트 · 추론·채점 드라이버 · 결과 위치 · 보고 규약 (자릿수·%) |
+| 7 | `SPECS.md` §1~§7 | 데이터 저장소 · 모델·좌표 규약 · 지표 정의 · gpuq · 경로 지도 · 지뢰 |
+| 8 | `pipeline.md` · `camera_generation/pipelines/README.md` | 전체 지도 · 실험 드라이버 목록 |
+| 9 | `.claude/EXPERIMENTS.log` (끝부분) · `.claude/FIX.log` | 최근 학습 설정·사고 |
+
+새 실험 번호는 `R<다음 번호>` (EXPERIMENTS.log·request_queue 의 마지막 번호 + 1).
 
 ## Changelog
 

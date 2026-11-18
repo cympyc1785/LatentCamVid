@@ -61,7 +61,10 @@ def main():
     for n, sk in enumerate(ks):
         v = sk.split("/", 1)[1]
         z = np.load(f"{a.root}/{sk}/da3/scene_points4d.npz"); val = z["static_valid"].astype(bool)
-        S = float(np.load(f"{CS}/{v}/camera.npz")["S"])
+        cf = f"{CS}/{v}/camera.npz"
+        if not os.path.isfile(cf):   # TRUMANS (val 목록) 은 CineSync trumans/ 에 있다
+            cf = f"{os.path.dirname(CS)}/trumans/{v}/camera.npz"
+        S = float(np.load(cf)["S"])
         P = z["static"].astype(np.float32)[val] / S
         f = None
         if len(P) >= 8:

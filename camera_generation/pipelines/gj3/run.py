@@ -21,6 +21,8 @@ sys.path.insert(0, "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/s
 R = "/data1/cympyc1785/LatentCamVid"; W = f"{R}/tmp/gj3"; R3 = f"{R}/tmp/r893"; W9 = f"{R}/tmp/r969"; Q = f"{R}/tmp/gpuq"
 sys.path.insert(0, f"{R}/camera_generation/pipelines/r969"); import run969 as R969   # [11-14] 승격본 (W9 = tmp/r969 는 데이터 폴더)   # noqa: E402  (정의만: RUN · CK · COMMON · FR · PL · PV · DS · C)
 PL, PV, DS, C6, RUN, CK = R969.PL, R969.PV, R969.DS, R969.C, R969.RUN, R969.CK
+# [R1041] 다른 run 에 J3 를 걸 때 (예 pc4d ablation): GJ3_RUN = results run 이름, GJ3_WORK = 작업 폴더 (main 의 tmp/gj3 를 안 덮게). 둘 다 없으면 예전 그대로.
+RUN = os.environ.get("GJ3_RUN", RUN); W = os.environ.get("GJ3_WORK", W)
 LC = f"{R}/camera_generation/latentcam"; OUT = f"{R}/results/20261113_guidance_j3_official"
 SEG = {"v6": f"{C6}/seg_list_dynpose_test_v6.txt", "tru": f"{C6}/seg_list_dynpose_test_truall_trackh01.txt"}
 OCF = {"v6": f"{W9}/entries_oc_v6.txt", "tru": f"{R}/tmp/r970/entries_oc_truall.txt"}
@@ -128,6 +130,8 @@ def _P(dd, n):
 
 
 def _base_src(d):   # 대조 (비유한 대체 · path10x · dC 기준): v6 = R969 base shard 실파일, tru = R970 Ours truall
+    if d == "v6" and os.environ.get("GJ3_RUN"):   # [R1041] 다른 run: 그 run 의 seed42 v6 eval 이 대조·NaN 대체
+        return {n: EV_V6_OURS for n in map(ent, segs("v6"))}
     if d == "v6":
         m = {}
         for p in glob.glob(f"{W9}/base/s*/seed42/test_valid.txt"):

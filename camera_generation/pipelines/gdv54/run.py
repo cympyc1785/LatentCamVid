@@ -318,7 +318,7 @@ def st_table():   # = camera_generation/pipelines/etss300/run.py st_table (이�
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("--set", required=True, choices=["v6", "tru", "rc", "cs", "csx", "rcx", "csx2", "rcx2"]); ap.add_argument("--stage", required=True)
     ap.add_argument("--gpu", default="0"); ap.add_argument("--limit", type=int, default=0); ap.add_argument("--inv_chunks", type=int, default=3)
-    ap.add_argument("--arm", default="gdv54", choices=["gdv54", "gdv57"])   # [gdv57] train57 (depth ÷S_scene CLIP 캐시) — ckpt·캐시·라벨·작업 폴더·표 폴더만 바꿈, 기본 = gdv54 그대로
+    ap.add_argument("--arm", default="gdv54", choices=["gdv54", "gdv57", "gdclip"])   # [gdv57] train57 (depth ÷S_scene CLIP 캐시) — ckpt·캐시·라벨·작업 폴더·표 폴더만 바꿈, 기본 = gdv54 그대로
     ap.add_argument("--ref_eval_dir", default=""); ap.add_argument("--seg_list", default=""); ap.add_argument("--eval_root", default=""); ap.add_argument("--gendop_root", default="")   # [11-14 segswap] 바뀐 세그만 (비우면 예전 그대로)
     ap.add_argument("--pred_dir", default="")   # [11-14 segswap] GenDoP 영상 npz 출력 폴더 (비우면 예전 그대로)
     ap.add_argument("--seed", type=int, default=0)   # [11-14 segswap div] 생성 seed (기본 = 예전 그대로)
@@ -331,6 +331,12 @@ if __name__ == "__main__":
         CACHE0 = f"{DL}/gendop_dynpose_v6_full_vlm/clip8x8_depthss_r1004"
         ARM = "gdv57"; LABEL = "GenDoP 영상 CineSync (scene-scale, depth ÷S, ep50 last)"; INVL = "GenDoP_video_gdv57"
         L = f"{R}/tmp/gdv57"; OUT = f"{R}/results/20261113_gdv57_v6"
+    if a.arm == "gdclip":   # [R1041] R1032 GenDoP 영상 + CLIP 공동학습 (13 프레임 · query 15 · CLIP 은 모델 안, 프레임 캐시 입력) — ckpt·env·라벨·작업 폴더·표 폴더만 바꿈
+        assert a.set == "v6", "gdclip 은 v6 test 만"
+        CK = os.environ.get("GDCLIP_CK") or f"{DS}/results/20261112_gdscale_gendop_ss/text_rgbdvideo_v6only_vlm_ss_clipft_f13q15_e50/ep0049/model.safetensors"
+        os.environ.update(R1032_E2E="1", R945_T="13", R945_Q="15")
+        ARM = "gdclip"; LABEL = "GenDoP 영상 CineSync + CLIP 공동학습 (R1032, ep50 last)"; INVL = "GenDoP_video_clipft"
+        L = f"{R}/tmp/gdclip"; OUT = f"{R}/results/20261119_gdclip_v6"
     os.makedirs(D(), exist_ok=True)
     for st in a.stage.split(","):
         globals()[f"st_{st}"]()

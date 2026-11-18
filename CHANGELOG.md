@@ -9,6 +9,10 @@
 
 ## [Unreleased]
 
+### Added
+- `pipelines/gj3/run.py`: env `GJ3_RUN`·`GJ3_WORK` 로 main 이 아닌 run 에 J3 guidance (대조·NaN 대체 = 그 run 의 seed42 v6 eval), 없으면 예전 그대로 (R1041 pc4d+J3).
+- `pipelines/gdv54/run.py --arm gdclip`: R1032 GenDoP 영상 + CLIP 공동학습 ckpt 평가 (R1032_E2E 프레임 입력, env GDCLIP_CK 로 ckpt 바꿈), 기본 arm 그대로.
+
 ### Fixed
 - `cache_utonia_static.py`: val 목록의 TRUMANS 장면은 S 를 CineSync `trumans/<v>/camera.npz` 에서 읽는다 (v6/ 에 없어 shard 가 FileNotFoundError 로 죽던 것, R1038).
 

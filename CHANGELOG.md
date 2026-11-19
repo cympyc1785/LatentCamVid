@@ -11,7 +11,7 @@
 
 ### Added
 - `pipelines/gdv54/run.py --arm gdclip`: env `GDCLIP_TAG` 가 있으면 작업 폴더 `tmp/gdclip_<tag>` · 표 `results/20261119_gdclip_v6_<tag>` · 라벨을 나눠 중간 ckpt (R1032 ep05 best_val · ep30) 평가, 없으면 예전 그대로.
-- `scripts/vae/vae_interp.py --v6`: main run 의 Cam-VAE 로 v6 subject-centric 세그 두 개 (이동 방향 각도 최대 쌍, `--pair` 로 지정 가능) 를 encode → latent 보간 n 개 (양 끝 = recon) + GT 를 viser (`--port`) 로 표시, alpha 슬라이더. 후보 `--n_pairs` 쌍 (기본 10, GUI 슬라이더) = 이동 L 상위 50 %·굽음 ≥ 중앙값·L 비 ≥ 0.6 · 각도 [`--min_angle`, `--max_angle`] (30~90°) · 끝 카메라 간격 ≤ `--max_gap` × 평균 L, min(L) 큰 순. frustum = 와이어프레임 메시, 프레임 gradation (빨강→파랑, viser_cloud 기본) · 보간 순서대로 투명 (끝 opacity `--end_opacity`, GUI 슬라이더). GT 기본 끔. 인자 없으면 예전 DL3DV matplotlib 그대로.
+- `scripts/vae/vae_interp.py --v6`: main run 의 Cam-VAE 로 v6 subject-centric 세그 두 개 (이동 방향 각도 최대 쌍, `--pair` 로 지정 가능) 를 encode → latent 보간 n 개 (양 끝 = recon) + GT 를 viser (`--port`) 로 표시, alpha 슬라이더. 후보 `--n_pairs` 쌍 (기본 10, GUI 슬라이더) = 이동 L 상위 50 %·굽음 ≥ 중앙값·L 비 ≥ 0.6 · 각도 [`--min_angle`, `--max_angle`] (30~90°) · 끝 카메라 간격 ≤ `--max_gap` × 평균 L, min(L) 큰 순. frustum = `viewer/viser_val_cameras.add_frustums` (원본 K × decode focal 비율, 보간은 두 K 를 alpha 로 섞음) · 프레임 색 `viz/viser_cloud.color_ramp` (빨강→파랑) · 보간 순서대로 흐려짐 (끝 opacity `--end_opacity`, viser 1.0 은 frustum opacity 가 없어 흰 배경 쪽 섞기) · GUI frustum 크기·두께 슬라이더. GT 기본 끔. 인자 없으면 예전 DL3DV matplotlib 그대로.
 - `pipelines/gj3/run.py`: env `GJ3_RUN`·`GJ3_WORK` 로 main 이 아닌 run 에 J3 guidance (대조·NaN 대체 = 그 run 의 seed42 v6 eval), 없으면 예전 그대로 (R1041 pc4d+J3).
 - `pipelines/gdv54/run.py --arm gdclip`: R1032 GenDoP 영상 + CLIP 공동학습 ckpt 평가 (R1032_E2E 프레임 입력, env GDCLIP_CK 로 ckpt 바꿈), 기본 arm 그대로.
 
@@ -23,6 +23,7 @@
 - `cache_molmo2_embeddings.py --siglip2 <ckpt>` (R1037): 순정 SigLIP2 (Molmo2 미경유, 문장 없음) 비전 마지막 hidden 1152-d 를 프레임 안 8x8 평균 → 기존 video 캐시와 같은 씬당 1파일 형식. 기본 None = 예전 경로 그대로. 가중치 `camera_generation/tools/siglip2/so400m-patch14-384`.
 
 ### Changed
+- `scripts/viewer/viser_val_cameras.add_frustums`: 선택 인자 `line_width` (주면 frustum 선 두께, 없으면 예전 그대로).
 - 문서의 CLaTr 잠재 기본값을 **무작위 샘플 1 회** (GenDoP·WorldDirector 공식) 로 정정 — SPECS §4·§6 · evaluation.md (11-18 사용자 확정, 코드 기본은 11-15 부터 이미 샘플, μ 는 `CLATR_MEAN=1`).
 - 9 월판 하위 문서 5 개 (`camera_generation/{dataset/pipeline.md, dataset/USAGE.md, dataset/exec/USAGE.md, latentcam/pipeline.md, latentcam/train.md}`) 를 `_archive/docs_202609/` 로 이동, 참조 경로 갱신 (pipeline.md · train.md · Vista4D_USAGE.md). `CLAUDE.md` GPU 규칙 한 줄로 정리 (0~5 허용 · 6·7 금지 · 긴 학습 0~3). `.claude/watch.md` 를 지금 도는 것만 남기고 이전 행은 `.claude/_archive/watch_until_20261118.md` 로. `evaluation.md` 에 token ablation 표 위치·E.T./GenDoP/WorldDirector CLaTr 추출 방식 검토 결과 추가.
 

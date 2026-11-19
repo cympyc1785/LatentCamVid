@@ -127,10 +127,11 @@ def main_v6(a):
     if a.pair:
         cand = [tuple(p.rsplit('/', 1)) for p in a.pair.split(',')]
     ds = CamDataset.from_segments(cfg6, cand, type='test')
-    cams, names, caps = [], [], []
+    cams, names, caps, Ks = [], [], [], []   # Ks = 원본 내부 파라미터 (cam_param 9:11 은 이것에 대한 focal 비율)
     for i in range(len(ds)):
         sc, s, e, cap, dn = ds.samples[i]
-        cams.append(ds[i]['cam_param']); names.append(dn); caps.append(cap)
+        o = ds[i]; cams.append(o['cam_param']); names.append(dn); caps.append(cap)
+        Ks.append(o['intrinsics'].reshape(-1, 3, 3)[0].float() if 'intrinsics' in o else torch.tensor([[640 * 0.76, 0, 320], [0, 360 * 1.32, 180], [0, 0, 1.0]]))
     cams = torch.stack(cams).float(); cen = centers(cams)
     d = cen[:, -1] - cen[:, 0]; L = d.norm(dim=-1)
     u = d / L[:, None].clamp(min=1e-6)
@@ -176,21 +177,26 @@ def main_v6(a):
     server = viser.ViserServer(host='0.0.0.0', port=a.port)
     server.scene.set_up_direction("-y")
     md = server.gui.add_markdown("")
-    cmap = matplotlib.colormaps['coolwarm']; H = {"pair": [], "gt": [], "live": []}
+    H = {"pair": [], "gt": [], "live": []}
 
-    C0, C1 = np.array([255, 40, 40]), np.array([40, 80, 255])   # [11-19] viser_cloud.py 기본 gradation (frame 0 빨강 → 끝 파랑)
-    FV = np.array([[0, 0, 0], [-1, -9 / 16, 1], [1, -9 / 16, 1], [1, 9 / 16, 1], [-1, 9 / 16, 1]], dtype=np.float32) * np.array([np.tan(np.deg2rad(25)), np.tan(np.deg2rad(25)), 1], dtype=np.float32)
-    FF = np.array([[0, 1, 2], [0, 2, 3], [0, 3, 4], [0, 4, 1], [1, 2, 3], [1, 3, 4]], dtype=np.int32)
+    # [11-19 사용자 "이전에 카메라 띄우려고 썼던 viser 코드 재활용"] frustum = viser_val_cameras.add_frustums (GL c2w · fx,fy,w,h 그대로),
+    #   프레임 색 = viser_cloud.color_ramp + PLAN_COLOR_START/END (frame 0 빨강 → 끝 파랑). viser 1.0 frustum 은 opacity 가 없어 배경(흰색) 쪽으로 섞어 흐리게.
+    sys.path[:0] = [osp.join(osp.dirname(osp.abspath(__file__)), '..', 'viewer'), '/data1/cympyc1785/LatentCamVid/camera_generation/dataset/viz']
+    from viser_val_cameras import add_frustums, _GL2CV
+    from viser_cloud import color_ramp, PLAN_COLOR_START, PLAN_COLOR_END
+    W0, H0 = 640, 360
 
-    def draw(prefix, M, col, fr, every=4, width=3.0, opacity=1.0):
-        """col=None 이면 프레임 gradation. frustum = 와이어프레임 메시 (viser 1.0 frustum·선은 opacity 가 없어서)."""
-        hs = []; T = len(M)
+    def draw(prefix, M, col, fr, fx, fy, every=4, width=None, opacity=1.0):
+        hs = []; T = len(M); ramp = color_ramp(PLAN_COLOR_START, PLAN_COLOR_END, T)
         for t in list(range(0, T, every)) + ([T - 1] if (T - 1) % every else []):
-            c = col if col is not None else tuple(int(v) for v in C0 + (C1 - C0) * t / max(T - 1, 1))
-            sz = fr * (1.6 if t in (0, T - 1) else 1.0)
-            hs.append(server.scene.add_mesh_simple(f"{prefix}/f{t:02d}", vertices=FV * sz, faces=FF, color=c, wireframe=True, opacity=float(opacity),
-                                                   wxyz=vtf.SO3.from_matrix(M[t, :3, :3]).wxyz, position=M[t, :3, 3]))
+            c = np.asarray(col if col is not None else ramp[t], float); c = np.rint(c * opacity + 255.0 * (1.0 - opacity)).astype(int)
+            hs += add_frustums(server, f"{prefix}/f{t:02d}", (M[t:t + 1] @ _GL2CV), fx, fy, W0, H0, tuple(int(v) for v in c),
+                               scale=fr * float(gs.value) * (1.6 if t in (0, T - 1) else 1.0), line_width=float(gw.value) if width is None else width)
         return hs
+
+    def traj(x, y, al):   # 보간 궤적 + focal (두 영상 K 를 alpha 로 섞고 decode 된 비율을 곱함)
+        cp = dec(x, y, al); K = (1 - al) * Ks[x] + al * Ks[y]
+        return c2w(cp), float(cp[0, :, 9].mean() * K[0, 0]), float(cp[0, :, 10].mean() * K[1, 1])
 
     def clear(key):
         for h in H[key]:
@@ -203,20 +209,23 @@ def main_v6(a):
     tg = server.gui.add_checkbox("GT 보이기", initial_value=False)
     eo = server.gui.add_slider("끝 투명도 (B 쪽 opacity)", min=0.05, max=1.0, step=0.05, initial_value=a.end_opacity)
     lv = server.gui.add_checkbox("연속 보간 (초록) 보이기", initial_value=True)
+    gs = server.gui.add_slider("frustum 크기 (배율)", min=0.1, max=4.0, step=0.1, initial_value=1.0)
+    gw = server.gui.add_slider("frustum 두께", min=0.5, max=10.0, step=0.5, initial_value=2.0)
 
     def show_live():
-        clear("live"); x, y = pairs[st["k"]]; H["live"] = draw("/live", c2w(dec(x, y, float(sl.value))), (40, 200, 60), st["fr"], width=4.0)
+        clear("live"); x, y = pairs[st["k"]]; M, fx, fy = traj(x, y, float(sl.value)); H["live"] = draw("/live", M, (40, 200, 60), st["fr"], fx, fy)
         for h in H["live"]:
             h.visible = bool(lv.value)
 
     def show_pair(k):
         st["k"] = k; x, y = pairs[k]; it = info[k]
         clear("pair"); clear("gt")
-        st["fr"] = 0.06 * float(max(np.abs(c2w(cams[x:x + 1])[:, :3, 3]).max(), np.abs(c2w(cams[y:y + 1])[:, :3, 3]).max(), 1e-3))
+        st["fr"] = 0.04 * float(max(np.abs(c2w(cams[x:x + 1])[:, :3, 3]).max(), np.abs(c2w(cams[y:y + 1])[:, :3, 3]).max(), 1e-3))
         for i, al in enumerate(alphas):   # [11-19] 보간 순서대로 점점 투명 (A 불투명 → B = 끝 투명도)
             op = 1.0 + (float(eo.value) - 1.0) * i / max(len(alphas) - 1, 1)
-            H["pair"] += draw(f"/interp/a{al:.2f}", c2w(dec(x, y, al)), None, st["fr"], opacity=op)
-        H["gt"] = draw("/gt/A", c2w(cams[x:x + 1]), (120, 120, 120), st["fr"], width=1.5) + draw("/gt/B", c2w(cams[y:y + 1]), (60, 60, 60), st["fr"], width=1.5)
+            M, fx, fy = traj(x, y, al); H["pair"] += draw(f"/interp/a{al:.2f}", M, None, st["fr"], fx, fy, opacity=op)
+        H["gt"] = (draw("/gt/A", c2w(cams[x:x + 1]), (120, 120, 120), st["fr"], float(Ks[x][0, 0]), float(Ks[x][1, 1]))
+                   + draw("/gt/B", c2w(cams[y:y + 1]), (60, 60, 60), st["fr"], float(Ks[y][0, 0]), float(Ks[y][1, 1])))
         for h in H["gt"]:
             h.visible = bool(tg.value)
         md.content = (f"**쌍 {k + 1}/{len(pairs)}** · 각도 {it['angle_deg']:.1f}° · 이동 {it['L_A']:.2f} / {it['L_B']:.2f} · 끝 간격 {it['end_gap_norm']:.2f}<br>"
@@ -238,6 +247,14 @@ def main_v6(a):
             h.visible = bool(tg.value)
 
     @eo.on_update
+    def _(_e):
+        show_pair(st["k"])
+
+    @gs.on_update
+    def _(_e):
+        show_pair(st["k"])
+
+    @gw.on_update
     def _(_e):
         show_pair(st["k"])
 

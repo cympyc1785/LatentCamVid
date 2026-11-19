@@ -298,8 +298,10 @@ def _fmt(v, nd=4):
         return str(v)
 
 
-def add_frustums(server, name, c2w_gl, fx, fy, w, h, color, scale, downsample=1):
-    """Add camera frustums (OpenGL c2w -> OpenCV) under a named group."""
+def add_frustums(server, name, c2w_gl, fx, fy, w, h, color, scale, downsample=1, line_width=None):
+    """Add camera frustums (OpenGL c2w -> OpenCV) under a named group.
+    line_width: [11-19] 주면 frustum 선 두께 (vae_interp 뷰어 슬라이더), None = 예전 그대로 (viser 기본)."""
+    kw = {} if line_width is None else {"line_width": float(line_width)}
     fov = 2 * np.arctan2(h / 2, fy)              # vertical fov
     aspect = w / h
     handles = []
@@ -309,7 +311,7 @@ def add_frustums(server, name, c2w_gl, fx, fy, w, h, color, scale, downsample=1)
         wxyz = vtf.SO3.from_matrix(R).wxyz
         handles.append(server.scene.add_camera_frustum(
             f"{name}/cam_{i:04d}", fov=float(fov), aspect=float(aspect), scale=scale,
-            color=color, wxyz=wxyz, position=t.astype(np.float32)))
+            color=color, wxyz=wxyz, position=t.astype(np.float32), **kw))
     return handles
 
 

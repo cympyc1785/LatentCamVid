@@ -312,7 +312,7 @@ def stage_sam3text(a):
     for v, aid in pairs(a.corpus):
         by_v.setdefault(v, []).append(aid)
     vids = [v for i, v in enumerate(sorted(by_v)) if i % a.num_shards == a.shard_id]
-    outd = {m: f"{a.corpus}/sam3_text_{m}" for m in ("label", "desc")}
+    outd = {m: (f"{a.sam3text_out}_{m}" if a.sam3text_out else f"{a.corpus}/sam3_text_{m}") for m in ("label", "desc")}   # [R1058] --sam3text_out 주면 거기 (코퍼스 안 건드림), 없으면 예전 그대로
     for d in outd.values():
         os.makedirs(d, exist_ok=True)
     pred = init_sam3_video(); t_all = time.time(); n_done = 0
@@ -718,6 +718,7 @@ if __name__ == "__main__":
     ap.add_argument("--label_override", default="")                          # 예 "face"
     ap.add_argument("--pairs_file", default="")                              # [R445] 줄마다 "<video>__<anchor>" — 이 쌍만
     ap.add_argument("--graph_root", default="")                              # [R691] scene graph 루트 (비우면 G = out_dynpose, v5f 는 out_dynpose_v5)
+    ap.add_argument("--sam3text_out", default="")                           # [R1058] sam3text 출력 접두 (<out>_label · <out>_desc), 비우면 <corpus>/sam3_text_*
     ap.add_argument("--text_json", default="")                               # [R691] 쌍별 {"noun","phrase"} 덮어쓰기 (비우면 예전 텍스트)
     ap.add_argument("--check_out", default="/data1/cympyc1785/LatentCamVid/tmp/r343/molmo2_track_check.csv")
     a = ap.parse_args()

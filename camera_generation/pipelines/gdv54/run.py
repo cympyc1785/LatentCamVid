@@ -337,6 +337,8 @@ if __name__ == "__main__":
         os.environ.update(R1032_E2E="1", R945_T="13", R945_Q="15")
         ARM = "gdclip"; LABEL = "GenDoP 영상 CineSync + CLIP 공동학습 (R1032, ep50 last)"; INVL = "GenDoP_video_clipft"
         L = f"{R}/tmp/gdclip"; OUT = f"{R}/results/20261119_gdclip_v6"
+        if os.environ.get("GDCLIP_TAG"):   # [11-19] 중간 ckpt 평가 (예 ep05 = best_val · ep30) 를 작업·표 폴더·라벨을 나눠서 — 없으면 예전 그대로 (ep50 last)
+            tg = os.environ["GDCLIP_TAG"]; L += f"_{tg}"; OUT += f"_{tg}"; LABEL = LABEL.replace("ep50 last", tg)
     os.makedirs(D(), exist_ok=True)
     for st in a.stage.split(","):
         globals()[f"st_{st}"]()

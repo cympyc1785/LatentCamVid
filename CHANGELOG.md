@@ -10,7 +10,7 @@
 ## [Unreleased]
 
 ### Added
-- `scripts/vae/vae_interp.py --v6`: `--tort_q` (굽음 하한 분위, 기본 0.5 = 예전) · `--rank len|tort` (기본 len = 예전, tort = 굽음 합 큰 순) — 각도 넓고 복잡한 쌍 찾기용.
+- `scripts/vae/vae_interp.py --v6`: `--tort_q` (굽음 하한 분위, 기본 0.5 = 예전) · `--rank len|tort` (기본 len = 예전, tort = 굽음 합 큰 순) — 각도 넓고 복잡한 쌍 찾기용. `--plane xz` 면 L·방향·굽음을 frame-0 카메라 수평면 (x-z) 에서 재고 위아래 이동 ≤ `--max_vert` × 수평 경로 길이만 (기본 3d = 예전).
 - `pipelines/gdv54/run.py --arm gdclip`: env `GDCLIP_TAG` 가 있으면 작업 폴더 `tmp/gdclip_<tag>` · 표 `results/20261119_gdclip_v6_<tag>` · 라벨을 나눠 중간 ckpt (R1032 ep05 best_val · ep30) 평가, 없으면 예전 그대로.
 - `scripts/vae/vae_interp.py --v6`: main run 의 Cam-VAE 로 v6 subject-centric 세그 두 개 (이동 방향 각도 최대 쌍, `--pair` 로 지정 가능) 를 encode → latent 보간 n 개 (양 끝 = recon) + GT 를 viser (`--port`) 로 표시, alpha 슬라이더. 후보 `--n_pairs` 쌍 (기본 10, GUI 슬라이더) = 이동 L 상위 50 %·굽음 ≥ 중앙값·L 비 ≥ 0.6 · 각도 [`--min_angle`, `--max_angle`] (30~90°) · 끝 카메라 간격 ≤ `--max_gap` × 평균 L, min(L) 큰 순. frustum = `viewer/viser_val_cameras.add_frustums` (원본 K × decode focal 비율, 보간은 두 K 를 alpha 로 섞음) · 프레임 색 `viz/viser_cloud.color_ramp` (빨강→파랑) · GUI frustum 크기·두께 슬라이더 · screenshot 폴더 (save PNG · layered screenshot = α 별·recon_AB·interp_all·live·gt·all, 투명 배경, `--shot_dir` 기본 results/viser_shots — viz/viser_cloud.py 와 같은 방식). GT 기본 끔. 인자 없으면 예전 DL3DV matplotlib 그대로.
 - `pipelines/gj3/run.py`: env `GJ3_RUN`·`GJ3_WORK` 로 main 이 아닌 run 에 J3 guidance (대조·NaN 대체 = 그 run 의 seed42 v6 eval), 없으면 예전 그대로 (R1041 pc4d+J3).

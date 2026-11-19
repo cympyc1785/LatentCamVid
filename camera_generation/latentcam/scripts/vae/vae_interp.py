@@ -133,6 +133,10 @@ def main_v6(a):
         o = ds[i]; cams.append(o['cam_param']); names.append(dn); caps.append(cap)
         Ks.append(o['intrinsics'].reshape(-1, 3, 3)[0].float() if 'intrinsics' in o else torch.tensor([[640 * 0.76, 0, 320], [0, 360 * 1.32, 180], [0, 0, 1.0]]))
     cams = torch.stack(cams).float(); cen = centers(cams)
+    cen_full = cen
+    if a.plane == 'xz':   # [11-19 사용자 "위아래 말고 수평으로 복잡하게"] 수평면 = frame-0 카메라 x-z (위 = -y) 에 투영해 L·방향·굽음 계산
+        vert = cen[:, :, 1].amax(1) - cen[:, :, 1].amin(1)
+        cen = cen.clone(); cen[:, :, 1] = 0
     d = cen[:, -1] - cen[:, 0]; L = d.norm(dim=-1)
     u = d / L[:, None].clamp(min=1e-6)
     seglen = (cen[:, 1:] - cen[:, :-1]).norm(dim=-1).sum(1); tort = seglen / L.clamp(min=1e-6)
@@ -141,7 +145,10 @@ def main_v6(a):
         pairs = [(0, 1)]
     else:   # [11-19 사용자] 끝 카메라가 멀리 감 (이동 L 상위 50 %, 두 L 비 ≥ 0.6) · 두 궤적이 너무 벌어지지 않음 (각도 [min,max] ∧ 끝 카메라 간 거리 ≤ max_gap × 평균 L)
         #   · 모양 복잡 (굽음 ≥ 중앙값) → min(L) 큰 순 n_pairs 쌍 (한 세그 최대 2 회)
-        mv = (L >= L.median()) & (tort >= tort.quantile(a.tort_q)); ok = torch.nonzero(mv).flatten().tolist(); cand_p = []   # [11-19] --tort_q (기본 0.5 = 중앙값, 예전 그대로)
+        mv = (L >= L.median()) & (tort >= tort.quantile(a.tort_q))
+        if a.plane == 'xz':   # 위아래 이동이 수평 경로 길이의 max_vert 배 이하인 것만
+            mv = mv & (vert / seglen.clamp(min=1e-6) <= a.max_vert)
+        ok = torch.nonzero(mv).flatten().tolist(); cand_p = []   # [11-19] --tort_q (기본 0.5 = 중앙값, 예전 그대로)
         for x in ok:
             for y in ok:
                 if y <= x: continue
@@ -323,7 +330,7 @@ if __name__ == '__main__':
         ap.add_argument('--seg_list', default='/data1/cympyc1785/data/DynPose-LBM/latentcam_dynpose_v6_full/seg_list_dynpose_test_v6.txt')
         ap.add_argument('--n_cand', type=int, default=200); ap.add_argument('--n', type=int, default=5); ap.add_argument('--seed', type=int, default=0)
         ap.add_argument('--pair', default='', help='"dynpose/<vid>/<key>,dynpose/<vid>/<key>" 로 직접 지정')
-        ap.add_argument('--port', type=int, default=8090); ap.add_argument('--min_angle', type=float, default=30.0); ap.add_argument('--max_gap', type=float, default=1.0); ap.add_argument('--n_pairs', type=int, default=10); ap.add_argument('--tort_q', type=float, default=0.5); ap.add_argument('--rank', default='len', choices=['len', 'tort']); ap.add_argument('--shot_dir', default='/data1/cympyc1785/LatentCamVid/results/viser_shots'); ap.add_argument('--max_angle', type=float, default=90.0); ap.add_argument('--out_dir', default='/data1/cympyc1785/LatentCamVid/tmp/vae_viser')
+        ap.add_argument('--port', type=int, default=8090); ap.add_argument('--min_angle', type=float, default=30.0); ap.add_argument('--max_gap', type=float, default=1.0); ap.add_argument('--n_pairs', type=int, default=10); ap.add_argument('--tort_q', type=float, default=0.5); ap.add_argument('--rank', default='len', choices=['len', 'tort']); ap.add_argument('--plane', default='3d', choices=['3d', 'xz']); ap.add_argument('--max_vert', type=float, default=0.3); ap.add_argument('--shot_dir', default='/data1/cympyc1785/LatentCamVid/results/viser_shots'); ap.add_argument('--max_angle', type=float, default=90.0); ap.add_argument('--out_dir', default='/data1/cympyc1785/LatentCamVid/tmp/vae_viser')
         main_v6(ap.parse_args())
     else:
         main()

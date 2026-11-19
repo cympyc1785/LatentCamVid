@@ -191,7 +191,7 @@ def main_v6(a):
         for t in list(range(0, T, every)) + ([T - 1] if (T - 1) % every else []):
             c = np.asarray(col if col is not None else ramp[t], float); c = np.rint(c * opacity + 255.0 * (1.0 - opacity)).astype(int)
             hs += add_frustums(server, f"{prefix}/f{t:02d}", (M[t:t + 1] @ _GL2CV), fx, fy, W0, H0, tuple(int(v) for v in c),
-                               scale=fr * float(gs.value) * (1.6 if t in (0, T - 1) else 1.0), line_width=float(gw.value) if width is None else width)
+                               scale=fr * float(gs.value), line_width=float(gw.value) if width is None else width)
         return hs
 
     def traj(x, y, al):   # 보간 궤적 + focal (두 영상 K 를 alpha 로 섞고 decode 된 비율을 곱함)

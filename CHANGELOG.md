@@ -11,7 +11,7 @@
 
 ### Added
 - `pipelines/gdv54/run.py --arm gdclip`: env `GDCLIP_TAG` 가 있으면 작업 폴더 `tmp/gdclip_<tag>` · 표 `results/20261119_gdclip_v6_<tag>` · 라벨을 나눠 중간 ckpt (R1032 ep05 best_val · ep30) 평가, 없으면 예전 그대로.
-- `scripts/vae/vae_interp.py --v6`: main run 의 Cam-VAE 로 v6 subject-centric 세그 두 개 (이동 방향 각도 최대 쌍, `--pair` 로 지정 가능) 를 encode → latent 보간 n 개 (양 끝 = recon) + GT 를 viser (`--port`) 로 표시, alpha 슬라이더. 인자 없으면 예전 DL3DV matplotlib 그대로.
+- `scripts/vae/vae_interp.py --v6`: main run 의 Cam-VAE 로 v6 subject-centric 세그 두 개 (이동 방향 각도 최대 쌍, `--pair` 로 지정 가능) 를 encode → latent 보간 n 개 (양 끝 = recon) + GT 를 viser (`--port`) 로 표시, alpha 슬라이더. 쌍 = 이동 충분·경로 굽음 상위 25 % 중 이동 방향 각도 [`--min_angle`, `--max_angle`] (기본 45~90°), GT 기본 끔. 인자 없으면 예전 DL3DV matplotlib 그대로.
 - `pipelines/gj3/run.py`: env `GJ3_RUN`·`GJ3_WORK` 로 main 이 아닌 run 에 J3 guidance (대조·NaN 대체 = 그 run 의 seed42 v6 eval), 없으면 예전 그대로 (R1041 pc4d+J3).
 - `pipelines/gdv54/run.py --arm gdclip`: R1032 GenDoP 영상 + CLIP 공동학습 ckpt 평가 (R1032_E2E 프레임 입력, env GDCLIP_CK 로 ckpt 바꿈), 기본 arm 그대로.
 

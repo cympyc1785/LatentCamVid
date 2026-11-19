@@ -135,14 +135,18 @@ def main_v6(a):
     d = cen[:, -1] - cen[:, 0]; L = d.norm(dim=-1)
     if a.pair:
         bi, bj, ang = 0, 1, float(torch.rad2deg(torch.acos((d[0] / L[0] * d[1] / L[1]).sum().clamp(-1, 1))))
-    else:   # 이동이 충분한 것 (상위 50 %) 중 이동 방향 각도 최대 쌍
-        ok = torch.nonzero(L >= L.median()).flatten().tolist(); u = d / L[:, None].clamp(min=1e-6)
-        ang, bi, bj = -1, ok[0], ok[1]
+    else:   # [11-19 사용자 "90도 이하 · 복잡한 형태 두 개"] 이동 충분 (상위 50 %) ∧ 경로가 굽은 것 (길이/직선거리 상위 25 %) 중
+        #   이동 방향 각도가 [min_angle, max_angle] 안인 쌍에서 두 굽음 합이 가장 큰 쌍
+        seglen = (cen[:, 1:] - cen[:, :-1]).norm(dim=-1).sum(1); tort = seglen / L.clamp(min=1e-6)
+        mv = L >= L.median(); thr = tort[mv].quantile(0.75)
+        ok = torch.nonzero(mv & (tort >= thr)).flatten().tolist(); u = d / L[:, None].clamp(min=1e-6)
+        best, ang, bi, bj = -1, -1, ok[0], ok[1]
         for x in ok:
             for y in ok:
                 if y <= x: continue
                 g = float(torch.rad2deg(torch.acos((u[x] * u[y]).sum().clamp(-1, 1))))
-                if g > ang: ang, bi, bj = g, x, y
+                if a.min_angle <= g <= a.max_angle and float(tort[x] + tort[y]) > best: best, ang, bi, bj = float(tort[x] + tort[y]), g, x, y
+        print(f"후보 {len(ok)} (굽음 ≥ {float(thr):.2f}) · 고른 쌍 굽음 {float(tort[bi]):.2f} / {float(tort[bj]):.2f}", flush=True)
     print(f"pair: {names[bi]}  vs  {names[bj]}  (이동 방향 각도 {ang:.1f}°)\n  A: {caps[bi][:120]}\n  B: {caps[bj][:120]}", flush=True)
 
     vae = CameraVAE(latent_dim=cfg6.cam_dim, up_mode=str(getattr(cfg6, 'vae_up_mode', 'nearest') or 'nearest'),
@@ -175,8 +179,10 @@ def main_v6(a):
         col = tuple(int(255 * x) for x in cmap(al)[:3])
         draw(f"/interp/a{al:.2f}", c2w(dec(al)), col)
     gth = draw("/gt/A", c2w(cams[bi:bi + 1]), (120, 120, 120), width=1.5) + draw("/gt/B", c2w(cams[bj:bj + 1]), (60, 60, 60), width=1.5)
+    for h in gth:
+        h.visible = False   # [11-19] GT 기본 끔 (체크박스로 켬)
     sl = server.gui.add_slider("alpha (연속 보간)", min=0.0, max=1.0, step=0.05, initial_value=0.5)
-    tg = server.gui.add_checkbox("GT 보이기", initial_value=True)
+    tg = server.gui.add_checkbox("GT 보이기", initial_value=False)
 
     @sl.on_update
     def _(_e):
@@ -202,7 +208,7 @@ if __name__ == '__main__':
         ap.add_argument('--seg_list', default='/data1/cympyc1785/data/DynPose-LBM/latentcam_dynpose_v6_full/seg_list_dynpose_test_v6.txt')
         ap.add_argument('--n_cand', type=int, default=200); ap.add_argument('--n', type=int, default=5); ap.add_argument('--seed', type=int, default=0)
         ap.add_argument('--pair', default='', help='"dynpose/<vid>/<key>,dynpose/<vid>/<key>" 로 직접 지정')
-        ap.add_argument('--port', type=int, default=8090); ap.add_argument('--out_dir', default='/data1/cympyc1785/LatentCamVid/tmp/vae_viser')
+        ap.add_argument('--port', type=int, default=8090); ap.add_argument('--min_angle', type=float, default=45.0); ap.add_argument('--max_angle', type=float, default=90.0); ap.add_argument('--out_dir', default='/data1/cympyc1785/LatentCamVid/tmp/vae_viser')
         main_v6(ap.parse_args())
     else:
         main()

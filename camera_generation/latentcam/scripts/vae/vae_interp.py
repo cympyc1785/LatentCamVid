@@ -155,7 +155,11 @@ def main_v6(a):
                 g = angf(x, y); lr = float(min(L[x], L[y]) / max(L[x], L[y])); gap = float((cen[x, -1] - cen[y, -1]).norm() / ((L[x] + L[y]) / 2))
                 if a.min_angle <= g <= a.max_angle and lr >= 0.6 and gap <= a.max_gap:
                     cand_p.append((float(min(L[x], L[y])) if a.rank == 'len' else float(tort[x] + tort[y]), x, y))   # [11-19] --rank tort = 굽음 합 큰 순
-        cand_p.sort(reverse=True); used = {}; pairs = []
+        if a.rank == 'random':   # [11-19 사용자 "랜덤하게 더 찾아서"] 조건 통과 쌍을 --seed 로 섞어서
+            random.Random(a.seed).shuffle(cand_p)
+        else:
+            cand_p.sort(reverse=True)
+        used = {}; pairs = []
         for _, x, y in cand_p:
             if used.get(x, 0) < 2 and used.get(y, 0) < 2:
                 pairs.append((x, y)); used[x] = used.get(x, 0) + 1; used[y] = used.get(y, 0) + 1
@@ -330,7 +334,7 @@ if __name__ == '__main__':
         ap.add_argument('--seg_list', default='/data1/cympyc1785/data/DynPose-LBM/latentcam_dynpose_v6_full/seg_list_dynpose_test_v6.txt')
         ap.add_argument('--n_cand', type=int, default=200); ap.add_argument('--n', type=int, default=5); ap.add_argument('--seed', type=int, default=0)
         ap.add_argument('--pair', default='', help='"dynpose/<vid>/<key>,dynpose/<vid>/<key>" 로 직접 지정')
-        ap.add_argument('--port', type=int, default=8090); ap.add_argument('--min_angle', type=float, default=30.0); ap.add_argument('--max_gap', type=float, default=1.0); ap.add_argument('--n_pairs', type=int, default=10); ap.add_argument('--tort_q', type=float, default=0.5); ap.add_argument('--rank', default='len', choices=['len', 'tort']); ap.add_argument('--plane', default='3d', choices=['3d', 'xz']); ap.add_argument('--max_vert', type=float, default=0.3); ap.add_argument('--shot_dir', default='/data1/cympyc1785/LatentCamVid/results/viser_shots'); ap.add_argument('--max_angle', type=float, default=90.0); ap.add_argument('--out_dir', default='/data1/cympyc1785/LatentCamVid/tmp/vae_viser')
+        ap.add_argument('--port', type=int, default=8090); ap.add_argument('--min_angle', type=float, default=30.0); ap.add_argument('--max_gap', type=float, default=1.0); ap.add_argument('--n_pairs', type=int, default=10); ap.add_argument('--tort_q', type=float, default=0.5); ap.add_argument('--rank', default='len', choices=['len', 'tort', 'random']); ap.add_argument('--plane', default='3d', choices=['3d', 'xz']); ap.add_argument('--max_vert', type=float, default=0.3); ap.add_argument('--shot_dir', default='/data1/cympyc1785/LatentCamVid/results/viser_shots'); ap.add_argument('--max_angle', type=float, default=90.0); ap.add_argument('--out_dir', default='/data1/cympyc1785/LatentCamVid/tmp/vae_viser')
         main_v6(ap.parse_args())
     else:
         main()

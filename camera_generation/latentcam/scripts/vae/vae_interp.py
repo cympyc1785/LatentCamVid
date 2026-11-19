@@ -141,13 +141,13 @@ def main_v6(a):
         pairs = [(0, 1)]
     else:   # [11-19 사용자] 끝 카메라가 멀리 감 (이동 L 상위 50 %, 두 L 비 ≥ 0.6) · 두 궤적이 너무 벌어지지 않음 (각도 [min,max] ∧ 끝 카메라 간 거리 ≤ max_gap × 평균 L)
         #   · 모양 복잡 (굽음 ≥ 중앙값) → min(L) 큰 순 n_pairs 쌍 (한 세그 최대 2 회)
-        mv = (L >= L.median()) & (tort >= tort.median()); ok = torch.nonzero(mv).flatten().tolist(); cand_p = []
+        mv = (L >= L.median()) & (tort >= tort.quantile(a.tort_q)); ok = torch.nonzero(mv).flatten().tolist(); cand_p = []   # [11-19] --tort_q (기본 0.5 = 중앙값, 예전 그대로)
         for x in ok:
             for y in ok:
                 if y <= x: continue
                 g = angf(x, y); lr = float(min(L[x], L[y]) / max(L[x], L[y])); gap = float((cen[x, -1] - cen[y, -1]).norm() / ((L[x] + L[y]) / 2))
                 if a.min_angle <= g <= a.max_angle and lr >= 0.6 and gap <= a.max_gap:
-                    cand_p.append((float(min(L[x], L[y])), x, y))
+                    cand_p.append((float(min(L[x], L[y])) if a.rank == 'len' else float(tort[x] + tort[y]), x, y))   # [11-19] --rank tort = 굽음 합 큰 순
         cand_p.sort(reverse=True); used = {}; pairs = []
         for _, x, y in cand_p:
             if used.get(x, 0) < 2 and used.get(y, 0) < 2:
@@ -172,7 +172,7 @@ def main_v6(a):
         gap = float((cen[x, -1] - cen[y, -1]).norm() / ((L[x] + L[y]) / 2))
         info.append(dict(k=k, A=names[x], B=names[y], angle_deg=angf(x, y), L_A=float(L[x]), L_B=float(L[y]), end_gap_norm=gap,
                          tort_A=float(tort[x]), tort_B=float(tort[y]), caption_A=caps[x], caption_B=caps[y]))
-        print(f"[{k}] {names[x]} vs {names[y]}  각도 {info[-1]['angle_deg']:.1f}° · L {float(L[x]):.2f}/{float(L[y]):.2f} · 끝 간격 {gap:.2f}", flush=True)
+        print(f"[{k}] {names[x]} vs {names[y]}  각도 {info[-1]['angle_deg']:.1f}° · L {float(L[x]):.2f}/{float(L[y]):.2f} · 끝 간격 {gap:.2f} · 굽음 {float(tort[x]):.2f}/{float(tort[y]):.2f}", flush=True)
 
     server = viser.ViserServer(host='0.0.0.0', port=a.port)
     server.scene.set_up_direction("-y")
@@ -230,7 +230,7 @@ def main_v6(a):
                    + draw("/gt/B", c2w(cams[y:y + 1]), (60, 60, 60), st["fr"], FX, FY))
         for h in H["gt"]:
             h.visible = bool(tg.value)
-        md.content = (f"**쌍 {k + 1}/{len(pairs)}** · 각도 {it['angle_deg']:.1f}° · 이동 {it['L_A']:.2f} / {it['L_B']:.2f} · 끝 간격 {it['end_gap_norm']:.2f}<br>"
+        md.content = (f"**쌍 {k + 1}/{len(pairs)}** · 각도 {it['angle_deg']:.1f}° · 이동 {it['L_A']:.2f} / {it['L_B']:.2f} · 끝 간격 {it['end_gap_norm']:.2f} · 굽음 {it['tort_A']:.2f} / {it['tort_B']:.2f}<br>"
                       f"**A** (α=0) {it['A']}<br>{it['caption_A'][:170]}<br><br>**B** (α=1) {it['B']}<br>{it['caption_B'][:170]}<br><br>"
                       f"VAE {osp.basename(osp.dirname(osp.dirname(cfg6.vae_ckpt_path)))} · 보간 {a.n} 개 (양 끝 = recon)")
         show_live()
@@ -323,7 +323,7 @@ if __name__ == '__main__':
         ap.add_argument('--seg_list', default='/data1/cympyc1785/data/DynPose-LBM/latentcam_dynpose_v6_full/seg_list_dynpose_test_v6.txt')
         ap.add_argument('--n_cand', type=int, default=200); ap.add_argument('--n', type=int, default=5); ap.add_argument('--seed', type=int, default=0)
         ap.add_argument('--pair', default='', help='"dynpose/<vid>/<key>,dynpose/<vid>/<key>" 로 직접 지정')
-        ap.add_argument('--port', type=int, default=8090); ap.add_argument('--min_angle', type=float, default=30.0); ap.add_argument('--max_gap', type=float, default=1.0); ap.add_argument('--n_pairs', type=int, default=10); ap.add_argument('--shot_dir', default='/data1/cympyc1785/LatentCamVid/results/viser_shots'); ap.add_argument('--max_angle', type=float, default=90.0); ap.add_argument('--out_dir', default='/data1/cympyc1785/LatentCamVid/tmp/vae_viser')
+        ap.add_argument('--port', type=int, default=8090); ap.add_argument('--min_angle', type=float, default=30.0); ap.add_argument('--max_gap', type=float, default=1.0); ap.add_argument('--n_pairs', type=int, default=10); ap.add_argument('--tort_q', type=float, default=0.5); ap.add_argument('--rank', default='len', choices=['len', 'tort']); ap.add_argument('--shot_dir', default='/data1/cympyc1785/LatentCamVid/results/viser_shots'); ap.add_argument('--max_angle', type=float, default=90.0); ap.add_argument('--out_dir', default='/data1/cympyc1785/LatentCamVid/tmp/vae_viser')
         main_v6(ap.parse_args())
     else:
         main()

@@ -164,7 +164,7 @@ def main_v6(a):
     alphas = np.linspace(0, 1, a.n).tolist()
 
     def c2w(cp):
-        w2c = out_to_trajectory(cp[:, :, :9], torch.ones(1, 1), torch.eye(4)[None], device='cpu')[0]
+        w2c = out_to_trajectory(cp[:, :, :9], torch.ones(1, 1), torch.eye(4)[None], device='cpu', anchor_frame0=True)[0]   # [11-19 사용자] 첫 카메라 = I 로 좌표계 통일 (decode 오차로 frame 0 이 어긋나던 것)
         return torch.linalg.inv(w2c).detach().numpy()
 
     info = []
@@ -194,9 +194,12 @@ def main_v6(a):
                                scale=fr * float(gs.value), line_width=float(gw.value) if width is None else width)
         return hs
 
-    def traj(x, y, al):   # 보간 궤적 + focal (두 영상 K 를 alpha 로 섞고 decode 된 비율을 곱함)
-        cp = dec(x, y, al); K = (1 - al) * Ks[x] + al * Ks[y]
-        return c2w(cp), float(cp[0, :, 9].mean() * K[0, 0]), float(cp[0, :, 10].mean() * K[1, 1])
+    # [11-19 사용자 "focal length 도 통일"] 모든 쌍·궤적 (보간·GT·연속) 이 같은 focal = 후보 영상 원본 K 의 중앙값
+    FX = float(torch.stack([k[0, 0] for k in Ks]).median()); FY = float(torch.stack([k[1, 1] for k in Ks]).median())
+    print(f"공통 focal fx {FX:.1f} fy {FY:.1f} ({W0}x{H0})", flush=True)
+
+    def traj(x, y, al):
+        return c2w(dec(x, y, al)), FX, FY
 
     def clear(key):
         for h in H[key]:
@@ -223,8 +226,8 @@ def main_v6(a):
         H["interp"] = {}
         for al in alphas:   # [11-19 사용자] 투명도 뺌 — 전부 같은 gradation
             M, fx, fy = traj(x, y, al); H["interp"][al] = draw(f"/interp/a{al:.2f}", M, None, st["fr"], fx, fy); H["pair"] += H["interp"][al]
-        H["gt"] = (draw("/gt/A", c2w(cams[x:x + 1]), (120, 120, 120), st["fr"], float(Ks[x][0, 0]), float(Ks[x][1, 1]))
-                   + draw("/gt/B", c2w(cams[y:y + 1]), (60, 60, 60), st["fr"], float(Ks[y][0, 0]), float(Ks[y][1, 1])))
+        H["gt"] = (draw("/gt/A", c2w(cams[x:x + 1]), (120, 120, 120), st["fr"], FX, FY)
+                   + draw("/gt/B", c2w(cams[y:y + 1]), (60, 60, 60), st["fr"], FX, FY))
         for h in H["gt"]:
             h.visible = bool(tg.value)
         md.content = (f"**쌍 {k + 1}/{len(pairs)}** · 각도 {it['angle_deg']:.1f}° · 이동 {it['L_A']:.2f} / {it['L_B']:.2f} · 끝 간격 {it['end_gap_norm']:.2f}<br>"

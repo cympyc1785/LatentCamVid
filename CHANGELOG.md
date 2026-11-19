@@ -16,6 +16,7 @@
 - `pipelines/gdv54/run.py --arm gdclip`: R1032 GenDoP 영상 + CLIP 공동학습 ckpt 평가 (R1032_E2E 프레임 입력, env GDCLIP_CK 로 ckpt 바꿈), 기본 arm 그대로.
 
 ### Fixed
+- `scripts/vae/vae_interp.py --v6`: 첫·마지막 frustum 만 1.6 배로 그리던 것 제거 — 모든 frustum 같은 크기 (279e791).
 - `cache_utonia_static.py`: val 목록의 TRUMANS 장면은 S 를 CineSync `trumans/<v>/camera.npz` 에서 읽는다 (v6/ 에 없어 shard 가 FileNotFoundError 로 죽던 것, R1038).
 
 ### Added

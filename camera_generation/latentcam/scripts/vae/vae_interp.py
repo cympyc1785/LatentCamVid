@@ -177,10 +177,10 @@ def main_v6(a):
     server = viser.ViserServer(host='0.0.0.0', port=a.port)
     server.scene.set_up_direction("-y")
     md = server.gui.add_markdown("")
-    H = {"pair": [], "gt": [], "live": []}
+    H = {"pair": [], "gt": [], "live": [], "interp": {}}
 
     # [11-19 사용자 "이전에 카메라 띄우려고 썼던 viser 코드 재활용"] frustum = viser_val_cameras.add_frustums (GL c2w · fx,fy,w,h 그대로),
-    #   프레임 색 = viser_cloud.color_ramp + PLAN_COLOR_START/END (frame 0 빨강 → 끝 파랑). viser 1.0 frustum 은 opacity 가 없어 배경(흰색) 쪽으로 섞어 흐리게.
+    #   프레임 색 = viser_cloud.color_ramp + PLAN_COLOR_START/END (frame 0 빨강 → 끝 파랑). (opacity 인자는 남겨 두되 기본 1 = 안 씀, 11-19 사용자 "투명도 빼줘").
     sys.path[:0] = [osp.join(osp.dirname(osp.abspath(__file__)), '..', 'viewer'), '/data1/cympyc1785/LatentCamVid/camera_generation/dataset/viz']
     from viser_val_cameras import add_frustums, _GL2CV
     from viser_cloud import color_ramp, PLAN_COLOR_START, PLAN_COLOR_END
@@ -207,7 +207,6 @@ def main_v6(a):
     sp = server.gui.add_slider("후보 쌍", min=0, max=max(len(pairs) - 1, 0), step=1, initial_value=0)
     sl = server.gui.add_slider("alpha (연속 보간)", min=0.0, max=1.0, step=0.05, initial_value=0.5)
     tg = server.gui.add_checkbox("GT 보이기", initial_value=False)
-    eo = server.gui.add_slider("끝 투명도 (B 쪽 opacity)", min=0.05, max=1.0, step=0.05, initial_value=a.end_opacity)
     lv = server.gui.add_checkbox("연속 보간 (초록) 보이기", initial_value=True)
     gs = server.gui.add_slider("frustum 크기 (배율)", min=0.1, max=4.0, step=0.1, initial_value=1.0)
     gw = server.gui.add_slider("frustum 두께", min=0.5, max=10.0, step=0.5, initial_value=2.0)
@@ -221,15 +220,15 @@ def main_v6(a):
         st["k"] = k; x, y = pairs[k]; it = info[k]
         clear("pair"); clear("gt")
         st["fr"] = 0.04 * float(max(np.abs(c2w(cams[x:x + 1])[:, :3, 3]).max(), np.abs(c2w(cams[y:y + 1])[:, :3, 3]).max(), 1e-3))
-        for i, al in enumerate(alphas):   # [11-19] 보간 순서대로 점점 투명 (A 불투명 → B = 끝 투명도)
-            op = 1.0 + (float(eo.value) - 1.0) * i / max(len(alphas) - 1, 1)
-            M, fx, fy = traj(x, y, al); H["pair"] += draw(f"/interp/a{al:.2f}", M, None, st["fr"], fx, fy, opacity=op)
+        H["interp"] = {}
+        for al in alphas:   # [11-19 사용자] 투명도 뺌 — 전부 같은 gradation
+            M, fx, fy = traj(x, y, al); H["interp"][al] = draw(f"/interp/a{al:.2f}", M, None, st["fr"], fx, fy); H["pair"] += H["interp"][al]
         H["gt"] = (draw("/gt/A", c2w(cams[x:x + 1]), (120, 120, 120), st["fr"], float(Ks[x][0, 0]), float(Ks[x][1, 1]))
                    + draw("/gt/B", c2w(cams[y:y + 1]), (60, 60, 60), st["fr"], float(Ks[y][0, 0]), float(Ks[y][1, 1])))
         for h in H["gt"]:
             h.visible = bool(tg.value)
         md.content = (f"**쌍 {k + 1}/{len(pairs)}** · 각도 {it['angle_deg']:.1f}° · 이동 {it['L_A']:.2f} / {it['L_B']:.2f} · 끝 간격 {it['end_gap_norm']:.2f}<br>"
-                      f"**A** (불투명) {it['A']}<br>{it['caption_A'][:170]}<br><br>**B** (투명) {it['B']}<br>{it['caption_B'][:170]}<br><br>"
+                      f"**A** (α=0) {it['A']}<br>{it['caption_A'][:170]}<br><br>**B** (α=1) {it['B']}<br>{it['caption_B'][:170]}<br><br>"
                       f"VAE {osp.basename(osp.dirname(osp.dirname(cfg6.vae_ckpt_path)))} · 보간 {a.n} 개 (양 끝 = recon)")
         show_live()
 
@@ -246,10 +245,6 @@ def main_v6(a):
         for h in H["gt"]:
             h.visible = bool(tg.value)
 
-    @eo.on_update
-    def _(_e):
-        show_pair(st["k"])
-
     @gs.on_update
     def _(_e):
         show_pair(st["k"])
@@ -262,6 +257,53 @@ def main_v6(a):
     def _(_e):
         for h in H["live"]:
             h.visible = bool(lv.value)
+    # [11-19 사용자 "layered screenshot … 이전처럼 viser_shots 에"] = dataset/viz/viser_cloud.py 의 screenshot 폴더와 같은 방식:
+    #   get_render(transport_format="png") = 투명 배경 RGBA, 레이어 = 보이는 handle 중 그 묶음만 남기고 잠깐 끈 뒤 렌더 → 원래대로.
+    with server.gui.add_folder("screenshot"):
+        sw = server.gui.add_number("width (0=browser)", initial_value=0, min=0, max=4096, step=1)
+        sh = server.gui.add_number("height (0=browser)", initial_value=0, min=0, max=4096, step=1)
+        b1 = server.gui.add_button("save PNG (transparent bg)")
+        b2 = server.gui.add_button("layered screenshot")
+        sinfo = server.gui.add_text("saved", initial_value="", disabled=True)
+
+    def _render(client):
+        cam = client.camera; W = int(sw.value) or int(cam.image_width); Hh = int(sh.value) or int(cam.image_height)
+        return client.get_render(height=Hh, width=W, wxyz=cam.wxyz, position=cam.position, fov=cam.fov, transport_format="png")
+
+    def _save(rgba, f):
+        from PIL import Image
+        Image.fromarray(np.asarray(rgba, dtype=np.uint8), "RGBA" if rgba.shape[-1] == 4 else "RGB").save(f)
+
+    def _tag():
+        return f"vae_pair{st['k']:02d}_{time.strftime('%Y%m%d_%H%M%S')}"
+
+    @b1.on_click
+    def _(event):
+        if event.client is None: return
+        os.makedirs(a.shot_dir, exist_ok=True); f = osp.join(a.shot_dir, f"{_tag()}.png"); _save(_render(event.client), f)
+        sinfo.value = f; print(f"screenshot -> {f}", flush=True)
+
+    @b2.on_click
+    def _(event):
+        if event.client is None: return
+        groups = {f"a{al:.2f}": H["interp"].get(al, []) for al in alphas}
+        groups.update({"recon_AB": H["interp"].get(alphas[0], []) + H["interp"].get(alphas[-1], []), "interp_all": [h for v in H["interp"].values() for h in v],
+                       "live": list(H["live"]), "gt": list(H["gt"])})
+        every = {id(h): h for g in groups.values() for h in g}; orig = {k: bool(h.visible) for k, h in every.items()}
+        d = osp.join(a.shot_dir, f"{_tag()}_layers"); os.makedirs(d, exist_ok=True)
+        try:
+            for name in list(groups) + ["all"]:
+                on = set(every) if name == "all" else {id(h) for h in groups[name]}
+                for k, h in every.items():
+                    h.visible = orig[k] and (k in on) if name == "all" else (k in on)   # 레이어는 꺼 둔 것 (GT 등) 도 켜서 찍는다, all = 화면 그대로
+                server.flush(); time.sleep(0.4)
+                _save(_render(event.client), osp.join(d, f"{name}.png"))
+        finally:
+            for k, h in every.items():
+                h.visible = orig[k]
+            server.flush()
+        json.dump(info[st["k"]], open(osp.join(d, "pair.json"), "w"), indent=1, ensure_ascii=False)
+        sinfo.value = d; print(f"layered screenshot -> {d}", flush=True)
     show_pair(0)
     json.dump(dict(pairs=info, alphas=alphas, vae=cfg6.vae_ckpt_path, run=a.run, crit=dict(min_angle=a.min_angle, max_angle=a.max_angle, max_gap=a.max_gap)),
               open(osp.join(a.out_dir, 'vae_interp_v6_pairs.json'), 'w'), indent=1, ensure_ascii=False)
@@ -278,7 +320,7 @@ if __name__ == '__main__':
         ap.add_argument('--seg_list', default='/data1/cympyc1785/data/DynPose-LBM/latentcam_dynpose_v6_full/seg_list_dynpose_test_v6.txt')
         ap.add_argument('--n_cand', type=int, default=200); ap.add_argument('--n', type=int, default=5); ap.add_argument('--seed', type=int, default=0)
         ap.add_argument('--pair', default='', help='"dynpose/<vid>/<key>,dynpose/<vid>/<key>" 로 직접 지정')
-        ap.add_argument('--port', type=int, default=8090); ap.add_argument('--min_angle', type=float, default=30.0); ap.add_argument('--max_gap', type=float, default=1.0); ap.add_argument('--n_pairs', type=int, default=10); ap.add_argument('--end_opacity', type=float, default=0.25); ap.add_argument('--max_angle', type=float, default=90.0); ap.add_argument('--out_dir', default='/data1/cympyc1785/LatentCamVid/tmp/vae_viser')
+        ap.add_argument('--port', type=int, default=8090); ap.add_argument('--min_angle', type=float, default=30.0); ap.add_argument('--max_gap', type=float, default=1.0); ap.add_argument('--n_pairs', type=int, default=10); ap.add_argument('--shot_dir', default='/data1/cympyc1785/LatentCamVid/results/viser_shots'); ap.add_argument('--max_angle', type=float, default=90.0); ap.add_argument('--out_dir', default='/data1/cympyc1785/LatentCamVid/tmp/vae_viser')
         main_v6(ap.parse_args())
     else:
         main()

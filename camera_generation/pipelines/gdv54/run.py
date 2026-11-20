@@ -223,6 +223,8 @@ def st_clatr():   # tru 만: camera_generation/pipelines/trupt/make_ptworld.py s
 
 def inview_mean(label):
     rows = [r for f in sorted(glob.glob(D("inv", "c*", "rows.csv")) + glob.glob(D("inview", "rows.csv"))) for r in csv.DictReader(open(f))]   # [R1059] gdclip tag 판 inview job 은 <work>/v6/inview/rows.csv 하나
+    if not any(r["arm"] == label for r in rows) and any(r["arm"] == ARM for r in rows):   # [R1084] gdclip ep50 inview job 은 arm 이름 (gdclip) 으로 저장 — 라벨 행이 없을 때만 (다른 arm 은 그대로)
+        label = ARM
     return {r["name"]: float(r["inview_mean"]) for r in rows if r["arm"] == label and r["inview_mean"] not in ("", "None", "nan")}
 
 

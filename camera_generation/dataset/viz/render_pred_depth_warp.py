@@ -36,6 +36,8 @@ from lbm.overlay import contact_sheet, label_tile                               
 from lbm.presets import row_preset                                              # noqa: E402
 from lbm.render import add_cloud_source_args, open_renderer                     # noqa: E402
 from viz.render_bank_videos import render_variant, write_video              # noqa: E402
+sys.path.insert(0, path.join(path.dirname(CINEMATRAJ_ROOT), "latentcam", "scripts", "eval"))
+import evsrc                                                                    # noqa: E402  [R1070] evsrc 매니페스트 eval 폴더 (test/ 가 비어 있음) — 매니페스트 없으면 test/<name> 그대로
 
 GL2CV = np.diag([1.0, -1.0, -1.0, 1.0])        # OpenGL c2w -> OpenCV c2w (열 1,2 부호)
 
@@ -50,7 +52,7 @@ def load_transforms(json_path: str):
 
 def load_condition_text(eval_dir: str, name: str):
     """arm 이 조건으로 받은 텍스트 (`Concise Interaction` 값). 캡션 한 줄에 들어갈 만큼 자른다."""
-    with open(path.join(eval_dir, "test", f"{name}_caption.json"), encoding="utf-8") as file:
+    with open(evsrc.path(eval_dir, name, "caption"), encoding="utf-8") as file:
         text = next(iter(json.load(file).values()))
     return text if len(text) <= 90 else text[:87] + "..."
 
@@ -125,11 +127,8 @@ def main(args):
         caption_dirs[label] = folder
 
     first_dir = arms[0][1]
-    names = sorted(
-        (path.basename(p)[:-len("_transforms_pred.json")]
-         for p in glob(path.join(first_dir, "test",
-                                 f"{args.name_prefix}_{args.video}_*_transforms_pred.json"))),
-        key=lambda n: int(n.rsplit("_", 1)[1]))
+    names = sorted(evsrc.names(first_dir, "pred", f"{args.name_prefix}_{args.video}_"),
+                   key=lambda n: int(n.rsplit("_", 1)[1]))
     assert names, f"{first_dir}/test 에 {args.name_prefix}_{args.video}_* pred 가 없다"
     if args.entries:
         wanted = {int(v) for v in args.entries}
@@ -168,7 +167,7 @@ def main(args):
     reel, index, group_reels, bands = [], {}, {}, {}
     for name in names:
         ref_c2w, (json_w, json_h, fl_x, _) = load_transforms(
-            path.join(first_dir, "test", f"{name}_transforms_ref.json"))
+            evsrc.path(first_dir, name, "ref"))
         # fixed_focal 렌더러의 K_src(frame0)와 eval JSON 의 K 가 같은 화각인지 — 어긋나면
         # 다른 렌즈로 렌더하는 것이라 hole 이 통째로 달라진다 (render_target_poses_depth 와 동일 검사).
         assert abs(fl_x * renderer.width / json_w - float(renderer.K_src[0][0, 0])) < 1.0, \
@@ -182,9 +181,9 @@ def main(args):
             columns.append(("GT" if not entry else f"GT  {entry['preset']}",
                             "" if not entry else f"target: {target}", ref_c2w))
         for label, folder in arms:
-            ref2, _ = load_transforms(path.join(folder, "test", f"{name}_transforms_ref.json"))
+            ref2, _ = load_transforms(evsrc.path(folder, name, "ref"))
             assert np.abs(ref2 - ref_c2w).max() < 1e-5, f"{label} 의 ref 가 다르다 — split 이 어긋났다"
-            pred_c2w, _ = load_transforms(path.join(folder, "test", f"{name}_transforms_pred.json"))
+            pred_c2w, _ = load_transforms(evsrc.path(folder, name, "pred"))
             caption = (load_condition_text(caption_dirs.get(label, folder), name) if not entry
                        else (motion if len(motion) <= 90 else motion[:87] + "..."))
             columns.append((f"{label}  {entry['preset']}" if entry else label, caption, pred_c2w))

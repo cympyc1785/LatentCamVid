@@ -10,6 +10,9 @@
 ## [Unreleased]
 
 ### Added
+- `camera_generation/dataset/configs/bank/r1078_keep.json` — (R1078) train keep 01e6a26b·5a6d2314 (부착물 합친 R1067 mask) · 1f03fec3 장면 재구축용 graph 설정 (v5f_nd 상속, eval_data = DynPose-100K-r1067 새 루트, 출력 out_dynpose_r1078). 원본·nd 루트는 그대로.
+
+### Added
 - `viz/render_pred_depth_warp.py --footer_preset <prompts 파일>` (+ `--footer_height` · `--footer_scale`): entry 마다 코퍼스 `da3/<파일>` 의 GT camera pattern (look_at 이면 subject 도) 을 시트 아래 큰 글씨로, 타일별 문장 대신 (R1076 qualitative 비교 영상). 미지정 = 예전 그대로.
 - `eval/caption_preset_judge.py --prompt v2` · `build --splits v6_test,v6_train,trumans`: v2 = camera pattern 을 primitive 로 풀어 primitive 별 present/opposite/missing 만 묻고 verdict 는 규칙으로 (v1 pilot 에서 judge 가 reason 과 다른 verdict · orbit 분해 문장 오판). 음성 대조는 풀어쓴 동작이 다른 세그로. 문장은 CineSync segments.json (text_vlm · text_tag) 에서. 미지정 = 예전 (v1 · v6_test).
 - `eval/caption_preset_judge.py` (R1064): 카메라 문장 (VLM·rule·tag + 섞은 음성 대조) 이 GT camera pattern (preset 정의·aim·subject) 과 맞는지 LLM judge (Qwen3-30B-A3B-Instruct-2507, temperature 0, 1 회) 로 채점 — stage build · judge (이어 돌리기) · table (verdict 분포 · 성분별 정확도 · aim 별).

@@ -1,0 +1,10 @@
+{
+ "_why": "R1078 (사용자 11-20) train keep 부착물 합친 mask (R1067) 로 장면 재구축 — v5f_nd 와 같은 graph 인자",
+ "extends": "v5f_nd.json",
+ "generation": "r1078",
+ "output_root": "out_dynpose_r1078",
+ "eval_data": "/data1/cympyc1785/data/DynPose-100K-r1067",
+ "stages": [
+  "graph"
+ ]
+}

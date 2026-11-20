@@ -221,7 +221,7 @@ def st_clatr():   # tru 만: camera_generation/pipelines/trupt/make_ptworld.py s
 
 
 def inview_mean(label):
-    rows = [r for f in sorted(glob.glob(D("inv", "c*", "rows.csv"))) for r in csv.DictReader(open(f))]
+    rows = [r for f in sorted(glob.glob(D("inv", "c*", "rows.csv")) + glob.glob(D("inview", "rows.csv"))) for r in csv.DictReader(open(f))]   # [R1059] gdclip tag 판 inview job 은 <work>/v6/inview/rows.csv 하나
     return {r["name"]: float(r["inview_mean"]) for r in rows if r["arm"] == label and r["inview_mean"] not in ("", "None", "nan")}
 
 
@@ -257,7 +257,8 @@ def st_table():   # = camera_generation/pipelines/etss300/run.py st_table (이�
     if a.set == "v6":
         T = [r for r in csv.DictReader(open(D("res", "table.tsv")), delimiter="\t") if r["part"] == "v6" and r["arm"] == ARM][0]
         b = json.load(open(D("boxsif", "summary.json")))["summary"][f"{ARM}@vlm"]["v6"]
-        tg = json.load(open(f"{R}/tmp/r931/clatr/tag__{ARM}_v6@tag.json"))[f"{ARM}_v6@tag"]["clatr/clatr_score"]; iv = inview_mean(INVL)
+        ta = globals().get("TAGARM", ARM)   # [R1059] 미지정 = 예전 그대로 (ARM)
+        tg = json.load(open(f"{R}/tmp/r931/clatr/tag__{ta}_v6@tag.json"))[f"{ta}_v6@tag"]["clatr/clatr_score"]; iv = inview_mean(INVL)
         H = ["model", "n", "FD", "Coverage", "CLaTr", "CLaTr-Tag", "F1", "SiF rate", "SiF frac", "SiF visible", "ESDF all", "ESDF static", "ESDF dyn"]
         row = [LABEL, T["n_eval"], f4(T["v6vlm:fcd"]), f4(T["v6vlm:coverage"]), f4(T["v6vlm:clatr_score"]), f4(tg), f4(T["v6vlm:cap_F"]),
                pc(b["sif_rate_b80"]), pc(b["sif_frac_b80"]), pc(M(list(iv.values()))), pc(T["esdf:coll_any"]), pc(T["esdf:coll_static_any"]), pc(T["esdf:coll_dyn_any"])]
@@ -339,6 +340,7 @@ if __name__ == "__main__":
         L = f"{R}/tmp/gdclip"; OUT = f"{R}/results/20261119_gdclip_v6"
         if os.environ.get("GDCLIP_TAG"):   # [11-19] 중간 ckpt 평가 (예 ep05 = best_val · ep30) 를 작업·표 폴더·라벨을 나눠서 — 없으면 예전 그대로 (ep50 last)
             tg = os.environ["GDCLIP_TAG"]; L += f"_{tg}"; OUT += f"_{tg}"; LABEL = LABEL.replace("ep50 last", tg)
+            TAGARM = f"{ARM}_{tg}"; INVL = f"{ARM}_{tg}"   # [R1059] tag CLaTr (r931 gdclip_<tag>_v6) · SiF visible (inview job arm 이름) 이 tag 이름으로 저장돼 있다
     os.makedirs(D(), exist_ok=True)
     for st in a.stage.split(","):
         globals()[f"st_{st}"]()

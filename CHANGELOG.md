@@ -20,6 +20,7 @@
 - `pipelines/gdv54/run.py --arm gdclip`: R1032 GenDoP 영상 + CLIP 공동학습 ckpt 평가 (R1032_E2E 프레임 입력, env GDCLIP_CK 로 ckpt 바꿈), 기본 arm 그대로.
 
 ### Fixed
+- `pipelines/gdv54/run.py --arm gdclip` + `GDCLIP_TAG`: 표 단계가 tag 판 CLaTr-Tag (`tag__gdclip_<tag>_v6`) 대신 이름 없는 판을 읽어 0, SiF visible 은 `<work>/v6/inview/rows.csv` 를 안 읽어 비던 것 (R1059). GDCLIP_TAG 미지정이면 예전 그대로.
 - `viz/render_pred_depth_warp.py`: evsrc 매니페스트 eval 폴더 (symlink 없이 묶인 `test/` 가 빈 폴더, 예 `tmp/gj3/eval/gj3_*`) 에서 pred 를 못 찾아 assert 로 죽던 것 → 파일 경로를 `scripts/eval/evsrc.path`·`names` 로 (매니페스트가 없으면 예전 `test/<name>` 그대로) (R1070).
 - `eval/caption_preset_judge.py --prompt v2`: judge 응답의 `aim` 이 기록의 세그 `aim` 과 키 충돌해 judge 단계가 죽던 것 → `aim_judge` 로 저장 (R1064).
 - `eval/gendop_release_infer.py` · `pipelines/r945/video_cond.py`: R1032 GenDoP+CLIP 공동학습 ckpt 추론이 학습과 다른 경로를 탔다 — 추론판 video_cond 에 `R1032_E2E` 분기가 없어 학습된 CLIP encoder 를 지우고 고정 CLIP 캐시를 넣음 (ep05 FD 2747 · 총 회전 중앙 121° vs GT 12°). 학습판 (tmp/r945) E2E 분기를 승격하고, E2E 면 `R1032_FRAMES` 프레임 (13,224,224) 을 입력으로 (R1059). E2E 가 아니면 예전 그대로. 같은 파일의 미커밋 `LCV_PURE_TIMING` 측정 분기 (timing-v2) 도 함께 커밋.

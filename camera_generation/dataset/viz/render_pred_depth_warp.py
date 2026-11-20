@@ -166,6 +166,13 @@ def main(args):
     makedirs(args.out_dir, exist_ok=True)
     reel, index, group_reels, bands = [], {}, {}, {}
     for name in names:
+        ft = args.footer   # [R1076] --footer_preset 면 entry 마다 GT camera pattern 을 큰 글씨로
+        if args.footer_preset:
+            try:
+                _e = json.load(open(path.join(args.corpus_root, args.name_prefix, args.video, "da3", args.footer_preset), encoding="utf-8"))[name.rsplit("_", 1)[1]]
+                ft = f"camera: {_e.get('preset', '?')}" + (f"    subject: {_e['anchor_label']}" if _e.get("anchor_label") and _e.get("aim") != "free" else "")
+            except Exception:
+                ft = args.footer
         ref_c2w, (json_w, json_h, fl_x, _) = load_transforms(
             evsrc.path(first_dir, name, "ref"))
         # fixed_focal 렌더러의 K_src(frame0)와 eval JSON 의 K 가 같은 화각인지 — 어긋나면
@@ -219,12 +226,12 @@ def main(args):
                 tiles.append(src_tile if not args.labels else
                              label_tile(src_tile,
                                         "SOURCE" + f1_tag,
-                                        "" if args.footer else
+                                        "" if ft else
                                         f"{name}  frame {f * max(args.stride, 1)}" if not entry else
                                         f"#{name.rsplit('_', 1)[1]}  {entry['variant_id']}"
                                         f"  tau {entry['tau_max']}  frame {f * max(args.stride, 1)}"))
             for label, caption, frames in rendered:
-                t = (label_tile(frames[f].copy(), label, "" if args.footer else caption) if args.labels
+                t = (label_tile(frames[f].copy(), label, "" if ft else caption) if args.labels
                      else frames[f])
                 base = label.split("  ")[0]
                 if (collided and base in collided) or (f * max(args.stride, 1)) in coll_frames.get(base, ()):   # [R818] 충돌 열 / 충돌 프레임 = 빨간 테두리
@@ -232,7 +239,7 @@ def main(args):
                     cv2.rectangle(t, (bw // 2, bw // 2), (t.shape[1] - 1 - bw // 2, t.shape[0] - 1 - bw // 2), (255, 0, 0), bw)
                 tiles.append(t)
             sheet = contact_sheet(tiles, columns=len(tiles))
-            sheet_frames.append(footer_band(sheet, args.footer) if args.footer else sheet)
+            sheet_frames.append(footer_band(sheet, ft, height=args.footer_height, scale=args.footer_scale) if ft else sheet)
 
         out_path = path.join(args.out_dir, f"{name}__warp.mp4")
         write_video(out_path, sheet_frames, args.fps)
@@ -302,6 +309,8 @@ def build_parser():
     parser.add_argument("--fps", type=float, default=12.0)
     parser.add_argument("--collided_frames", action="append", default=None)   # [R818] '<라벨>=0,3,4' — 그 열의 그 프레임에만 빨간 테두리 (충돌 프레임)
     parser.add_argument("--collided", action="append", default=None)   # [R818] 이 라벨 (--eval_dir 의 name) 열에 빨간 테두리 (충돌 표시). 안 주면 예전과 같음
+    parser.add_argument("--footer_preset", default="")   # [R1076] 코퍼스 da3/<이 파일> 의 entry preset (· subject) 을 entry 마다 footer 로 (예 prompts_vlmfin.json). 빈 값 = 예전
+    parser.add_argument("--footer_height", type=int, default=48); parser.add_argument("--footer_scale", type=float, default=1.1)   # [R1076] 기본 = 예전 크기
     parser.add_argument("--footer", default="")   # [R792] 비우면 기존 타일별 캡션, 주면 타일 캡션 대신 시트 아래 큰 글씨 한 줄
     parser.add_argument("--with_source", action="store_true", default=True)
     parser.add_argument("--no_with_source", dest="with_source", action="store_false")

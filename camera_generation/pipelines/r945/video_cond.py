@@ -7,6 +7,10 @@ GenDoP 원본 파일은 안 건드린다 — patch(model) 이 encode_cond 를 �
 (캐시 (13,256,1280)) → prefix 77 + 2·13·16 = 493. 미지정 = 예전 (49, 4, 469) 그대로."""
 import os, types, numpy as np, torch, torch.nn as nn
 CACHE = os.environ.get("R945_CLIP_CACHE", "/data1/cympyc1785/data/DynPose-LBM/gendop_dynpose_v6_full_vlm/clip8x8_r945"); Q = int(os.environ.get("R945_Q", "4")); T = int(os.environ.get("R945_T", "49"))   # [R996] T·Q env, 미지정 = 49·4 그대로 · [11-12 sota-gaps] env 로 다른 캐시 폴더 (ReCamMaster·CamxTime), 미지정 = 예전 그대로
+# [R1032] env R1032_E2E=1 → CLIP (image·depth encoder, GenDoP 와 같은 laion ViT-H/14) 를 모델에 남기고 같이 학습: 캐시 특징 대신 프레임 입력 (tmp/r1032/frame_cache.py,
+#   <FRAMES>/<v>.npz rgb (T,224,224,3) u8 · depth (T,224,224) f16) 을 받아 encoder → 패치 16×16 → 2×2 평균 = 64 토큰 (캐시와 같은 풀링) → QPool. 미지정 = 예전 캐시 경로 그대로.
+E2E = os.environ.get("R1032_E2E", "0") == "1"; FRAMES = os.environ.get("R1032_FRAMES", "/data1/cympyc1785/data/DynPose-LBM/gendop_dynpose_v6_full_vlm/frames224_f13_r1032")
+GCKPT = os.environ.get("R1032_GCKPT", "1") == "1"   # gradient checkpointing (학습 결과 불변, 메모리만)
 
 
 class QPool(nn.Module):
@@ -22,6 +26,32 @@ class QPool(nn.Module):
 
 def patch(model):
     assert model.opt.cond_mode == "depth+image+text" and model.opt.num_cond_tokens == 77 + 2 * T * Q, (model.opt.num_cond_tokens, T, Q)
+    if E2E:   # [R1032] encoder 유지 (freeze_encoder 는 GenDoP 기본 False = 전체 학습)
+        if GCKPT:
+            model.image_encoder.gradient_checkpointing_enable(); model.depth_encoder.gradient_checkpointing_enable()
+        model.vpool_rgb, model.vpool_dep = QPool(), QPool()
+        MEAN = torch.tensor([0.48145466, 0.4578275, 0.40821073]).view(1, 3, 1, 1); STD = torch.tensor([0.26862954, 0.26130258, 0.27577711]).view(1, 3, 1, 1)
+
+        def _enc(enc, x):                                  # (B,T,3,224,224) → (B,T,64,1280)
+            B, Tn = x.shape[:2]; h = enc(x.reshape(B * Tn, *x.shape[2:])).last_hidden_state[:, 1:]
+            h = h.reshape(B * Tn, 16, 16, -1).permute(0, 3, 1, 2)
+            return torch.nn.functional.avg_pool2d(h, 2).flatten(2).permute(0, 2, 1).reshape(B, Tn, 64, -1)
+
+        def encode_cond_e2e(self, conds):
+            texts, rgb, dep = conds                           # rgb (B,T,224,224,3) 0~255 · dep (B,T,224,224) exr 값
+            grad = torch.no_grad if (self.opt.freeze_encoder or not torch.is_grad_enabled()) else torch.enable_grad   # val (no_grad) 에서 enable_grad 로 그래프를 만들면 OOM (smoke 11-17)
+            dev = self.text_encoder.device
+            with grad():
+                inputs = self.tokenizer(texts, padding="max_length", truncation=True, max_length=self.tokenizer.model_max_length, return_tensors="pt").to(device=dev)
+                t = self.text_encoder(**inputs).last_hidden_state
+                x = (rgb.to(dev).permute(0, 1, 4, 2, 3) / 255.0 - MEAN.to(dev)[None]) / STD.to(dev)[None]
+                d = dep.to(dev)[:, :, None].repeat(1, 1, 3, 1, 1)
+                fi = _enc(self.image_encoder, x.to(self.image_encoder.dtype)); fd = _enc(self.depth_encoder, d.to(self.depth_encoder.dtype))
+            dt = self.proj_cond_image.weight.dtype
+            ci = self.proj_cond_image(self.vpool_rgb(fi.to(dt))); cd = self.proj_cond_depth(self.vpool_dep(fd.to(dt)))
+            return {"cond_embeds": self.norm_cond(torch.cat((self.proj_cond_text(t), ci, cd), dim=1))}
+        model.encode_cond = types.MethodType(encode_cond_e2e, model)
+        return model
     del model.image_encoder, model.depth_encoder
     model.vpool_rgb, model.vpool_dep = QPool(), QPool()
 
@@ -45,6 +75,10 @@ def wrap(ds):
     class _W(ds.__class__):
         def __getitem__(self, idx):
             r = orig(self, idx); v = os.path.basename(os.path.dirname(r["path"]))
+            if E2E:   # [R1032] CLIP 입력 프레임 (u8 rgb · f16 depth)
+                z = np.load(f"{FRAMES}/{v}.npz"); assert z["rgb"].shape[0] == T, (v, z["rgb"].shape, T)
+                r["rgb"] = z["rgb"]; r["depth"] = z["depth"].astype(np.float32)
+                return r
             z = np.load(f"{CACHE}/{v}.npz"); a = z["rgb"]; assert a.shape[0] == T, (v, a.shape, T); r["rgb"] = a.astype(np.float32); r["depth"] = z["depth"].astype(np.float32)
             return r
     ds.__class__ = _W

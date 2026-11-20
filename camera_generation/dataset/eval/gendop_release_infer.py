@@ -107,6 +107,8 @@ from core.options import config_defaults                              # noqa: E4
 from core.models import LMM                                           # noqa: E402
 from core.utils import monkey_patch_transformers, token_to_camera     # noqa: E402
 from safetensors.torch import load_file                               # noqa: E402
+import os, time as _ptime                                             # noqa: E401,E402  [timing-v2]
+_PT_N = int(os.environ.get("LCV_PURE_TIMING") or 0); _PT_REC = []    # [timing-v2] 미설정 = 0 = 예전 그대로
 
 
 def collect(root: str, split: str = None):
@@ -336,6 +338,7 @@ def main(args):
     device = torch.device("cuda")
     model = model.half().eval().to(device)
     print(f"[gendop] loaded {args.resume}")
+    _pt_mem0 = ({"t": _ptime.time(), "alloc": torch.cuda.memory_allocated(), "resv": torch.cuda.memory_reserved()} if _PT_N else None)   # [timing-v2] 모델 로딩 직후 상주량
 
     rows = collect(args.root, args.split)
     if args.kinds:
@@ -364,17 +367,27 @@ def main(args):
             conds = [texts,
                      torch.stack([job["rgb"] for job in pending]).to(device),
                      torch.stack([job["depth"] for job in pending]).to(device) if VC is not None else torch.stack([job["depth"] for job in pending])]
-        with torch.no_grad(), torch.autocast(device_type="cuda", dtype=torch.float16):
+        for _pt_r in range(1 + _PT_N):   # [timing-v2] env LCV_PURE_TIMING=N: generate (+ fallback) 를 1+N 번, 첫 호출 = 결과·워밍업, 뒤 N 번만 sync 로 잼 (미설정 = 한 번 = 예전 그대로)
+          if _PT_N:
+              torch.cuda.synchronize(); torch.cuda.reset_peak_memory_stats(); _pt_w0 = _ptime.time(); _pt_s0 = _ptime.perf_counter(); _pt_fb = n_fallback[0]
+          with torch.no_grad(), torch.autocast(device_type="cuda", dtype=torch.float16):
             try:
-                tokens = model.generate(conds, max_new_tokens=opt.test_max_seq_length, clean=True)
+                _tok = model.generate(conds, max_new_tokens=opt.test_max_seq_length, clean=True)
             except AssertionError:
                 if not (args.batch_eos_fallback and len(pending) > 1):
                     raise
                 n_fallback[0] += 1                       # [R508] 배치 안 길이 불일치 → 한 개씩
-                tokens = []
+                _tok = []
                 for i in range(len(pending)):
                     ci = [texts[i]] if pending[0]["rgbd"] is None else [[texts[i]], conds[1][i:i + 1], conds[2][i:i + 1]]
-                    tokens += model.generate(ci, max_new_tokens=opt.test_max_seq_length, clean=True)
+                    _tok += model.generate(ci, max_new_tokens=opt.test_max_seq_length, clean=True)
+          if _PT_N:
+              torch.cuda.synchronize()
+              _PT_REC.append({"rep": _pt_r, "B": len(pending), "names": [f"{j['scene']}__{j['name']}" for j in pending],
+                              "sample_sec": _ptime.perf_counter() - _pt_s0, "fallback": n_fallback[0] > _pt_fb, "t0": _pt_w0, "t1": _ptime.time(),
+                              "mem_alloc_peak": torch.cuda.max_memory_allocated(), "mem_resv_peak": torch.cuda.max_memory_reserved()})
+          if _pt_r == 0:
+              tokens = _tok
         for job, token in zip(pending, tokens):
             token = (torch.as_tensor(np.asarray(token)) if not torch.is_tensor(token)
                      else token.cpu())
@@ -425,7 +438,10 @@ def main(args):
             text = json.load(file)[args.text_key]
         job = dict(kind=kind, scene=scene, name=name, cap_path=cap_path,
                    out_path=out_path, text=text, rgbd=rgbd)
-        if VC is not None:   # [R975] rgb·depth 자리 = 영상 CLIP 캐시 (49,64,1280)
+        if VC is not None and getattr(VC, "E2E", False):   # [R1059] R1032 (CLIP 공동학습) = 학습과 같은 프레임 입력 (T,224,224,3) u8 · (T,224,224) depth — CLIP 캐시를 쓰면 학습된 encoder 가 빠져 조건이 깨진다
+            z = np.load(f"{VC.FRAMES}/{scene}.npz"); job["rgbd"] = ("frames", "frames")
+            job["rgb"] = torch.from_numpy(z["rgb"].astype(np.float32)); job["depth"] = torch.from_numpy(z["depth"].astype(np.float32))
+        elif VC is not None:   # [R975] rgb·depth 자리 = 영상 CLIP 캐시 (49,64,1280)
             z = np.load(f"{VC.CACHE}/{scene}.npz"); job["rgbd"] = ("cache", "cache")
             job["rgb"] = torch.from_numpy(z["rgb"].astype(np.float32)); job["depth"] = torch.from_numpy(z["depth"].astype(np.float32))
         elif rgbd is not None:
@@ -439,6 +455,9 @@ def main(args):
             flush()
     flush()
 
+    if _PT_N:   # [timing-v2]
+        with open(os.environ.get("LCV_PURE_TIMING_OUT") or path.join(args.out, "pure_timing.json"), "w") as file:
+            json.dump({"repeats": _PT_N, "batch": args.batch_size, "mem_base": _pt_mem0, "records": _PT_REC}, file)
     with open(path.join(args.out, "config.json"), "w", encoding="utf-8") as file:
         json.dump({"resume": args.resume, "text_key": args.text_key, "seed": args.seed,
                    "root": args.root, "split": args.split,

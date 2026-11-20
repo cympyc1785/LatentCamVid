@@ -18,6 +18,7 @@
 - `pipelines/gdv54/run.py --arm gdclip`: R1032 GenDoP 영상 + CLIP 공동학습 ckpt 평가 (R1032_E2E 프레임 입력, env GDCLIP_CK 로 ckpt 바꿈), 기본 arm 그대로.
 
 ### Fixed
+- `eval/gendop_release_infer.py` · `pipelines/r945/video_cond.py`: R1032 GenDoP+CLIP 공동학습 ckpt 추론이 학습과 다른 경로를 탔다 — 추론판 video_cond 에 `R1032_E2E` 분기가 없어 학습된 CLIP encoder 를 지우고 고정 CLIP 캐시를 넣음 (ep05 FD 2747 · 총 회전 중앙 121° vs GT 12°). 학습판 (tmp/r945) E2E 분기를 승격하고, E2E 면 `R1032_FRAMES` 프레임 (13,224,224) 을 입력으로 (R1059). E2E 가 아니면 예전 그대로. 같은 파일의 미커밋 `LCV_PURE_TIMING` 측정 분기 (timing-v2) 도 함께 커밋.
 - `scripts/vae/vae_interp.py --v6`: 모든 궤적을 첫 카메라 = I 로 재앵커 (`out_to_trajectory(anchor_frame0=True)`, decode 오차로 frame 0 이 미세하게 어긋나던 것) · focal 을 후보 영상 원본 K 중앙값 하나로 통일 (보간·GT·연속 보간 공통).
 - `scripts/vae/vae_interp.py --v6`: 첫·마지막 frustum 만 1.6 배로 그리던 것 제거 — 모든 frustum 같은 크기 (279e791).
 - `cache_utonia_static.py`: val 목록의 TRUMANS 장면은 S 를 CineSync `trumans/<v>/camera.npz` 에서 읽는다 (v6/ 에 없어 shard 가 FileNotFoundError 로 죽던 것, R1038).

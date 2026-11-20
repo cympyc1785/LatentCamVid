@@ -54,6 +54,9 @@ SETS = {
     "rcx2": dict(B="/data1/cympyc1785/data/rc_first49_x2100_all", E=f"{EM}/rc_first49_x2100_all_relab", prompts="prompts_vlm_relab.json",
                  tag_td=f"{R}/tmp/r998/sota_rc_first49_x2100_all_relab/text_tag", clip=f"{R}/tmp/r998/sota_rc_first49_x2100_all_relab/clip8x8", out=f"{R}/results/20261117_multiseed_rcx2",
                  title="ReCamMaster x2100 확장분 (1·2 차 다운로드 합본 1050 세그, relab)", prio=20, port=22057, r981="_rcx2"),   # [R1031]
+    "cxk": dict(B="/data1/cympyc1785/data/cx1k_first49", E=f"{EM}/cx1k_first49_relab", prompts="prompts_vlm_relab.json",
+                tag_td=f"{R}/tmp/r998/sota_cx1k_first49_relab/text_tag", clip=f"{R}/tmp/r998/sota_cx1k_first49_relab/clip8x8", out=f"{R}/results/20261120_multiseed_cxk",
+                title="CamxTime 1k (R997 labels_final 997 카메라 · 694 unit, R1083 VLM 문장)", prio=20, port=22058, r981="_cxk"),   # [R1083] pipelines/cx1k (rc relab 규약)
     "csx2": dict(B="/data1/cympyc1785/data/cs_first49_x2100_add", E=f"{EM}/cs_first49_x2100_add", prompts="prompts_vlm.json",
                  tag_td=f"{R}/tmp/r998/sota_cs_first49_x2100_add/text_tag", clip=f"{R}/tmp/gdv54/csx2/clip8x8", out=f"{R}/results/20261117_multiseed_csx2",
                  title="CineScene x2100 확장분 2 (새 장면 1050 세그)", prio=20, port=22056, r981="_csx2"),
@@ -61,7 +64,7 @@ SETS = {
 }
 ARMS = {"rc": ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "pm3", "vlmfit"], "cs": ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "pm3", "vlmfit"],
         "tru": ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "pm3"]}
-ARMS["csx"] = ARMS["rcx"] = ARMS["csx2"] = ARMS["rcx2"] = ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "vlmfit"]   # [R1030] pm3 제외 (11-15 사용자)
+ARMS["csx"] = ARMS["rcx"] = ARMS["csx2"] = ARMS["rcx2"] = ARMS["cxk"] = ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "vlmfit"]   # [R1030] pm3 제외 (11-15 사용자)
 REFS = ["gt", "srccam"]
 LABEL = {"ours": "Ours (T+S+G)", "et_rel": "E.T. release (tag)", "et_ss300": "E.T. CineSync A+OBB ss ep300", "gd_rel": "GenDoP release (tag)", "gdv54": "GenDoP 영상 CineSync ep50 (gdv54)",
          "pm3": "VLM+MathPreset (혼합판, VLM r1def)", "vlmfit": "VLM+fitting (참고행: 이 세트 GT = 실제 카메라 → ≈ GT)", "gt": "GT camera", "srccam": "Source camera"}
@@ -83,6 +86,9 @@ EXIST["rcx"] = {("ours", 42): f"{_EXR}/ours_s42", ("et_rel", 42): f"{_EXR}/etrel
 _EXR2 = SETS["rcx2"]["E"]
 EXIST["rcx2"] = {("ours", 42): f"{_EXR2}/ours_s42", ("et_rel", 42): f"{_EXR2}/etrel_tag", ("et_ss300", 42): f"{_EXR2}/etAbox_ss300", ("gd_rel", 0): f"{_EXR2}/gdrel_tag",
                  ("gdv54", 0): f"{_EXR2}/gdv54", ("gt", "ref"): f"{_EXR2}/gt", ("srccam", "ref"): f"{R1002}/eval/SrcCam_rcx2_r1002"}   # [R1031]
+_EXK = SETS["cxk"]["E"]
+EXIST["cxk"] = {("ours", 42): f"{_EXK}/ours_s42", ("et_rel", 42): f"{_EXK}/etrel_tag", ("et_ss300", 42): f"{_EXK}/etAbox_ss300", ("gd_rel", 0): f"{_EXK}/gdrel_tag",
+                ("gdv54", 0): f"{_EXK}/gdv54", ("gt", "ref"): f"{_EXK}/gt", ("srccam", "ref"): f"{R1002}/eval/SrcCam_cxk_r1002"}   # [R1083]
 _EX2 = SETS["csx2"]["E"]
 EXIST["csx2"] = {("ours", 42): f"{_EX2}/ours_s42", ("et_rel", 42): f"{_EX2}/etrel_tag", ("et_ss300", 42): f"{_EX2}/etAbox_ss300", ("gd_rel", 0): f"{_EX2}/gdrel_tag",
                  ("gdv54", 0): f"{_EX2}/gdv54", ("gt", "ref"): f"{_EX2}/gt", ("srccam", "ref"): f"{R1002}/eval/SrcCam_csx2_r1002"}   # [R1031]
@@ -100,12 +106,12 @@ INV_OLD = {   # 기존 SiF visible rows (같은 pred 파일) — (rows.csv glob,
 }
 INV_OLD["cs"].update({("et_ss300", 42): [(f"{R}/tmp/etss300/cs/inv/c*/rows.csv", "etAbox_ss300"), (f"{R}/tmp/etss300/cs_n600/inv/c*/rows.csv", "etAbox_ss300")],
                       ("gdv54", 0): [(f"{R}/tmp/gdv54/cs/inv/c*/rows.csv", "gdv54"), (f"{R}/tmp/gdv54/cs_n600/inv/c*/rows.csv", "gdv54")]})
-INV_OLD["csx"] = {}; INV_OLD["rcx"] = {}; INV_OLD["csx2"] = {}; INV_OLD["rcx2"] = {}   # [R1030] 새 세그라 재사용할 inview 없음
-CSX_AFTER = ["r1030cs_sota", "r1030cs_etss", "r1030cs_gdv"]; RCX_AFTER = ["r1030rc_sota", "r1030rc_etss", "r1030rc_gdv"]; CSX2_AFTER = ["r1031cs_sota", "r1031cs_etss", "r1031cs_gdv"]; RCX2_AFTER = ["r1031rcx2_sota", "r1031rcx2_etss", "r1031rcx2_gdv"]   # [R1030] csx: 확장분 sota (ours·ref·etrel·gdrel)·E.T. A+OBB·GenDoP 영상 seed 하나가 생긴 뒤
+INV_OLD["csx"] = {}; INV_OLD["rcx"] = {}; INV_OLD["csx2"] = {}; INV_OLD["rcx2"] = {}; INV_OLD["cxk"] = {}   # [R1030] 새 세그라 재사용할 inview 없음
+CSX_AFTER = ["r1030cs_sota", "r1030cs_etss", "r1030cs_gdv"]; RCX_AFTER = ["r1030rc_sota", "r1030rc_etss", "r1030rc_gdv"]; CSX2_AFTER = ["r1031cs_sota", "r1031cs_etss", "r1031cs_gdv"]; RCX2_AFTER = ["r1031rcx2_sota", "r1031rcx2_etss", "r1031rcx2_gdv"]; CXK_AFTER = ["r1083cxk_sota", "r1083cxk_etss", "r1083cxk_gdv"]   # [R1030] csx: 확장분 sota (ours·ref·etrel·gdrel)·E.T. A+OBB·GenDoP 영상 seed 하나가 생긴 뒤
 CS_AFTER = ["cs600_sota", "cs600_etss300_cs_infer", "cs600_gdv54_cs_infer"]                    # cs: n600 코퍼스·Ours·E.T.·GenDoP s 기존 pred 가 다 생긴 뒤
 CS_INV_AFTER = ["cs600_table", "cs600_etss300_cs_table", "cs600_gdv54_cs_table"]            # cs 재사용 seed inview: n600 inview 조각이 끝난 뒤 (빠진 세그만 새로)
 MEM = {"ours": 46, "et_rel": 10, "et_ss300": 10, "gd_rel": 12, "gdv54": 16, "pm3": 6, "vlmfit": 22, "score": 12, "inv": 20, "vlm": 74}
-NINV = {"rc": 1, "cs": 1, "tru": 2, "csx": 1, "rcx": 1, "csx2": 1, "rcx2": 1}
+NINV = {"rc": 1, "cs": 1, "tru": 2, "csx": 1, "rcx": 1, "csx2": 1, "rcx2": 1, "cxk": 1}
 GPUS = "123"   # GPU 0 = 곧 데이터량 학습 전용 (main 지시) — 배정기가 allowed 의 4·5 를 붙인다
 a = None; S = None
 
@@ -392,7 +398,7 @@ def infer_gdv54():
 
 
 def R1002PY():   # [R1030] csx·rcx 는 pipelines 판 (tmp 사본엔 csx·rcx 가 없다), 기존 세트는 예전 그대로 tmp/r1002/run.py
-    return f"{R}/camera_generation/pipelines/r1002/run.py" if a.set in ("csx", "rcx", "csx2", "rcx2") else f"{R1002}/run.py"
+    return f"{R}/camera_generation/pipelines/r1002/run.py" if a.set in ("csx", "rcx", "csx2", "rcx2", "cxk") else f"{R1002}/run.py"
 
 
 def r1002(tag, *x, ok_fail=False):
@@ -460,7 +466,7 @@ def mirror():
 def st_score():
     if a.set == "tru" and FULLTRU():
         log("tru 전체판: arm·seed 별 채점은 st_scoreall 이 한 번에 (영상당 한 번)"); return
-    if a.arm == "srccam" and a.set in ("rc", "cs", "csx", "rcx", "csx2", "rcx2") and not os.path.isfile(f"{ev()}/test_valid.txt"):
+    if a.arm == "srccam" and a.set in ("rc", "cs", "csx", "rcx", "csx2", "rcx2", "cxk") and not os.path.isfile(f"{ev()}/test_valid.txt"):
         sh("srccam", [PV, "-u", R1002PY(), "--src", "vlm", "--data", a.set, "--stage", "srccam", "--gpu", a.gpu], cwd=R, gpu=False)
     d, ns = mirror(); sc = SCD(); os.makedirs(sc, exist_ok=True); L_ = lab()
     sh("clatr", [PL, "scripts/eval/clatr_score_dir.py", f"{L_}={d}", "--ckpt", CLATR, "--standardization", "dynpose49_d200", "--force", "--out_json", f"{sc}/clatr.json"],
@@ -783,14 +789,14 @@ def plan_jobs():
     PY = f"{PL} -u {RUNPY} --set {a.set}"; jobs = []; pr = S["prio"]
 
     def job(i, cmd, mem, desc, deps=(), soft=()):
-        jobs.append(dict(id=i, cmd=cmd, mem_gb=mem, gpus=GPUS if a.set not in ("csx", "rcx", "csx2", "rcx2") else "0123", prio=pr, train=False, cwd=R, desc=desc, _deps=list(deps), _soft=list(soft)))
-    pre = f"ms5{a.set}"; after = CS_AFTER if a.set == "cs" else CSX_AFTER if a.set == "csx" else RCX_AFTER if a.set == "rcx" else CSX2_AFTER if a.set == "csx2" else RCX2_AFTER if a.set == "rcx2" else []; fin = []
+        jobs.append(dict(id=i, cmd=cmd, mem_gb=mem, gpus=GPUS if a.set not in ("csx", "rcx", "csx2", "rcx2", "cxk") else "0123", prio=pr, train=False, cwd=R, desc=desc, _deps=list(deps), _soft=list(soft)))
+    pre = f"ms5{a.set}"; after = CS_AFTER if a.set == "cs" else CSX_AFTER if a.set == "csx" else RCX_AFTER if a.set == "rcx" else CSX2_AFTER if a.set == "csx2" else RCX2_AFTER if a.set == "rcx2" else CXK_AFTER if a.set == "cxk" else []; fin = []
     vlm_id = f"{pre}_vlm"
-    job(vlm_id, f"{PY} --stage vlm --gpu {{GPU}}", MEM["vlm"], f"ms5 {a.set} VLM preset seed 5 개 (Qwen3-VL 서버 하나)", deps=["cs600_vlm"] if a.set == "cs" else ["r1031cs_text2"] if a.set == "csx2" else ["r1031rcx2_text2"] if a.set == "rcx2" else [])   # [R1031] csx2 는 선정 (corpus 목록) 뒤
+    job(vlm_id, f"{PY} --stage vlm --gpu {{GPU}}", MEM["vlm"], f"ms5 {a.set} VLM preset seed 5 개 (Qwen3-VL 서버 하나)", deps=["cs600_vlm"] if a.set == "cs" else ["r1031cs_text2"] if a.set == "csx2" else ["r1031rcx2_text2"] if a.set == "rcx2" else ["r1083cxk_text2"] if a.set == "cxk" else [])   # [R1031] csx2 는 선정 (corpus 목록) 뒤
     for arm in ARMS[a.set] + REFS:
-        if a.set in ("csx", "rcx", "csx2", "rcx2"):   # [R1030] release tag 문장이 필요한 arm (et_rel·gd_rel) 만 sota 를 기다리고 나머지는 Ours·E.T. A+OBB·GenDoP 영상 뒤 바로
-            _A = CSX_AFTER if a.set == "csx" else RCX_AFTER if a.set == "rcx" else RCX2_AFTER if a.set == "rcx2" else CSX2_AFTER
-            if a.set in ("csx2", "rcx2"):   # [R1031] arm 이 실제로 쓰는 기본 seed job 만 기다린다 (GenDoP 영상 은 release 뒤라 다른 arm 을 붙잡지 않게)
+        if a.set in ("csx", "rcx", "csx2", "rcx2", "cxk"):   # [R1030] release tag 문장이 필요한 arm (et_rel·gd_rel) 만 sota 를 기다리고 나머지는 Ours·E.T. A+OBB·GenDoP 영상 뒤 바로
+            _A = CSX_AFTER if a.set == "csx" else RCX_AFTER if a.set == "rcx" else RCX2_AFTER if a.set == "rcx2" else CXK_AFTER if a.set == "cxk" else CSX2_AFTER
+            if a.set in ("csx2", "rcx2", "cxk"):   # [R1031] arm 이 실제로 쓰는 기본 seed job 만 기다린다 (GenDoP 영상 은 release 뒤라 다른 arm 을 붙잡지 않게)
                 after = {"et_rel": [_A[0]], "gd_rel": [_A[0]], "gdv54": [_A[2]]}.get(arm, [_A[1]])
             else:
                 after = _A if arm in ("et_rel", "gd_rel") else [x for x in _A if not x.endswith("_sota")]
@@ -799,7 +805,7 @@ def plan_jobs():
             if is_exist(arm, s):
                 sid = f"{base_}_score"; job(sid, f"{PY} --arm {arm} --seed {s} --stage score --gpu {{GPU}}", MEM["score"], f"ms5 {a.set} {arm} s{s} (기존) 채점", deps=after)
                 idep, isoft = (after, CS_INV_AFTER if a.set == "cs" else [])
-                if arm == "srccam" and a.set in ("cs", "csx", "rcx", "csx2", "rcx2"):   # cs Source camera 폴더는 score job 이 만든다
+                if arm == "srccam" and a.set in ("cs", "csx", "rcx", "csx2", "rcx2", "cxk"):   # cs Source camera 폴더는 score job 이 만든다
                     idep, isoft = [sid], []
             else:
                 sid = f"{base_}_infer_score"

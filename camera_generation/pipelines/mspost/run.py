@@ -111,7 +111,7 @@ def XS():   # 모듈 1 회 적재 (세그마다 다시 읽지 않는다)
 def SWC():
     """segswap 세트 config (rc: 교체 · cs: 추가 59) — 새 세그 · drop · ref_new · 행별 새 세그 예측 폴더."""
     if "swc" not in _MEMO:
-        if a.set in ("csx", "rcx", "csx2", "rcx2"):   # [R1030] 확장분: 새 세그 교체·추가 없음 → 최소 config (작업 폴더·코퍼스만 새로)
+        if a.set in ("csx", "rcx", "csx2", "rcx2", "cxk"):   # [R1030] 확장분: 새 세그 교체·추가 없음 → 최소 config (작업 폴더·코퍼스만 새로)
             X = XS(); _MEMO["swc"] = dict(set=a.set, work=f"{R}/tmp/segswap/{a.set}", corpus=f"{X.S['B']}/corpus", graph=f"{X.S['B']}/graph", eval_data=f"{X.S['B']}/eval",
                                           prompts=X.S["prompts"], track_file="target_track_oc_relab.npz", box_file="subject_box_oc_relab.npz", rows=[], drop=[])
         else:
@@ -240,7 +240,7 @@ def j3_dir(s):
 
 def st_j3():
     sl = XS().SEG()
-    rc = subprocess.call([PL, "-u", f"{PIPE}/gj3/run.py", "--stage", "xinfer", "--data", a.set, "--part", "all" if a.set in ("rc", "csx", "rcx", "csx2", "rcx2") else "fill", "--seed", str(a.seed), "--gpu", a.gpu,
+    rc = subprocess.call([PL, "-u", f"{PIPE}/gj3/run.py", "--stage", "xinfer", "--data", a.set, "--part", "all" if a.set in ("rc", "csx", "rcx", "csx2", "rcx2", "cxk") else "fill", "--seed", str(a.seed), "--gpu", a.gpu,
                           "--seglist", sl, "--out", j3_dir(a.seed)], cwd=R, env={**os.environ, "CUDA_VISIBLE_DEVICES": a.gpu},
                          stdout=open(W(f"s{a.seed}", "j3.log"), "w"), stderr=subprocess.STDOUT)
     log(f"j3 rc={rc}"); raise SystemExit(rc)
@@ -249,7 +249,7 @@ def st_j3():
 def j3_view(s):
     """J3 예측 view: seed 42 = gj3 eval/gj3_J3_<set> (+ segswap j3) · 그 밖 = j3_dir(s). ref·caption = REF."""
     E = evsrc(); ns = names(); out = W("view", f"j3_s{s}"); c = SWC()
-    srcs = [f"{R}/tmp/gj3/eval/gj3_J3_{a.set}", f"{c['work']}/C/j3"] if s == 42 and a.set not in ("csx", "rcx", "csx2", "rcx2") else [j3_dir(s)]   # [R1030] 확장분은 seed 42 도 새로
+    srcs = [f"{R}/tmp/gj3/eval/gj3_J3_{a.set}", f"{c['work']}/C/j3"] if s == 42 and a.set not in ("csx", "rcx", "csx2", "rcx2", "cxk") else [j3_dir(s)]   # [R1030] 확장분은 seed 42 도 새로
     sm = {k: {} for k in ("pred", "ref", "caption")}
     for n in ns:
         p = next((E.path(d, n, "pred") for d in srcs if os.path.isfile(E.path(d, n, "pred"))), None)
@@ -563,7 +563,7 @@ def st_enqueue():
         jobs.append(dict(id=fin, cmd=f"cd {R} && {waitcmd(sid)}{me} --stage steer --seed {s} --cstage fullfin --shard 0 --nshard 1", mem_gb=0, gpus="0123", prio=6, train=False, cwd=R,
                          desc=f"mspost {a.set} s{s} steer fullfin (CPU)"))
         j3 = []
-        if s != 42 or a.set in ("csx", "rcx", "csx2", "rcx2"):
+        if s != 42 or a.set in ("csx", "rcx", "csx2", "rcx2", "cxk"):
             j3 = [f"mspost_{a.set}_s{s}_j3"]
             jobs.append(dict(id=j3[0], cmd=f"cd {R} && {waitcmd(pre)}{me} --stage j3 --seed {s} --gpu {{GPU}}", mem_gb=28, gpus="0123", prio=7, train=False, cwd=R,
                              desc=f"mspost {a.set} s{s} Ours + J3 생성 (gj3 xinfer --seed)"))
@@ -586,7 +586,7 @@ def st_enqueue():
 DIV_ARMS = {"v6": ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "pm3", "vlmfit"], "cs": ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "pm3", "vlmfit"],
             "rc": ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "pm3", "vlmfit"],   # [11-15] rc 도 divpos (cs 와 같은 arm)
             "tru": ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "pm3", "vlmfit"],
-            "csx": ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "vlmfit"], "rcx": ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "vlmfit"], "rcx2": ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "vlmfit"], "csx2": ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "vlmfit"]}   # [R1030] pm3 제외   # [11-15] tru 도 VLM+fitting (seed 별 r1def, 공유 세대 r1002v_tru_vlm_ms)
+            "csx": ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "vlmfit"], "rcx": ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "vlmfit"], "rcx2": ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "vlmfit"], "csx2": ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "vlmfit"], "cxk": ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "vlmfit"]}   # [R1030] pm3 제외   # [11-15] tru 도 VLM+fitting (seed 별 r1def, 공유 세대 r1002v_tru_vlm_ms)
 
 
 def V6():
@@ -872,11 +872,11 @@ def st_divpos():
     log(f"divpos → {RES}/{a.set}_diversity_pos.csv"); print(open(f"{RES}/{a.set}_diversity_pos.csv").read())
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(); ap.add_argument("--set", required=True, choices=["rc", "cs", "v6", "tru", "csx", "rcx", "csx2", "rcx2"]); ap.add_argument("--add_set", default=""); ap.add_argument("--merge_base", default=""); ap.add_argument("--merge_tag", default="x1050"); ap.add_argument("--stage", required=True); ap.add_argument("--seed", type=int, default=42)
+    ap = argparse.ArgumentParser(); ap.add_argument("--set", required=True, choices=["rc", "cs", "v6", "tru", "csx", "rcx", "csx2", "rcx2", "cxk"]); ap.add_argument("--add_set", default=""); ap.add_argument("--merge_base", default=""); ap.add_argument("--merge_tag", default="x1050"); ap.add_argument("--stage", required=True); ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--gpu", default="1"); ap.add_argument("--gpus", default=""); ap.add_argument("--shard", type=int, default=0); ap.add_argument("--nshard", type=int, default=1)
     ap.add_argument("--cstage", default="full"); ap.add_argument("--arm", default="ours"); ap.add_argument("--seeds", default=""); ap.add_argument("--farms", default=""); ap.add_argument("--dry", action="store_true")
     a = ap.parse_args(); a.seeds_list = [int(x) for x in a.seeds.split(",") if x]
-    if a.set in ("csx", "rcx", "csx2", "rcx2"):   # [R1030] 확장분 세트는 VLM+MathPreset 없음 (11-15 사용자)
+    if a.set in ("csx", "rcx", "csx2", "rcx2", "cxk"):   # [R1030] 확장분 세트는 VLM+MathPreset 없음 (11-15 사용자)
         BASE_ARMS = [x for x in BASE_ARMS if x != "pm3"]
     for st in a.stage.split(","):
         globals()[f"st_{st}"]()

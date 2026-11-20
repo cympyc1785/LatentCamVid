@@ -10,6 +10,8 @@
 ## [Unreleased]
 
 ### Added
+- `pipelines/cx1k/run.py --stage build` (R1083): CamxTime 1k (R997 labels_final 997 카메라 · 694 unit, R1083 VLM 문장) 를 rcx2 와 같은 r998 규약 코퍼스 `/data1/cympyc1785/data/cx1k_first49` 로 (영상 cxkNNNtK, CamxTime 라벨 → v6 preset 이름, 원 라벨은 preset_cx). r997 원본은 읽기만.
+- multi-seed 세트 `cxk` (CamxTime 1k): `ms5/xset.py`·`ms5/run.py`·`mspost/run.py`·`etss300`·`gdv54`·`gj3`·`r1002`·`camsteer` 에 rcx2 (rc relab 규약) 와 같은 분기로 등록. 다른 세트는 그대로.
 - `camera_generation/dataset/configs/bank/r1078_keep.json` — (R1078) train keep 01e6a26b·5a6d2314 (부착물 합친 R1067 mask) · 1f03fec3 장면 재구축용 graph 설정 (v5f_nd 상속, eval_data = DynPose-100K-r1067 새 루트, 출력 out_dynpose_r1078). 원본·nd 루트는 그대로.
 
 ### Added

@@ -570,7 +570,7 @@ if __name__ == "__main__":
     ap.add_argument("--inv_workers", type=int, default=1); ap.add_argument("--pairs", default=""); ap.add_argument("--prio", type=int, default=22)   # [11-13] inview 워커 · invenqueue prio
     ap.add_argument("--stage", required=True); ap.add_argument("--gpu", default="0"); ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--part", type=int, default=0); ap.add_argument("--nparts", type=int, default=1); ap.add_argument("--bs", type=int, default=0)
-    ap.add_argument("--seeds", default="42,0,1"); ap.add_argument("--set", default="v6", choices=["v6", "rc", "cs", "tru", "csx", "rcx", "csx2", "rcx2"]); ap.add_argument("--dry", action="store_true")   # [11-14 ms5x] rc·cs·tru = camera_generation/pipelines/ms5/xset.py (v6 = 아래 그대로)
+    ap.add_argument("--seeds", default="42,0,1"); ap.add_argument("--set", default="v6", choices=["v6", "rc", "cs", "tru", "csx", "rcx", "csx2", "rcx2", "cxk"]); ap.add_argument("--dry", action="store_true")   # [11-14 ms5x] rc·cs·tru = camera_generation/pipelines/ms5/xset.py (v6 = 아래 그대로)
     a = ap.parse_args(); a.seed = a.seed if a.seed == "ref" else int(a.seed)
     allowed = open(f"{R}/tmp/gpuq/allowed").read().strip() or "0123"
     assert a.gpu in tuple(allowed) and a.gpu not in "67", f"GPU {a.gpu} 는 allowed ({allowed}) 밖"

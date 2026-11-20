@@ -26,8 +26,9 @@ SETX = {"rc": dict(out="/data1/cympyc1785/data/r998_rc_first49_x600", variant="r
 SETX.update({"csx": dict(SETX["cs"], out="/data1/cympyc1785/data/cs_first49_x1000_add", pre="csx"),   # [R1030] 확장분 세트 (새 장면 450) — cs 와 같은 규약, 폴더만 새로
              "rcx": dict(SETX["rc"], out="/data1/cympyc1785/data/rc_first49_x1050_add", pre="rcx")})
 SETX["csx2"] = dict(SETX["cs"], out="/data1/cympyc1785/data/cs_first49_x2100_add", pre="csx2")
-SETX["rcx2"] = dict(SETX["rc"], out="/data1/cympyc1785/data/rc_first49_x2100_all", pre="rcx2")   # [R1031] ReCam x2100 확장분 (1·2 차 다운로드 합본, 1050 세그)   # [R1031] 확장분 2 (x2100)
-XBASE = {"csx": "cs", "rcx": "rc", "csx2": "cs", "rcx2": "rc"}
+SETX["rcx2"] = dict(SETX["rc"], out="/data1/cympyc1785/data/rc_first49_x2100_all", pre="rcx2")
+SETX["cxk"] = dict(SETX["rc"], out="/data1/cympyc1785/data/cx1k_first49", pre="cxk", api="http://127.0.0.1:22016/v1")   # [R1083] CamxTime 1k (pipelines/cx1k, rc relab 규약)   # [R1031] ReCam x2100 확장분 (1·2 차 다운로드 합본, 1050 세그)   # [R1031] 확장분 2 (x2100)
+XBASE = {"csx": "cs", "rcx": "rc", "csx2": "cs", "rcx2": "rc", "cxk": "rc"}
 bs = lambda s: XBASE.get(s, s)   # [R1030] 확장분 세트 → 원래 세트 규약
 TRACK, BOX = "target_track_oc_relab.npz", "subject_box_oc_relab.npz"   # rc relab · cs relabel2 Ours 조건과 같은 aim (look_at 만 valid)
 W3 = np.diag([1.0, -1.0, -1.0]); GL = np.diag([1.0, -1.0, -1.0, 1.0])
@@ -273,7 +274,7 @@ def st_table():
                pc(M([float(x["coll_any"]) for x in c])), pc(M([float(x["coll_static_frac"]) > 0 for x in c])), pc(M([float(x["coll_dyn_frac"]) > 0 for x in c]))]
         info = dict(n=m.get("n"), sif_n=len(b), coll_n=len(c), inview_n=len(iv))
         links = [f"{R}/tmp/r931/ev/{nm}@tag"]
-    name = {"v6": "v6test", "tru": "TRUMANS_trackh01_ptworld", "rc": "recam_x600_relab", "cs": "cinescene_x600_relabel2", "csx": "cinescene_x1050add", "csx2": "cinescene_x2100add", "rcx": "recam_x1050add", "rcx2": "recam_x2100add"}[a.set]
+    name = {"v6": "v6test", "tru": "TRUMANS_trackh01_ptworld", "rc": "recam_x600_relab", "cs": "cinescene_x600_relabel2", "csx": "cinescene_x1050add", "csx2": "cinescene_x2100add", "rcx": "recam_x1050add", "rcx2": "recam_x2100add", "cxk": "camxtime_1k"}[a.set]
     out = f"{OUT}/{name}{a.tagx}_row_pct.csv"; assert not os.path.exists(out), out
     csv.writer(open(out, "w", newline="", encoding="utf-8")).writerows([H, row])
     cf = f"{OUT}/config.json"; cfg = json.load(open(cf)) if os.path.isfile(cf) else {}
@@ -284,7 +285,7 @@ def st_table():
 
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(); ap.add_argument("--set", required=True, choices=["v6", "tru", "rc", "cs", "csx", "rcx", "csx2", "rcx2"]); ap.add_argument("--stage", required=True)
+    ap = argparse.ArgumentParser(); ap.add_argument("--set", required=True, choices=["v6", "tru", "rc", "cs", "csx", "rcx", "csx2", "rcx2", "cxk"]); ap.add_argument("--stage", required=True)
     ap.add_argument("--gpu", default="0"); ap.add_argument("--limit", type=int, default=0); ap.add_argument("--inv_chunks", type=int, default=3)
     ap.add_argument("--ref_eval_dir", default=""); ap.add_argument("--seg_list", default=""); ap.add_argument("--eval_root", default=""); ap.add_argument("--gendop_root", default="")   # [11-14 segswap] 바뀐 세그만 (비우면 예전 그대로)
     ap.add_argument("--seed", type=int, default=42)   # [11-14 segswap div] 생성 seed (기본 = 예전 그대로)

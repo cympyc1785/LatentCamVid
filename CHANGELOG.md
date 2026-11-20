@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- `eval/caption_preset_judge.py` (R1064): 카메라 문장 (VLM·rule·tag + 섞은 음성 대조) 이 GT camera pattern (preset 정의·aim·subject) 과 맞는지 LLM judge (Qwen3-30B-A3B-Instruct-2507, temperature 0, 1 회) 로 채점 — stage build · judge (이어 돌리기) · table (verdict 분포 · 성분별 정확도 · aim 별).
 - `fit/bank/molmo2_track_lift.py --stage sam3text --sam3text_out <접두>`: SAM3 text 단독 결과를 코퍼스 밖 `<접두>_label` · `<접두>_desc` 에 (R1058), 없으면 예전 그대로 `<corpus>/sam3_text_*`.
 - `scripts/vae/vae_interp.py --v6`: `--tort_q` (굽음 하한 분위, 기본 0.5 = 예전) · `--rank len|tort` (기본 len = 예전, tort = 굽음 합 큰 순) — 각도 넓고 복잡한 쌍 찾기용. `--plane xz` 면 L·방향·굽음을 frame-0 카메라 수평면 (x-z) 에서 재고 위아래 이동 ≤ `--max_vert` × 수평 경로 길이만 (기본 3d = 예전). `--rank random` = 조건 통과 쌍을 `--seed` 로 무작위 순서.
 - `pipelines/gdv54/run.py --arm gdclip`: env `GDCLIP_TAG` 가 있으면 작업 폴더 `tmp/gdclip_<tag>` · 표 `results/20261119_gdclip_v6_<tag>` · 라벨을 나눠 중간 ckpt (R1032 ep05 best_val · ep30) 평가, 없으면 예전 그대로.

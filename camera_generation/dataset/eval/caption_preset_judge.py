@@ -216,9 +216,9 @@ def parse_v2(txt, ps):
         j = json.loads(m.group(0)); assert isinstance(j.get("components"), dict)
     except Exception:
         return {"verdict": "PARSE_FAIL", "raw": txt[:500]}
-    j["verdict"] = verdict_v2(j, ps)
+    j["verdict"] = verdict_v2(j, ps); j["aim_judge"] = j.pop("aim", None)   # judge 의 aim 답은 aim_judge 로 (세그 aim 과 키 충돌)
     comp = {p: str(j["components"].get(p, "missing")).lower() for p in ps}
-    j["components_v1"] = {"translation": "", "rotation": "", "aim": {"present": "match", "missing": "missing"}.get(str(j.get("aim")).lower(), "n/a")}
+    j["components_v1"] = {"translation": "", "rotation": "", "aim": {"present": "match", "missing": "missing"}.get(str(j.get("aim_judge")).lower(), "n/a")}
     j["prims"] = comp
     return j
 
@@ -239,6 +239,7 @@ def stage_judge(a):
             j = parse_v2(ask(a.api, pr), ps) if a.prompt == "v2" else parse(ask(a.api, pr))
         except Exception as e:
             j = {"verdict": "PARSE_FAIL", "raw": f"ERR {e}"[:300]}
+        j = {k: v for k, v in j.items() if k not in ("seg", "set", "split", "preset", "aim", "caption")}
         rec = dict(seg=it["seg"], set=s, split=it.get("split", ""), preset=it["preset"], aim=it["aim"], caption=it[s], **j)
         with lock:
             with open(outp, "a") as f:

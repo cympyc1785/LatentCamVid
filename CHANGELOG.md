@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- `eval/caption_preset_judge.py --prompt v2` · `build --splits v6_test,v6_train,trumans`: v2 = camera pattern 을 primitive 로 풀어 primitive 별 present/opposite/missing 만 묻고 verdict 는 규칙으로 (v1 pilot 에서 judge 가 reason 과 다른 verdict · orbit 분해 문장 오판). 음성 대조는 풀어쓴 동작이 다른 세그로. 문장은 CineSync segments.json (text_vlm · text_tag) 에서. 미지정 = 예전 (v1 · v6_test).
 - `eval/caption_preset_judge.py` (R1064): 카메라 문장 (VLM·rule·tag + 섞은 음성 대조) 이 GT camera pattern (preset 정의·aim·subject) 과 맞는지 LLM judge (Qwen3-30B-A3B-Instruct-2507, temperature 0, 1 회) 로 채점 — stage build · judge (이어 돌리기) · table (verdict 분포 · 성분별 정확도 · aim 별).
 - `fit/bank/molmo2_track_lift.py --stage sam3text --sam3text_out <접두>`: SAM3 text 단독 결과를 코퍼스 밖 `<접두>_label` · `<접두>_desc` 에 (R1058), 없으면 예전 그대로 `<corpus>/sam3_text_*`.
 - `scripts/vae/vae_interp.py --v6`: `--tort_q` (굽음 하한 분위, 기본 0.5 = 예전) · `--rank len|tort` (기본 len = 예전, tort = 굽음 합 큰 순) — 각도 넓고 복잡한 쌍 찾기용. `--plane xz` 면 L·방향·굽음을 frame-0 카메라 수평면 (x-z) 에서 재고 위아래 이동 ≤ `--max_vert` × 수평 경로 길이만 (기본 3d = 예전). `--rank random` = 조건 통과 쌍을 `--seed` 로 무작위 순서.

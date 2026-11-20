@@ -66,6 +66,76 @@ Schema:
 
 Evaluate:
 Caption: {caption}"""
+
+# ---------------------------------------------------------------- [R1064 v2] primitive 별 판정 → verdict 는 코드가 정한다
+# pilot (v1) 에서 judge 가 reason 에 "missing/contradicts" 를 적고도 FULL_MATCH 를 내거나, tag 문장의 "move right + yaw left" (= orbit_right) 를
+# 틀렸다고 판정 → v2 는 camera pattern 을 primitive 로 풀어 각각 present / missing / opposite 만 묻고, verdict 는 규칙으로 만든다.
+PRIM = {
+    "dolly_in": "move forward (dolly in / push in / move closer)",
+    "dolly_out": "move backward (dolly out / pull back / move away)",
+    "truck_left": "move left sideways (truck / slide / strafe left)",
+    "truck_right": "move right sideways (truck / slide / strafe right)",
+    "pedestal_up": "move up (raise / pedestal / crane / boom up)",
+    "pedestal_down": "move down (lower / pedestal / crane / boom down)",
+    "pan_left": "rotate left in place (pan left / yaw left)",
+    "pan_right": "rotate right in place (pan right / yaw right)",
+    "tilt_up": "rotate up in place (tilt up / pitch up)",
+    "tilt_down": "rotate down in place (tilt down / pitch down)",
+    "orbit_left": "circle around the subject to the left = move left while yawing right toward the subject (orbit / circle / arc left; 'moves left while yawing right' also counts)",
+    "orbit_right": "circle around the subject to the right = move right while yawing left toward the subject (orbit / circle / arc right; 'moves right while yawing left' also counts)",
+    "track": "follow the moving subject (track / follow X; translation that follows the subject counts)",
+    "hold": "the camera stays still (static / hold / stationary)",
+}
+OPP = {"dolly_in": "dolly_out", "truck_left": "truck_right", "pedestal_up": "pedestal_down", "pan_left": "pan_right", "tilt_up": "tilt_down", "orbit_left": "orbit_right"}
+OPP.update({v: k for k, v in list(OPP.items())})
+
+PROMPT_V2 = """You are a camera-motion caption evaluator.
+
+A shot was filmed with a known ground-truth camera pattern. The pattern is listed below as its motion components.
+For EACH component, decide whether the caption states it.
+
+Camera pattern (ground truth): [pattern_name]
+Components:
+[component_lines]
+Aim: [aim_line]
+
+For each component answer one of:
+- present: the caption states this motion (any synonym or equivalent decomposition counts; speed and magnitude do not matter)
+- opposite: the caption states the opposite direction of this motion
+- missing: the caption does not state this motion
+
+Then list "extra": camera motions the caption explicitly states that are NOT explained by any component above.
+Do not count as extra:
+- rotation that only keeps the subject in frame when the aim is look_at
+- roll, speed words, and scene or subject descriptions
+
+Return ONLY valid compact JSON. No markdown.
+Schema:
+{"components": {"<component>": "present|opposite|missing", ...}, "aim": "present|missing|n/a", "extra": ["..."], "reason": "..."}
+
+Caption: [caption]"""
+
+
+def prims_of(desc):
+    return [q.strip() for q in re.sub(r"\(.*?\)", "", desc).split("+") if q.strip()]
+
+
+def prompt_v2(it, caption):
+    ps = prims_of(it["desc"]); look = "keep target centered" in it["desc"] or it["aim"] == "look_at"
+    lines = "\n".join(f"- {p}: {PRIM.get(p, p)}" for p in ps)
+    aim = (f"look_at — the camera keeps the subject ({it['subject']}) centered or follows it; answer 'aim' present if the caption says so" if look
+           else "free — no subject constraint; answer 'aim': 'n/a'")
+    return (PROMPT_V2.replace("[pattern_name]", it["preset"]).replace("[component_lines]", lines).replace("[aim_line]", aim).replace("[caption]", caption)), ps
+
+
+def verdict_v2(j, ps):
+    c = j.get("components", {}); st = [str(c.get(p, "missing")).lower() for p in ps]
+    if any(x == "opposite" for x in st):
+        return "WRONG_DIRECTION"
+    if any(x != "present" for x in st):
+        return "PARTIAL_MATCH" if any(x == "present" for x in st) else "NO_MATCH"
+    return "EXTRA_MOTION" if j.get("extra") else "FULL_MATCH"
+
 VERDICTS = ["FULL_MATCH", "PARTIAL_MATCH", "WRONG_DIRECTION", "EXTRA_MOTION", "NO_MATCH", "PARSE_FAIL"]
 
 
@@ -75,36 +145,55 @@ def vocab():
     return IP.PresetVocab(terms="v2")
 
 
+CS = "/data1/cympyc1785/data/CineSync"
+TAGTEXT = "/data1/cympyc1785/data/DynPose-LBM/tagtext_r10m/dynpose"
+TRU_CORPUS = "/data1/cympyc1785/data/TRUMANS-Lite/latentcam_trumans_g20/dynpose"
+SPLITS = {"v6_test": "v6_test.txt", "v6_train": "v6_train.txt", "trumans": "trumans_all.txt"}
+
+
+def _concise(path, k):
+    try:
+        return json.load(open(path))[k]["prompt_camera_with_scene_video"]["concise"]
+    except Exception:
+        return None
+
+
 def stage_build(a):
-    V = vocab(); segs = [l.strip().split("/")[1:] for l in open(SPLIT) if l.strip()]
-    rows = []
-    for v, k in segs:
-        rec = {}
-        for s, fn in SETS.items():
+    """[R1064 full] --splits v6_test,v6_train,trumans — 문장·preset 은 CineSync 표준 저장소 segments.json (text_vlm · text_tag) 에서,
+    tag 가 비면 tagtext_r10m (v6) 로, rule 은 코퍼스 prompts_v3ffin.json (v6) / TRUMANS 코퍼스 prompts.json. 미지정 = v6_test (예전 그대로)."""
+    V = vocab(); rows = []
+    for sp in a.splits.split(","):
+        for l in open(f"{CS}/splits/{SPLITS[sp]}"):
+            if not l.strip():
+                continue
+            ds, v, k = l.strip().split("/")
             try:
-                d = json.load(open(f"{CORPUS}/{v}/da3/{fn}"))[k]; rec[s] = d["prompt_camera_with_scene_video"]["concise"]; meta = d
+                seg = next(x for x in json.load(open(f"{CS}/{ds}/{v}/segments.json"))["segments"] if x["key"] == k)
             except Exception:
-                rec[s] = None
-        if not rec.get("vlm"):
-            continue
-        p = meta["preset"]; base = ALIAS.get(p) or p   # free_pedestal_down 같은 별칭 → 정의된 preset (CineSync vocab/presets.json alias_of)
-        rows.append(dict(seg=f"{v}/{k}", preset=p, desc=V.describe(base), aim=meta.get("aim", ""), subject=meta.get("anchor_label") or "none", **rec))
+                continue
+            if not seg.get("text_vlm"):
+                continue
+            tag = seg.get("text_tag") or (_concise(f"{TAGTEXT}/{v}/da3/prompts_tagtext.json", k) if ds == "v6" else None)
+            rule = _concise(f"{CORPUS}/{v}/da3/prompts_v3ffin.json", k) if ds == "v6" else _concise(f"{TRU_CORPUS}/{v}/da3/prompts.json", k)
+            p = seg["preset"]; base = ALIAS.get(p) or p
+            rows.append(dict(seg=f"{ds}/{v}/{k}", ds=ds, split=sp, preset=p, desc=V.describe(base), aim=seg.get("aim", ""), subject=seg.get("anchor_label") or "none",
+                             vlm=seg["text_vlm"], rule=rule, tag=tag))
     rng = random.Random(42)
     if a.limit:
         rows = rng.sample(rows, a.limit)
     # 음성 대조: preset 이 다른 세그의 vlm 문장 (seed 42)
-    pool = [r["vlm"] for r in rows]; P = [r["preset"] for r in rows]
+    pool = [r["vlm"] for r in rows]; P = [r["desc"] for r in rows]   # [v2] 별칭이 아니라 풀어쓴 동작이 달라야 음성 대조
     for i, r in enumerate(rows):
         for _ in range(50):
             j = rng.randrange(len(rows))
-            if P[j] != r["preset"]:
+            if P[j] != r["desc"]:
                 break
         r["shuf"] = pool[j]
     os.makedirs(a.out, exist_ok=True)
     with open(f"{a.out}/items.jsonl", "w") as f:
         for r in rows:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
-    print(f"build: {len(rows)} 세그 · 세트 {list(SETS) + ['shuf']} · 문장 없는 칸 {sum(1 for r in rows for s in SETS if not r[s])}")
+    print(f"build: {len(rows)} 세그 · split {dict(collections.Counter(r['split'] for r in rows))} · 문장 없는 칸 {dict((s, sum(1 for r in rows if not r[s])) for s in SETS)}")
 
 
 def ask(api, prompt):
@@ -121,6 +210,19 @@ def parse(txt):
         return {"verdict": "PARSE_FAIL", "raw": txt[:500]}
 
 
+def parse_v2(txt, ps):
+    m = re.search(r"\{.*\}", txt, re.S)
+    try:
+        j = json.loads(m.group(0)); assert isinstance(j.get("components"), dict)
+    except Exception:
+        return {"verdict": "PARSE_FAIL", "raw": txt[:500]}
+    j["verdict"] = verdict_v2(j, ps)
+    comp = {p: str(j["components"].get(p, "missing")).lower() for p in ps}
+    j["components_v1"] = {"translation": "", "rotation": "", "aim": {"present": "match", "missing": "missing"}.get(str(j.get("aim")).lower(), "n/a")}
+    j["prims"] = comp
+    return j
+
+
 def stage_judge(a):
     items = [json.loads(l) for l in open(f"{a.out}/items.jsonl")]
     sets = a.sets.split(","); outp = f"{a.out}/judged.jsonl"
@@ -129,12 +231,15 @@ def stage_judge(a):
     lock = threading.Lock(); n = [0]
     def one(job):
         it, s = job
-        pr = PROMPT.format(glossary=GLOSSARY, preset=it["preset"], desc=it["desc"], aim=it["aim"], subject=it["subject"], caption=it[s])
+        if a.prompt == "v2":
+            pr, ps = prompt_v2(it, it[s])
+        else:
+            pr = PROMPT.format(glossary=GLOSSARY, preset=it["preset"], desc=it["desc"], aim=it["aim"], subject=it["subject"], caption=it[s])
         try:
-            j = parse(ask(a.api, pr))
+            j = parse_v2(ask(a.api, pr), ps) if a.prompt == "v2" else parse(ask(a.api, pr))
         except Exception as e:
             j = {"verdict": "PARSE_FAIL", "raw": f"ERR {e}"[:300]}
-        rec = dict(seg=it["seg"], set=s, preset=it["preset"], aim=it["aim"], caption=it[s], **j)
+        rec = dict(seg=it["seg"], set=s, split=it.get("split", ""), preset=it["preset"], aim=it["aim"], caption=it[s], **j)
         with lock:
             with open(outp, "a") as f:
                 f.write(json.dumps(rec, ensure_ascii=False) + "\n")
@@ -151,6 +256,12 @@ def stage_table(a):
     def summ(rows):
         c = collections.Counter(r["verdict"] for r in rows); n = len(rows) or 1
         d = {v: round(100 * c[v] / n, 2) for v in VERDICTS}
+        pr = [x for r in rows for x in (r.get("prims") or {}).values()]
+        if pr:
+            d["prim_present"] = round(100 * sum(x == "present" for x in pr) / len(pr), 2); d["prim_opposite"] = round(100 * sum(x == "opposite" for x in pr) / len(pr), 2)
+            am = [r["components_v1"]["aim"] for r in rows if r.get("components_v1") and r["aim"] == "look_at"]
+            d["aim_lookat_present"] = round(100 * sum(x == "match" for x in am) / len(am), 2) if am else ""
+            return dict(n=len(rows), **d)
         for comp in ("translation", "rotation", "aim"):
             xs = [r.get("components", {}).get(comp) for r in rows if r.get("components")]
             app = [x for x in xs if x in ("match", "missing", "wrong")]
@@ -170,8 +281,9 @@ def stage_table(a):
     with open(f"{a.out}/by_group.csv", "w", newline="") as f:
         w = None
         for s in by:
-            for g in sorted({r["aim"] for r in by[s]}):
-                row = dict(set=s, aim=g, **summ([r for r in by[s] if r["aim"] == g]))
+            for sp in sorted({r.get("split", "") for r in by[s]}):
+              for g in sorted({r["aim"] for r in by[s]}):
+                row = dict(set=s, split=sp, aim=g, **summ([r for r in by[s] if r["aim"] == g and r.get("split", "") == sp]))
                 if w is None:
                     w = csv.DictWriter(f, fieldnames=list(row)); w.writeheader()
                 w.writerow(row)
@@ -179,6 +291,6 @@ def stage_table(a):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("stage", choices=["build", "judge", "table"]); ap.add_argument("--out", required=True)
-    ap.add_argument("--limit", type=int, default=0); ap.add_argument("--api", default="http://127.0.0.1:22121/v1")
-    ap.add_argument("--sets", default="vlm,rule,tag,shuf"); ap.add_argument("--workers", type=int, default=32)
+    ap.add_argument("--limit", type=int, default=0); ap.add_argument("--splits", default="v6_test"); ap.add_argument("--api", default="http://127.0.0.1:22121/v1")
+    ap.add_argument("--sets", default="vlm,rule,tag,shuf"); ap.add_argument("--prompt", default="v1", choices=["v1", "v2"]); ap.add_argument("--workers", type=int, default=32)
     a = ap.parse_args(); {"build": stage_build, "judge": stage_judge, "table": stage_table}[a.stage](a)

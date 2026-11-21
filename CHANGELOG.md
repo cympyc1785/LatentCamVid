@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Changed
+- `render_cam_overlay`: job `view` (viser 스크린샷 JSON 의 position·wxyz·fov·canvas) 로 관찰 시점 지정, job `stride` 로 frustum 간격; `compose_compare_video`: arm `fig_crop` (정규화 박스) 으로 가운데 칸을 잘라 넣기 (R1099).
 - `viser_cloud --scene_json`: 장면 전환 (재기동) 사이에 GUI 값 전부와 장면별 브라우저 시점을 `tmp/viser_state/port<port>.json` 에 저장·복원 — 장면을 바꿔도 설정이 리셋되지 않고, 다시 돌아온 장면은 마지막 시점으로 (R1097).
 - `viser_cloud`: 스크린샷 (`save PNG` · `screenshot all`) 마다 시점 JSON (position·wxyz·look_at·up·fov·canvas·선택 motion·frame·range) 을 PNG 옆에 저장 (R1097).
 - `compose_compare_video`: 사건 멈춤 기본 3 초 (`hold_s=3.0`), 아래 영상 줄의 칸 사이 간격 전체를 검게 채워 흰 틈 제거, 사건 표시 `text` 로 임의 문구 (예 E.T. "Out of the scene") (R1098).

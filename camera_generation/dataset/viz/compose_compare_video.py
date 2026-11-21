@@ -40,8 +40,8 @@ def set_font(path):
         FONT_B = path
 
 
-def load_frames(src, size):
-    """mp4 · 프레임 폴더 · 정지 이미지 → size 로 줄인 RGB 프레임 목록."""
+def load_frames(src, size, crop=None):
+    """mp4 · 프레임 폴더 · 정지 이미지 → size 로 줄인 RGB 프레임 목록. crop = [x0,y0,x1,y1] (0~1, 줄이기 전에 잘라냄 — 비율이 안 맞는 viser 시점 렌더용)."""
     if os.path.isdir(src):
         fs = sorted(glob.glob(f"{src}/*.png")) + sorted(glob.glob(f"{src}/*.jpg"))
         ims = [Image.open(f).convert("RGB") for f in fs]
@@ -50,6 +50,8 @@ def load_frames(src, size):
     else:
         import imageio.v2 as iio
         ims = [Image.fromarray(f[..., :3]) for f in iio.mimread(src, memtest=False)]
+    if crop:
+        ims = [im.crop((int(crop[0] * im.width), int(crop[1] * im.height), int(crop[2] * im.width), int(crop[3] * im.height))) for im in ims]
     return [im.resize(size, Image.LANCZOS) for im in ims]
 
 
@@ -125,7 +127,7 @@ def compose(cfg):
     for c, a in zip(cols, arms):
         centered(d, a["name"], c + pw / 2, y_name, 34)
     inp = load_frames(cfg["input"], (in_box[2] - in_box[0], in_box[3] - in_box[1]))
-    figs = [load_frames(a["fig"], (pw, ph)) for a in arms]
+    figs = [load_frames(a["fig"], (pw, ph), a.get("fig_crop")) for a in arms]
     vids = [load_frames(a["video"], (pw, ph)) for a in arms]
     T = max([len(inp)] + [len(v) for v in vids] + [len(f) for f in figs])
     frames = []

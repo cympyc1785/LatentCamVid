@@ -750,6 +750,9 @@ def main():
     # 선 handle 은 색을 바꿔 끼울 수가 없어 드래그 한 번에 245개를 다시 그려야 한다.
     parser.add_argument("--src_color", default="", type=str)
     parser.add_argument("--src_now_color", default="", type=str)
+    # [11-21 사용자 "source camera 는 빨간색-파란색 그라데이션"] 소스 프러스텀·경로선을 frame 0 = 빨강 -> 마지막 = 파랑 (target gradation 과 같은 PLAN_COLOR_START/END).
+    # 기본 꺼짐 = 예전 단색 (--src_color) 그대로. 켜면 GUI "source (gt)" 피커는 무시된다.
+    parser.add_argument("--src_gradient", action="store_true")
     parser.add_argument("--plan_color", default="", type=str,
                         help="target 단색 (gradation 을 끈 경우에만 쓰인다)")
     parser.add_argument("--plan_now_color", default="", type=str)
@@ -1687,6 +1690,12 @@ def main():
     def repaint_src(_event=None):
         color = tuple(int(c) for c in gui_src_color.value)
         now_color = tuple(int(c) for c in gui_src_now_color.value)
+        if args.src_gradient:   # [11-21] frame 번호로 빨강 -> 파랑
+            ramp = color_ramp(PLAN_COLOR_START, PLAN_COLOR_END, num_frames)
+            for handle, ratio, f in src_cams:
+                handle.color = now_color if ratio > 1.0 else tuple(int(c) for c in ramp[min(max(f, 0), num_frames - 1)])
+            draw_line("src", "/src_path", path_segments(cam_c2w[:, :3, 3]), ramp_segments(ramp), cam_scale * 0.08)
+            return
         for handle, ratio, _f in src_cams:
             handle.color = now_color if ratio > 1.0 else color
         draw_line("src", "/src_path", path_segments(cam_c2w[:, :3, 3]), color, cam_scale * 0.08)
@@ -1708,6 +1717,8 @@ def main():
 
     gui_src_color.on_update(repaint_src)
     gui_src_now_color.on_update(repaint_src)
+    if args.src_gradient:
+        repaint_src()   # [11-21] 기동 때 한 번 (기본 단색으로 만들어진 프러스텀·선을 램프로)
     gui_plan_color.on_update(repaint_plan)
     gui_plan_end_color.on_update(repaint_plan)
     gui_plan_grad.on_update(repaint_plan)

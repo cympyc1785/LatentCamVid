@@ -22,7 +22,7 @@ PL, PV = (f"/data1/cympyc1785/miniconda3/envs/{e}/bin/python" for e in ("latentc
 O = f"{R}/tmp/mspost"; RES = f"{R}/results/20261114_multiseed"; Q = f"{R}/tmp/gpuq"
 CLATR_V6VLM = f"{LC}/main/evaluate/CLaTr/results/clatr_dynpose_v6_full_vlm/2026-11-06-15-42-37/trajectory-clip/70aw7py9/checkpoints/last.ckpt"
 SEEDS = [42, 0, 1]; BASE_ARMS = ["et_rel", "et_ss300", "gd_rel", "gdv54", "pm3", "vlmfit"]
-LABEL = {"et_rel": "E.T. release + steer", "et_ss300": "E.T. CineSync A+OBB + steer", "gd_rel": "GenDoP release + steer", "gdv54": "GenDoP 영상 CineSync + steer",
+LABEL = {"gt": "GT camera", "srccam": "Source camera", "et_rel": "E.T. release + steer", "et_ss300": "E.T. CineSync A+OBB + steer", "gd_rel": "GenDoP release + steer", "gdv54": "GenDoP 영상 CineSync + steer",
          "pm3": "VLM+MathPreset + steer", "vlmfit": "VLM+fitting (참고) + steer", "j3": "Ours + J3"}
 NSHARD = 4
 a = None
@@ -653,6 +653,66 @@ def st_divagg():
     os.makedirs(RES, exist_ok=True); json.dump(dict(res=res, emb="mu (+model.sample_mean=true)", seeds=SEEDS, n=len(ns)), open(f"{RES}/{a.set}_diversity_mu.json", "w"), indent=1)
 
 
+# ---------------------------------------------------------------- [11-21] jerk (카메라 떨림, source 카메라와 비교)
+SRC_DIR = {"v6": f"{R}/tmp/camsteer/srccam_full/eval", "tru": f"{R}/tmp/trugs/src/eval", "rcx2": f"{R}/tmp/r1002/eval/SrcCam_rcx2_r1002",
+           "csx2": f"{R}/tmp/r1002/eval/SrcCam_csx2_r1002", "cxk": f"{R}/tmp/r1002/eval/SrcCam_cxk_r1002", "csx": f"{R}/tmp/r1002/eval/SrcCam_csx_r1002",
+           "rcx": f"{R}/tmp/r1002/eval/SrcCam_rcx_r1002", "rc": f"{R}/tmp/r1002/eval/SrcCam_rc_r1002_segswap", "cs": f"{R}/tmp/r1002/eval/SrcCam_cs_r1002"}
+JERK_ARMS = ["gt"]   # [11-21 사용자 "GT 카메라 말고는 jerk 도 재지마"] 데이터셋 (v6·TRUMANS) GT 카메라 품질만 — 생성 arm 은 --jerk_arms 로만
+GT_DIR = {"v6": f"{R}/tmp/ms5/gt/sref/eval", "tru": f"{R}/tmp/trugs/gt/eval"}
+
+
+def post_dirs(x, s):
+    """SOTA 표 (post) 와 같은 최종 카메라의 출처: [(폴더, 이름 집합 또는 None=전부)] 앞에서부터. steer arm = C25x4 act 세그 → pre, J3 = J3 예측 → Ours pre."""
+    _, ev, _, _ = div_ctx()
+    if x == "gt":
+        return [(GT_DIR[a.set], None)]
+    if x == "j3":
+        jd = (f"{R}/tmp/gj3/eval/gj3_J3_v6" if s == 42 else f"{R}/tmp/gj3/eval/gj3_J3_v6_ms{s}") if a.set == "v6" else W("view", f"j3_s{s}")
+        return [(jd, None), (ev("ours", s), None)]
+    sd = f"{R}/tmp/camsteer/ms5/v6/s{s}/{x}__C25x4" if a.set == "v6" else f"{steer_full_s(s)}/{x}__C25x4"
+    act = set(J(f"{sd}/steer_meta.json", {}).get("act_names", []))
+    return [(sd, act), (ev(x, s), None)]
+
+
+def st_jerk():
+    """[11-21 사용자 "ESDF, SiF, jerk 정도만 · jerk 는 source camera 랑 비교"] 세트·seed 별 arm 최종 카메라 (post) 와 source 카메라의 위치·회전 jerk → <RES>/<set>_jerk.csv.
+    세그 = 세트 목록 중 source 카메라가 있는 것. arm 값 = seed 별 세그 평균 → seed 간 mean ± std. 열 = jerk_pos (×10³ S/frame³) · jerk_rot (deg/frame³) · source 대비 배율."""
+    sys.path.insert(0, f"{R}/camera_generation/dataset/eval"); import traj_jerk as TJ
+    E = evsrc(); ns, _, _, sc = div_ctx(); sd = SRC_DIR[a.set]
+    def one(d_list, n):
+        for d, only in d_list:
+            if only is not None and n not in only:
+                continue
+            p = E.path(d, n, "pred")
+            if p and os.path.isfile(p):
+                return TJ.seg_jerk(TJ.load(p), sc(n))
+        return None
+    src = {n: one([(sd, None)], n) for n in ns}; src = {n: v for n, v in src.items() if v}
+    rows = []
+    def agg(vals):
+        return {k: float(np.mean([v[k] for v in vals])) for k in ("pos", "rot")}
+    S0 = agg(list(src.values()))
+    rows.append(dict(model=LABEL.get("srccam", "Source camera"), n=len(src), jerk_pos=f"{1e3 * S0['pos']:.3f}", jerk_rot=f"{S0['rot']:.3f}", pos_x_src="1.00", rot_x_src="1.00"))
+    for x in (a.jerk_arms.split(",") if a.jerk_arms else JERK_ARMS):
+        per = []
+        for s in ([42] if x == "gt" else SEEDS):
+            dl = post_dirs(x, s); v = [one(dl, n) for n in src]; v = [u for u in v if u]
+            if len(v) < 0.9 * len(src):
+                log(f"jerk {x} s{s} 세그 부족 {len(v)}/{len(src)} → 건너뜀"); continue
+            per.append((s, len(v), agg(v)))
+        if not per:
+            continue
+        P = np.array([q[2]["pos"] for q in per]); Q = np.array([q[2]["rot"] for q in per])
+        pm = lambda A, f: f"{f * A.mean():.3f} ± {f * A.std():.3f}" if len(A) > 1 else f"{f * A.mean():.3f}"
+        rows.append(dict(model=LABEL.get(x, x), n=per[0][1], seeds=",".join(str(q[0]) for q in per), jerk_pos=pm(P, 1e3), jerk_rot=pm(Q, 1.0),
+                         pos_x_src=f"{P.mean() / S0['pos']:.2f}", rot_x_src=f"{Q.mean() / S0['rot']:.2f}"))
+        log(f"jerk {x} {rows[-1]}")
+    os.makedirs(RES, exist_ok=True); of = f"{RES}/{a.set}_jerk.csv"
+    with open(of, "w", newline="") as fh:
+        w = csv.DictWriter(fh, fieldnames=["model", "n", "seeds", "jerk_pos", "jerk_rot", "pos_x_src", "rot_x_src"]); w.writeheader(); w.writerows(rows)
+    log(f"jerk → {of}")
+
+
 def st_enqueue_div():
     me = f"{PL} -u {PIPE}/mspost/run.py --set {a.set}"; have = _qids(); jobs = []; ids = []
     for x in DIV_ARMS[a.set]:
@@ -874,7 +934,7 @@ def st_divpos():
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("--set", required=True, choices=["rc", "cs", "v6", "tru", "csx", "rcx", "csx2", "rcx2", "cxk"]); ap.add_argument("--add_set", default=""); ap.add_argument("--merge_base", default=""); ap.add_argument("--merge_tag", default="x1050"); ap.add_argument("--stage", required=True); ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--gpu", default="1"); ap.add_argument("--gpus", default=""); ap.add_argument("--shard", type=int, default=0); ap.add_argument("--nshard", type=int, default=1)
-    ap.add_argument("--cstage", default="full"); ap.add_argument("--arm", default="ours"); ap.add_argument("--seeds", default=""); ap.add_argument("--farms", default=""); ap.add_argument("--dry", action="store_true")
+    ap.add_argument("--cstage", default="full"); ap.add_argument("--arm", default="ours"); ap.add_argument("--seeds", default=""); ap.add_argument("--farms", default=""); ap.add_argument("--dry", action="store_true"); ap.add_argument("--jerk_arms", default="")
     a = ap.parse_args(); a.seeds_list = [int(x) for x in a.seeds.split(",") if x]
     if a.set in ("csx", "rcx", "csx2", "rcx2", "cxk"):   # [R1030] 확장분 세트는 VLM+MathPreset 없음 (11-15 사용자)
         BASE_ARMS = [x for x in BASE_ARMS if x != "pm3"]

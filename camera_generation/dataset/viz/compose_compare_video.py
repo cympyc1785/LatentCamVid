@@ -229,14 +229,27 @@ def obb_in_frame_counts(c2w_cv, K, W_, H_, tr, ax):
     return np.array(out)
 
 
-def framing_events(V, ev=None, max_events=3, hold_s=3.0, fps=10):
+def subject_points_in_frame(pts_by_t, c2w_cv, K, W_, H_):
+    """프레임마다 subject 점 (그 시각 OBB 안 점군, pts_by_t[t] (N,3)) 중 카메라 앞 · 화면 안 비율 (0~1, 점 없으면 nan). 가림은 안 본다."""
+    out = []
+    for t in range(len(c2w_cv)):
+        P = pts_by_t[min(t, len(pts_by_t) - 1)]
+        if len(P) == 0:
+            out.append(np.nan); continue
+        w2c = np.linalg.inv(c2w_cv[t]); q = P @ w2c[:3, :3].T + w2c[:3, 3]; z = q[:, 2]; ok = z > 1e-3
+        u = K[0, 0] * q[:, 0] / np.maximum(z, 1e-3) + K[0, 2]; v = K[1, 1] * q[:, 1] / np.maximum(z, 1e-3) + K[1, 2]
+        out.append(float((ok & (u >= 0) & (u < W_) & (v >= 0) & (v < H_)).mean()))
+    return np.array(out)
+
+
+def framing_events(V, ev=None, max_events=3, hold_s=3.0, fps=10, good=6, lost=2):
     """V = {칸 번호: 프레임별 OBB 화면 안 꼭짓점 수} (0 = Ours). Ours ≥ 6/8 인데 다른 모델 ≤ 2/8 인 첫 프레임 → Ours 'good' · 그 모델 'lost'.
     ev (충돌 등 이미 정한 사건) 와 합쳐 3 프레임 안은 한 번 멈춤으로, 앞에서 max_events 개."""
     ev = list(ev or [])
     for i in V:
         if i == 0:
             continue
-        hit = np.where((V[0] >= 6) & (V[i] <= 2))[0]
+        hit = np.where((V[0] >= good) & (V[i] <= lost))[0]   # TRUMANS = OBB 꼭짓점 수 (6/2), 실제 영상 = subject 점 비율 (0.5/0, 11-21 사용자 "일부라도 보이면 빼")
         if len(hit) and not any(str(i) in e["marks"] for e in ev):
             ev.append(dict(t=int(hit[0]), marks={"0": dict(type="good"), str(i): dict(type="lost")}))
     ev.sort(key=lambda e: e["t"]); mg = []

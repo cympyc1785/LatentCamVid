@@ -10,7 +10,7 @@
 ## [Unreleased]
 
 ### Added
-- `viz/compose_compare_video.py` 글꼴 Liberation Sans (Arial 폭 호환, `viz/fonts/`, 설정 `font` 로 변경 가능) · 가운데 줄은 `anim_<arm>/` (움직이는 4D 장면 + 누적 frustum 프레임) 이 있으면 우선 (R1095).
+- `viz/compose_compare_video.py` 내용 세로 가운데 정렬 (설정 `vcenter`, 기본 켬) · 글꼴 Liberation Sans (Arial 폭 호환, `viz/fonts/`, 설정 `font` 로 변경 가능) · 가운데 줄은 `anim_<arm>/` (움직이는 4D 장면 + 누적 frustum 프레임) 이 있으면 우선 (R1095).
 - `viz/compose_compare_video.py` (R1095): 입력 영상+카메라 문장 / 모델별 4D 장면 위 생성 카메라 그림 / 모델별 렌더 영상을 논문 그림 배치로 이어 붙인 비교 영상 (mp4 + 정지 PNG). 설정 JSON 하나 (문장·강조 구절·영상·그림·빨간 점선 상자) 만 바꿔 재사용, `--picked <폴더>` 로 TRUMANS picked 폴더에서 설정 자동 생성.
 - `viz/trumans_gt_render.py --rgb_layer_passes` (R1093): rgb 만 렌더할 때도 view layer z·object index pass 를 켠다. 끈 채 rgb 만 렌더하면 사람 위에 가는 선이 생겼다 (source 영상처럼 depth·index 와 같이 렌더하면 없음, 11-21 같은 pose 대조). 그 밖 조사용 옵션 `--hide_names` `--opaque_human` `--cloth_push` `--no_shadow_from` `--cloth_unlink` `--no_denoise` 도 추가. 전부 기본 꺼짐 = 예전 그대로.
 - `eval/subject_inview.py --occl_cols 1` (R1092): rows.csv 에 occl_max · occl_mean (프레임별 점군에 가려진 subject 비율). 기본 0 = 예전 열 그대로.

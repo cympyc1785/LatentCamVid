@@ -104,11 +104,14 @@ def compose(cfg):
     labels = cfg.get("row_labels", ROW_LABELS)
     pw, ph, gap, x0 = 363, 205, 5, 402                      # 모델 칸 크기 · 간격 · 시작 x
     cols = [x0 + i * (pw + gap) for i in range(n)]
-    in_box = (406, 38, 406 + 370, 38 + 210)                  # 입력 영상 칸
-    y_fig, y_vid, y_name = 320, 545, 805
+    # [11-21 사용자 "수직 기준 가운데 정렬"] 내용 전체 (입력 칸 위 ~ 모델 이름 아래) 를 캔버스 세로 가운데로: 기준 배치에 oy 를 더한다
+    nl = max(len(a["name"].split("\n")) for a in arms); top0, bot0 = 38 - 3, 805 + int(34 * 1.25) * nl / 2
+    oy = int(round((H - (bot0 - top0)) / 2 - top0)) if cfg.get("vcenter", True) else 0
+    in_box = (406, 38 + oy, 406 + 370, 38 + 210 + oy)        # 입력 영상 칸
+    y_fig, y_vid, y_name = 320 + oy, 545 + oy, 805 + oy
     base = Image.new("RGB", (W, H), "white"); d = ImageDraw.Draw(base)
-    centered(d, labels[0], 203, 148, 32); centered(d, labels[1], 192, 398, 25); centered(d, labels[2], 205, 650, 25)
-    draw_rich(d, cfg["instruction"], cfg.get("highlights"), (820, 60, 1890, 230), 28)
+    centered(d, labels[0], 203, 148 + oy, 32); centered(d, labels[1], 192, 398 + oy, 25); centered(d, labels[2], 205, 650 + oy, 25)
+    draw_rich(d, cfg["instruction"], cfg.get("highlights"), (820, 60 + oy, 1890, 230 + oy), 28)
     for c, a in zip(cols, arms):
         centered(d, a["name"], c + pw / 2, y_name, 34)
     inp = load_frames(cfg["input"], (in_box[2] - in_box[0], in_box[3] - in_box[1]))

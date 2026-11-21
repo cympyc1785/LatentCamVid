@@ -20,7 +20,7 @@ import argparse, glob, json, os, re
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-FONT_B = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+FONT_B = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fonts", "LiberationSans-Bold.ttf")   # [11-21 사용자 "Arial 같은 거"] Arial 과 글자 폭이 같은 Liberation Sans (SIL OFL, fonts/LICENSE-LiberationSans). 설정 "font" 로 바꿀 수 있다
 GOLD = (196, 152, 20)
 ARMS_DEFAULT = [("DynaDirector\n(Ours)", "Ours"), ("E.T.*", "ET_ApOBB"), ("GenDoP*", "GenDoP_video"), ("GenDoP", "GenDoP_release")]
 ROW_LABELS = ["Input video and\ntext instruction", "Generated camera\noverlaid with 4D scene", "Rendered video\nwith generated camera"]
@@ -30,6 +30,12 @@ MOTION = r"(follow\w*|circl\w*|orbit\w*|pull\w* back|pull\w* out|push\w* in|mov\
 
 def font(sz):
     return ImageFont.truetype(FONT_B, sz)
+
+
+def set_font(path):
+    global FONT_B
+    if path:
+        FONT_B = path
 
 
 def load_frames(src, size):
@@ -93,6 +99,7 @@ def dashed_rect(d, r, color=(230, 20, 20), w=4, dash=16):
 
 
 def compose(cfg):
+    set_font(cfg.get("font"))
     W, H = cfg.get("size", [1940, 930]); fps = cfg.get("fps", 10); arms = cfg["arms"]; n = len(arms)
     labels = cfg.get("row_labels", ROW_LABELS)
     pw, ph, gap, x0 = 363, 205, 5, 402                      # 모델 칸 크기 · 간격 · 시작 x
@@ -130,12 +137,12 @@ def compose(cfg):
 
 
 def config_from_picked(d):
-    """results/trumans_sota_candidate/picked/<세그> → 설정 (meta.json VLM 문장 · source 프레임 · fig_<arm>.png · blender/<arm>/rgb)."""
+    """results/trumans_sota_candidate/picked/<세그> → 설정 (meta.json VLM 문장 · source 프레임 · 가운데 = anim_<arm>/ (움직이는 4D 장면 + 누적 frustum, render_fig --animate) 가 있으면 그것, 없으면 fig_<arm>.png · blender/<arm>/rgb)."""
     M = json.load(open(f"{d}/meta.json")); v = M["video"]
     src = json.load(open(f"/data1/cympyc1785/data/CineSync/trumans/{v}/meta.json"))["src"]["frames"]
     tag = os.path.basename(os.path.normpath(d))
     return dict(out=f"{d}/compare_video.mp4", still=f"{d}/compare_still.png", still_frame=48, fps=10, input=src, instruction=M["vlm_text"], highlights=None,
-                row_labels=ROW_LABELS, arms=[dict(name=nm, fig=f"{d}/fig_{a}.png", video=f"{d}/blender/{a}/rgb", box=None) for nm, a in ARMS_DEFAULT], _from=tag)
+                row_labels=ROW_LABELS, arms=[dict(name=nm, fig=(f"{d}/anim_{a}" if os.path.isdir(f"{d}/anim_{a}") else f"{d}/fig_{a}.png"), video=f"{d}/blender/{a}/rgb", box=None) for nm, a in ARMS_DEFAULT], _from=tag)
 
 
 if __name__ == "__main__":

@@ -49,9 +49,12 @@ def splat(pts, cols, c2w, K, H, W, px, torch):
     return img.reshape(H, W, 3).clamp(0, 255).byte().cpu().numpy(), zb.reshape(H, W).cpu().numpy()
 
 
-def frustum_lines(c2w, Ks, Wc, Hc, size):
-    """카메라 c2w (OpenCV) → frustum 선분 목록 (apex→4 모서리 + 사각형 + 위쪽 삼각형)."""
+def frustum_lines(c2w, Ks, Wc, Hc, size, vfov=None):
+    """카메라 c2w (OpenCV) → frustum 선분 목록 (apex→4 모서리 + 사각형 + 위쪽 삼각형).
+    vfov (도) 를 주면 실제 focal 대신 그 세로 화각으로 그린다 (viser 'camera vfov' 처럼 고정 — focal 이 크면 frustum 이 길쭉해 보여서, 11-21 사용자)."""
     fx, cx, cy = Ks[0, 0], Ks[0, 2], Ks[1, 2]
+    if vfov:
+        fx = cy / math.tan(math.radians(vfov) / 2)
     cs = [np.array([(x - cx) / fx * size, (y - cy) / fx * size, size]) for x, y in ((0, 0), (Wc, 0), (Wc, Hc), (0, Hc))]
     P = [c2w[:3, :3] @ c + c2w[:3, 3] for c in cs]; o = c2w[:3, 3]
     up = c2w[:3, :3] @ np.array([0, -0.75 * (cy / fx) * size * 1.0, size]) + c2w[:3, 3]
@@ -95,6 +98,9 @@ def run(job, a, torch):
     # 장면 크기 (frustum 크기 기준): 카메라 경로 · OBB 퍼짐
     allc = np.concatenate([c[:, :3, 3] for c in cams.values()] + [tr]); ext = float(np.linalg.norm(allc.max(0) - allc.min(0))) + 1e-6
     size = a.frustum_frac * max(ext, float(np.linalg.norm(ax[0])) * 4)
+    if job.get("frustum_viser"):   # [11-21] viser 와 같은 크기 규칙: 0.03 × 첫 프레임 depth 중앙값 (viser_cloud cam_scale = 0.03 * meta_z_med_frame0)
+        p0 = pts[ren.visible_at(0, True)].cpu().numpy(); w0 = np.linalg.inv(ref[0]); z0 = p0 @ w0[:3, :3].T + w0[:3, 3]
+        size = 0.03 * float(np.median(z0[z0[:, 2] > 1e-3, 2])) * float(job.get("frustum_viser_mul", 1.0))
     # 관찰 시점: 첫 카메라 뒤쪽 위
     c0 = ref[0]; fwd = c0[:3, 2]; up = -c0[:3, 1]; fh = fwd - up * (fwd @ up); fh /= np.linalg.norm(fh) + 1e-9
     pts_ov = np.concatenate([allc, np.stack([tr[i] + ax[i] @ np.array(s) for i in range(0, len(tr), 6) for s in ((1, 1, 1), (-1, -1, -1))])])
@@ -128,7 +134,7 @@ def run(job, a, torch):
             for i in range(t):
                 L.append(((P[i, :3, 3], P[i + 1, :3, 3]), gc(i), 3))
             for i in idx:
-                L += [(ln, gc(i), 3) for ln in frustum_lines(P[i], Ks, Wc, Hc, size)]
+                L += [(ln, gc(i), 3) for ln in frustum_lines(P[i], Ks, Wc, Hc, size, job.get("frustum_vfov", a.frustum_vfov))]
         return draw(img, L, obs, Ko, 3)
 
     os.makedirs(os.path.dirname(job["out"]), exist_ok=True)
@@ -146,7 +152,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("--jobs", required=True); ap.add_argument("--gpu", default="0")
     ap.add_argument("--res", nargs=2, type=int, default=[1280, 720]); ap.add_argument("--fov", type=float, default=55.0); ap.add_argument("--elev", type=float, default=35.0)
     ap.add_argument("--margin", type=float, default=0.08); ap.add_argument("--dist_scale", type=float, default=1.0); ap.add_argument("--point_px", type=int, default=3)
-    ap.add_argument("--stride", type=int, default=4); ap.add_argument("--frustum_frac", type=float, default=0.06); ap.add_argument("--fps", type=int, default=10)
+    ap.add_argument("--stride", type=int, default=4); ap.add_argument("--frustum_frac", type=float, default=0.06); ap.add_argument("--fps", type=int, default=10); ap.add_argument("--frustum_vfov", type=float, default=None)   # [11-21] frustum 고정 세로 화각 (viser 기본 60), 없으면 실제 focal
     a = ap.parse_args(); os.environ["CUDA_VISIBLE_DEVICES"] = a.gpu
     import torch
     for job in json.load(open(a.jobs)):

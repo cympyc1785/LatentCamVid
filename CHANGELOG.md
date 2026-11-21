@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Changed
+- `compose_compare_video`: framing 사건 판정을 `obb_in_frame_counts`·`framing_events` 로 분리 (TRUMANS 판정은 그대로) — 실제 영상 장면에도 subject in/out of frame 표시; `render_cam_overlay`: `--frustum_vfov`/job `frustum_vfov` (frustum 고정 세로 화각, viser 60°) · job `frustum_viser` (viser 크기 규칙 0.03×첫 프레임 depth 중앙값) (R1099).
 - `render_cam_overlay`: job `view` (viser 스크린샷 JSON 의 position·wxyz·fov·canvas) 로 관찰 시점 지정, job `stride` 로 frustum 간격; `compose_compare_video`: arm `fig_crop` (정규화 박스) 으로 가운데 칸을 잘라 넣기 (R1099).
 - `viser_cloud --scene_json`: 장면 전환 (재기동) 사이에 GUI 값 전부와 장면별 브라우저 시점을 `tmp/viser_state/port<port>.json` 에 저장·복원 — 장면을 바꿔도 설정이 리셋되지 않고, 다시 돌아온 장면은 마지막 시점으로 (R1097).
 - `viser_cloud`: 스크린샷 (`save PNG` · `screenshot all`) 마다 시점 JSON (position·wxyz·look_at·up·fov·canvas·선택 motion·frame·range) 을 PNG 옆에 저장 (R1097).

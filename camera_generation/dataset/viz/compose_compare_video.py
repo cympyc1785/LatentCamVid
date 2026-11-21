@@ -213,6 +213,26 @@ def detect_events_trumans(d, arms_tags, max_events=3, hold_s=3.0, fps=10):   # [
             t0 = int(np.argmax(np.where(bad, blk, -1)))   # 가장 확실히 막힌 프레임
             ev.append(dict(t=t0, marks={str(i): dict(type="collision")}))
     V = {i: vis(Pb) for i, Pb in P.items()}
+    return framing_events(V, ev, max_events, hold_s, fps)
+
+
+def obb_in_frame_counts(c2w_cv, K, W_, H_, tr, ax):
+    """프레임마다 subject OBB 꼭짓점 8 개 중 화면 안 (카메라 앞) 개수. c2w_cv (F,4,4) OpenCV · K 3x3 · tr (F,3) 중심 · ax (F,3,3) 열 = 반길이 벡터 (같은 world)."""
+    out = []
+    for t in range(len(c2w_cv)):
+        w2c = np.linalg.inv(c2w_cv[t]); ti = min(t, len(tr) - 1); n = 0
+        for s_ in ((x, y, z) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)):
+            q = w2c[:3, :3] @ (tr[ti] + ax[ti] @ np.array(s_)) + w2c[:3, 3]
+            if q[2] > 1e-3 and 0 <= K[0, 0] * q[0] / q[2] + K[0, 2] < W_ and 0 <= K[1, 1] * q[1] / q[2] + K[1, 2] < H_:
+                n += 1
+        out.append(n)
+    return np.array(out)
+
+
+def framing_events(V, ev=None, max_events=3, hold_s=3.0, fps=10):
+    """V = {칸 번호: 프레임별 OBB 화면 안 꼭짓점 수} (0 = Ours). Ours ≥ 6/8 인데 다른 모델 ≤ 2/8 인 첫 프레임 → Ours 'good' · 그 모델 'lost'.
+    ev (충돌 등 이미 정한 사건) 와 합쳐 3 프레임 안은 한 번 멈춤으로, 앞에서 max_events 개."""
+    ev = list(ev or [])
     for i in V:
         if i == 0:
             continue

@@ -1881,6 +1881,19 @@ def main():
                     h.point_size = base
                 server.flush()
 
+    def _shot_meta(event, cam, out_json, W, H, extra=None):
+        """[R1097 11-21] 스크린샷 시점을 PNG 옆 JSON 으로 — 같은 시점으로 모델별 그림·영상을 다시 뽑으려고 (로그만으로는 어느 모델을 찍었는지 모른다)."""
+        meta = dict(video=args.video, entry=args.entry, scene_label=getattr(args, "scene_label", None),
+                    position=[float(v) for v in cam.position], wxyz=[float(v) for v in cam.wxyz],
+                    look_at=[float(v) for v in cam.look_at], up_direction=[float(v) for v in cam.up_direction],
+                    fov_deg=float(np.degrees(cam.fov)), canvas=[int(cam.image_width), int(cam.image_height)], render_wh=[W, H],
+                    motion=state.get("label", ""), frame=int(gui_frame.value), camera_frames=str(gui_cam_mode.value),
+                    camera_interval=int(gui_cam_step.value), range=[int(gui_span_lo.value), int(gui_span_hi.value)],
+                    time=time.strftime('%Y-%m-%d %H:%M:%S'))
+        meta.update(extra or {})
+        with open(out_json, "w", encoding="utf-8") as fh:
+            json.dump(meta, fh, indent=1, ensure_ascii=False)
+
     @gui_shot.on_click
     def _(event):
         from PIL import Image
@@ -1897,6 +1910,7 @@ def main():
         os.makedirs(args.shot_dir, exist_ok=True)
         out = path.join(args.shot_dir, f"{args.video}_{time.strftime('%Y%m%d_%H%M%S')}.png")
         Image.fromarray(np.asarray(rgba, dtype=np.uint8), "RGBA" if rgba.shape[-1] == 4 else "RGB").save(out)
+        _shot_meta(event, cam, out[:-4] + ".json", W, H)
         gui_shot_info.value = out
         print(f"screenshot -> {out} {rgba.shape}", flush=True)
 
@@ -1978,6 +1992,7 @@ def main():
             switch(orig_index)
             apply_cam_frames()
             apply_path_vis()
+        _shot_meta(event, cam, path.join(d, "camera.json"), W, H, dict(motion=None, labels=labels))
         gui_shot_info.value = d
         print(f"screenshot all -> {d} ({len(labels)} 장: {labels})", flush=True)
 

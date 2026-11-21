@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Changed
+- `viser_cloud`: 스크린샷 (`save PNG` · `screenshot all`) 마다 시점 JSON (position·wxyz·look_at·up·fov·canvas·선택 motion·frame·range) 을 PNG 옆에 저장 (R1097).
 - `compose_compare_video`: 사건 멈춤 기본 3 초 (`hold_s=3.0`), 아래 영상 줄의 칸 사이 간격 전체를 검게 채워 흰 틈 제거, 사건 표시 `text` 로 임의 문구 (예 E.T. "Out of the scene") (R1098).
 
 ### Added

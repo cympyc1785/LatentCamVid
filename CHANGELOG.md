@@ -10,6 +10,8 @@
 ## [Unreleased]
 
 ### Added
+- `viz/trumans_gt_render.py --rgb_layer_passes` (R1093): rgb 만 렌더할 때도 view layer z·object index pass 를 켠다. 끈 채 rgb 만 렌더하면 사람 위에 가는 선이 생겼다 (source 영상처럼 depth·index 와 같이 렌더하면 없음, 11-21 같은 pose 대조). 그 밖 조사용 옵션 `--hide_names` `--opaque_human` `--cloth_push` `--no_shadow_from` `--cloth_unlink` `--no_denoise` 도 추가. 전부 기본 꺼짐 = 예전 그대로.
+- `eval/subject_inview.py --occl_cols 1` (R1092): rows.csv 에 occl_max · occl_mean (프레임별 점군에 가려진 subject 비율). 기본 0 = 예전 열 그대로.
 - `viz/viser_cloud.py --src_gradient` (R1088): 소스 카메라 프러스텀·경로선을 frame 0 빨강 → 마지막 파랑 (target gradation 과 같은 색). 기본 꺼짐 = 예전 단색 그대로.
 - `pipelines/cx1k/run.py --stage build` (R1083): CamxTime 1k (R997 labels_final 997 카메라 · 694 unit, R1083 VLM 문장) 를 rcx2 와 같은 r998 규약 코퍼스 `/data1/cympyc1785/data/cx1k_first49` 로 (영상 cxkNNNtK, CamxTime 라벨 → v6 preset 이름, 원 라벨은 preset_cx). r997 원본은 읽기만.
 - multi-seed 세트 `cxk` (CamxTime 1k): `ms5/xset.py`·`ms5/run.py`·`mspost/run.py`·`etss300`·`gdv54`·`gj3`·`r1002`·`camsteer` 에 rcx2 (rc relab 규약) 와 같은 분기로 등록. 다른 세트는 그대로.

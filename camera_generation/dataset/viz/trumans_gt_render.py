@@ -350,6 +350,52 @@ def main(args):
     exr_dir = path.join(out, "_exr")
     makedirs(exr_dir, exist_ok=True)
 
+    # [R1093] --hide_names: 이름에 이 문자열이 든 물체를 렌더에서 뺀다 (예 LightBand = 천장 높이의 두께 0 조명 띠 — 카메라가 그보다 높으면 테두리가 사람 위에 선으로 겹친다)
+    for o in scene.objects:
+        if any(k in o.name for k in (args.hide_names or [])):
+            o.hide_render = True; print("hide_render", o.name)
+    # [R1093] --opaque_human: 사람 (armature 변형 mesh) 옷·피부 재질의 Alpha 연결을 끊고 1 로 — CC 옷 (Layered_sweater·Slim_Jeans) 의 opacity 텍스처 때문에
+    # Cycles 에서 옷이 살짝 비쳐 뒤 바닥 타일 이음선이 사람 위에 선으로 보였다. 머리카락·수염·속눈썹·눈 (Transparency·Eyelash·Occlusion·Tearline) 은 그대로.
+    if args.opaque_human:
+        for o in scene.objects:
+            if o.type != "MESH" or not any(m.type == "ARMATURE" for m in o.modifiers):
+                continue
+            for sl in o.material_slots:
+                m = sl.material
+                if not m or not m.use_nodes or any(k in m.name for k in ("Transparency", "Eyelash", "Occlusion", "Tearline")):
+                    continue
+                for n in m.node_tree.nodes:
+                    if n.type == "BSDF_PRINCIPLED" and n.inputs["Alpha"].is_linked:
+                        for l in list(n.inputs["Alpha"].links):
+                            m.node_tree.links.remove(l)
+                        n.inputs["Alpha"].default_value = 1.0; print("opaque", o.name, m.name)
+    # [R1093] --cloth_push <m>: 사람 옷 (armature 변형 mesh 중 CC_Base_* 가 아닌 것, 머리카락·수염 제외) 을 법선 방향으로 m 만큼 밀어낸다 (armature 뒤 Displace).
+    # 자세에 따라 몸 (CC_Base_Body) 이 옷을 뚫고 나와 그 경계가 사람 위에 가는 선으로 보였다 (11-21 광선 확인: 선 위치에서 몸·스웨터 깊이가 같음).
+    if args.cloth_push > 0:
+        for o in scene.objects:
+            if o.type != "MESH" or not any(m.type == "ARMATURE" for m in o.modifiers) or o.name.startswith("CC_Base_"):
+                continue
+            if any(sl.material and "Transparency" in sl.material.name for sl in o.material_slots):
+                continue
+            md = o.modifiers.new("r1093_push", "DISPLACE"); md.direction = "NORMAL"; md.strength = args.cloth_push; md.mid_level = 0.0; print("cloth_push", o.name, args.cloth_push)
+    # [R1093] --no_shadow_from <이름 부분일치…>: 그 물체가 그림자를 드리우지 않게 (visible_shadow False). "ALL" = 사람 아닌 모든 물체
+    for o in scene.objects:
+        if args.no_shadow_from and (("ALL" in args.no_shadow_from and not any(m.type == "ARMATURE" for m in getattr(o, "modifiers", []))) or any(k in o.name for k in args.no_shadow_from)):
+            o.visible_shadow = False
+    # [R1093] --cloth_unlink <입력…>: 사람 옷 재질 (CC rl_pbr_shader group) 의 지정 입력 연결을 끊는다 (예 "AO Map" "Normal Map" · 출력 "Displacement") — 옷 위 선 원인 찾기용
+    for o in scene.objects:
+        if not args.cloth_unlink or o.type != "MESH" or not any(m.type == "ARMATURE" for m in o.modifiers) or o.name.startswith("CC_Base_"):
+            continue
+        for sl in o.material_slots:
+            m = sl.material
+            if not m or not m.use_nodes:
+                continue
+            for n in m.node_tree.nodes:
+                for i in n.inputs:
+                    if i.is_linked and i.name in args.cloth_unlink:
+                        for l in list(i.links):
+                            m.node_tree.links.remove(l)
+                        print("unlink", o.name, n.name, i.name)
     # --- 렌더 설정 --------------------------------------------------------------------
     scene.frame_step = 1                       # TRUMANS blend 는 2 로 저장되어 있다
     scene.render.resolution_x, scene.render.resolution_y = args.res
@@ -364,8 +410,8 @@ def main(args):
     scene.render.image_settings.color_depth = "8"
     scene.eevee.taa_render_samples = args.samples
     layer.use_pass_combined = True
-    layer.use_pass_z = want_depth
-    layer.use_pass_object_index = want_index
+    layer.use_pass_z = want_depth or args.rgb_layer_passes   # [R1093] --rgb_layer_passes: rgb 만 렌더해도 z·object index 레이어 pass 를 켠다
+    layer.use_pass_object_index = want_index or args.rgb_layer_passes   #   (rgb 만 렌더하면 사람 위에 가는 선이 생기고, source 영상처럼 depth·index 와 같이 렌더하면 안 생겼다 — 11-21)
 
     assert len(args.frames) in (2, 3), f"--frames 는 start end [step] 이다: {args.frames}"
     start, end = args.frames[0], args.frames[1]
@@ -563,7 +609,7 @@ def main(args):
                 # `max>=200` 픽셀 EEVEE 401 -> Cycles 0).
                 scene.render.engine = "CYCLES"
                 scene.cycles.samples = args.rgb_samples
-                scene.cycles.use_denoising = True
+                scene.cycles.use_denoising = not args.no_denoise   # [R1093] --no_denoise (기본 = 예전처럼 켬)
                 scene.cycles.use_adaptive_sampling = True
                 scene.cycles.pixel_filter_type = "BLACKMAN_HARRIS"
                 scene.cycles.filter_width = 1.5
@@ -748,4 +794,11 @@ if __name__ == "__main__":
     # D207. 카메라를 keyframe 으로 굽고 **한 번의 animation render** 로 전 프레임을 돌린다.
     # rgb 단독 + 균일 간격일 때만. 기본 off = 예전 동작 비트 동일 (§애니메이션 렌더).
     parser.add_argument("--anim", action="store_true")
+    parser.add_argument("--cloth_push", default=0.0, type=float)   # [R1093] 옷을 법선 방향으로 m 만큼 (0 = 예전 그대로)
+    parser.add_argument("--no_shadow_from", default=[], nargs="*", type=str)   # [R1093] 그림자를 끌 물체 (부분 일치, "ALL" = 사람 아닌 전부). 기본 = 없음
+    parser.add_argument("--rgb_layer_passes", action="store_true")   # [R1093] 기본 꺼짐 = 예전 그대로
+    parser.add_argument("--no_denoise", action="store_true")   # [R1093] cycles RGB denoise 끔 (프레임 루프 경로). 기본 = 켬 (예전 그대로)
+    parser.add_argument("--cloth_unlink", default=[], nargs="*", type=str)   # [R1093] 옷 재질에서 끊을 입력 이름. 기본 = 없음
+    parser.add_argument("--opaque_human", action="store_true")   # [R1093] 사람 옷·피부 Alpha = 1 (기본 꺼짐 = 예전 그대로)
+    parser.add_argument("--hide_names", default=[], nargs="*", type=str)   # [R1093] 렌더에서 뺄 물체 이름 (부분 일치). 기본 = 없음 (예전 그대로)
     sys.exit(main(parser.parse_args(cli_argv())))

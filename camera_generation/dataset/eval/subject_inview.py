@@ -24,7 +24,7 @@ sys.path.insert(0, osp.join(DS, "eval")); sys.path.insert(0, DS)
 A = None
 
 
-def inview_series(renderer, poses, subject_gpu, tp=True, occl=False, scale=1.0, frames=None, down=4):
+def inview_series(renderer, poses, subject_gpu, tp=True, occl=False, scale=1.0, frames=None, down=4, occ_out=None):
     import torch
     out = []
     for f in (range(len(poses)) if frames is None else frames):
@@ -36,6 +36,7 @@ def inview_series(renderer, poses, subject_gpu, tp=True, occl=False, scale=1.0, 
         pc = P @ w2c[:3, :3].T + w2c[:3, 3]; z = pc[:, 2]; K = np.asarray(renderer.K_src[f], np.float64)
         zc = z.clamp(min=1e-9); u = K[0, 0] * pc[:, 0] / zc + K[0, 2]; v = K[1, 1] * pc[:, 1] / zc + K[1, 2]
         ok = (z > 1e-5) & (u >= 0) & (u < renderer.width) & (v >= 0) & (v < renderer.height)
+        inframe = float(ok.double().mean())
         if occl and bool(ok.any()):
             h, w = max(1, renderer.height // down), max(1, renderer.width // down)   # 가림 판정용 depth 는 1/down 해상도 (렌더 비용 down² 배 절약)
             D = torch.as_tensor(renderer.render(poses[f], frame=f, height=h, width=w, temporal_persistence=tp, cpu=False)["depth"], device=P.device).double()
@@ -43,6 +44,8 @@ def inview_series(renderer, poses, subject_gpu, tp=True, occl=False, scale=1.0, 
             d = D[vi, ui]; hidden = torch.isfinite(d) & (d > 0) & (d < z[ok] - 0.02 * scale)
             ok = ok.clone(); idx = torch.nonzero(ok).squeeze(1); ok[idx[hidden]] = False
         out.append(float(ok.double().mean()))
+        if occ_out is not None:   # [R1092] 화면 안 비율 − 보이는 비율 = 점군에 가려진 subject 비율 (그 프레임)
+            occ_out.append(inframe - out[-1])
     return np.asarray(out, np.float64)
 
 
@@ -76,11 +79,12 @@ def scene_rows(item):
             if not osp.isfile(p):
                 continue
             poses = E.load_c2w(p); fr = sorted(set(range(0, len(poses), A.frame_stride)) | {len(poses) - 1}) if A.frame_stride > 1 else None
-            s = inview_series(renderer, poses, sub, occl=bool(A.occlusion), scale=float(graph["scale"]["S"]), frames=fr, down=A.occl_down)
+            oc = [] if A.occl_cols else None
+            s = inview_series(renderer, poses, sub, occl=bool(A.occlusion), scale=float(graph["scale"]["S"]), frames=fr, down=A.occl_down, occ_out=oc)
             if np.all(np.isnan(s)):
                 skipped.append(f"{name}/{label}: subject 점 0"); continue
             rows.append(dict(scene=scene, name=name, arm=label, inview_mean=float(np.nanmean(s)), inview_min=float(np.nanmin(s)), n_frames=int(np.isfinite(s).sum()),
-                             inview_last=float(s[-1])))   # [11-14] 마지막 프레임 값 (seed 고르기: "마지막 프레임 SiF 높게")
+                             inview_last=float(s[-1]), **({"occl_max": float(np.nanmax(oc)), "occl_mean": float(np.nanmean(oc))} if oc else {})))   # [11-14] 마지막 프레임 값 (seed 고르기: "마지막 프레임 SiF 높게")   # [R1092] --occl_cols 1
     return rows, skipped
 
 
@@ -92,6 +96,7 @@ def main():
     ap.add_argument("--corpus", default="/data1/cympyc1785/data/DynPose-LBM/latentcam_dynpose_v6_full"); ap.add_argument("--prompts_name", default="prompts_vlmfin.json")
     ap.add_argument("--occlusion", type=int, default=1); ap.add_argument("--occl_down", type=int, default=4); ap.add_argument("--frame_stride", type=int, default=4)
     ap.add_argument("--tru", type=int, default=0)
+    ap.add_argument("--occl_cols", type=int, default=0)   # [R1092] 1 = rows.csv 에 occl_max · occl_mean (프레임별 가려진 subject 비율의 최대·평균, --occlusion 1 일 때). 0 = 예전 열 그대로
     ap.add_argument("--cloud_source", default="npz", choices=["npz", "memory"])   # [R986] TRUMANS 는 cloud.npz 가 155/1148 만 있다 → memory (recon 에서 굽기)
     a = ap.parse_args()
     if not a.occlusion and a.frame_stride == 4:
@@ -125,7 +130,7 @@ def main():
                 r, s = ex1.submit(scene_rows, it).result(); rows += r; skipped += s   # 두 번째도 실패하면 예전처럼 예외로 끝난다
         print(f"재시도 {len(failed)} 장면 끝", flush=True)
     with open(osp.join(a.out, "rows.csv"), "w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=["scene", "name", "arm", "inview_mean", "inview_min", "n_frames", "inview_last"]); w.writeheader(); w.writerows(rows)
+        w = csv.DictWriter(f, fieldnames=["scene", "name", "arm", "inview_mean", "inview_min", "n_frames", "inview_last"] + (["occl_max", "occl_mean"] if a.occl_cols else [])); w.writeheader(); w.writerows(rows)
     summ = {lab: dict(n=len(v := [r["inview_mean"] for r in rows if r["arm"] == lab]), inview_mean=float(np.mean(v)) if v else None) for lab in a.arms}
     json.dump({"summary": summ, "skipped": skipped}, open(osp.join(a.out, "summary.json"), "w"), indent=1, ensure_ascii=False)
     print(json.dumps(summ), "skipped", len(skipped))

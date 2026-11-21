@@ -141,12 +141,77 @@ def compose(cfg):
         for c in cols[1:]:
             dd.line([(c - gap // 2 - 1, y_vid), (c - gap // 2 - 1, y_vid + ph)], fill=(0, 0, 0), width=3)
         frames.append(np.asarray(im))
+        ev = [e for e in cfg.get("events") or [] if int(e["t"]) == t]
+        if ev:   # [R1098] 사건 프레임: 멈춰서 (hold 프레임) 표시 — collision = 빨간 점선 · lost = 주황 점선 · good = 초록 실선, 칸 위 글자
+            hold = max(int(e.get("hold", round(1.5 * fps))) for e in ev)
+            mk = Image.fromarray(frames[-1].copy()); md = ImageDraw.Draw(mk); fT = font(24)
+            for e in ev:
+                for ai, m in e["marks"].items():
+                    ai = int(ai); c = cols[ai]; kind = m.get("type", "collision"); txt = m.get("text") or {"collision": "Collision", "lost": "Subject out of frame", "good": "Subject in frame"}[kind]
+                    colr = {"collision": (230, 20, 20), "lost": (235, 120, 0), "good": (20, 170, 60)}[kind]
+                    for y0 in ((y_fig, y_vid) if m.get("both", True) else (y_vid,)):
+                        r = (c + 3, y0 + 3, c + pw - 4, y0 + ph - 4)
+                        (md.rectangle(r, outline=colr, width=5) if kind == "good" else dashed_rect(md, r, color=colr, w=5, dash=14))
+                    tw = md.textlength(txt, font=fT); bx = (c + (pw - tw) / 2 - 8, y_vid + ph - 40, c + (pw + tw) / 2 + 8, y_vid + ph - 8)
+                    md.rectangle(bx, fill=colr); md.text((bx[0] + 8, bx[1] + 3), txt, fill=(255, 255, 255), font=fT)
+            frames += [np.asarray(mk)] * hold
     import imageio.v2 as iio
     os.makedirs(os.path.dirname(os.path.abspath(cfg["out"])), exist_ok=True)
     iio.mimwrite(cfg["out"], frames, fps=fps, quality=8, macro_block_size=1)
     if cfg.get("still"):
         Image.fromarray(frames[min(cfg.get("still_frame", 24), T - 1)]).save(cfg["still"])
-    print("saved", cfg["out"], f"{T} frames", cfg.get("still", ""))
+    print("saved", cfg["out"], f"{len(frames)} frames ({len(cfg.get('events') or [])} events)", cfg.get("still", ""))
+
+
+def detect_events_trumans(d, arms_tags, max_events=3, hold_s=1.5, fps=10):
+    """[R1098] TRUMANS picked 폴더 → 사건 프레임 자동: (1) 모델별 첫 mesh 충돌 프레임 (SOTA 표와 같은 lbm.mesh_collision.mesh_behind_profile,
+    margin 0.02·S, 정적+동적) (2) Ours 는 subject OBB 가 화면 안 (꼭짓점 ≥ 6/8) 인데 다른 모델은 OBB 가 거의 밖 (≤ 2/8) 인 첫 프레임 → Ours 'good' · 그 모델 'lost'.
+    카메라 = blender/<arm>/poses.npz (Blender 렌더와 같은 pose, blend world) · OBB = CineSync subjects.npz (anchor) 를 mesh_grid anchor 로 blend world 로."""
+    import sys as _s
+    DSD = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); _s.path.insert(0, DSD)
+    from lbm.mesh_collision import MeshClearance, mesh_behind_profile
+    M = json.load(open(f"{d}/meta.json")); v, k = M["video"], M["key"]
+    mesh = MeshClearance(f"{DSD}/out_trumans/{v}/mesh_grid.npz"); S = json.load(open(f"{DSD}/out_trumans/{v}/scene_graph.json"))["scale"]["S"]
+    segs = {x["key"]: x for x in json.load(open(f"/data1/cympyc1785/data/CineSync/trumans/{v}/segments.json"))["segments"]}; an = segs[k].get("anchor") or "dyn_0"
+    sj = np.load(f"/data1/cympyc1785/data/CineSync/trumans/{v}/subjects.npz"); tr, ax = sj[f"track__{an}"], sj[f"axes__{an}"]; A = mesh.anchor_c2w
+    W_, H_ = 480, 270; fx = W_ * 25 / 36
+    def vis(Pb):   # Pb: blend world c2w (OpenCV 축)
+        out = []
+        for t in range(len(Pb)):
+            C = [A[:3, :3] @ (tr[t] + ax[t] @ np.array(s_)) + A[:3, 3] for s_ in ((x, y, z) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1))]
+            w2c = np.linalg.inv(Pb[t]); n = 0
+            for c_ in C:
+                q = w2c[:3, :3] @ c_ + w2c[:3, 3]
+                if q[2] > 1e-3 and 0 <= fx * q[0] / q[2] + W_ / 2 < W_ and 0 <= fx * q[1] / q[2] + H_ / 2 < H_:
+                    n += 1
+            out.append(n)
+        return np.array(out)
+    P = {i: np.load(f"{d}/blender/{t}/poses.npz")["cam_c2w"] for i, t in enumerate(arms_tags)}
+    ev = []
+    for i, Pb in P.items():
+        if i == 0:
+            continue
+        _, _, ch = mesh_behind_profile(Pb, mesh, 0.02 * S, detail=True); bad = np.array(ch["static"]["mask"]) | np.array(ch["dynamic"]["mask"])
+        if bad.any():   # 3 프레임 넘게 이어지는 첫 충돌 구간의 2 프레임 뒤 (경계 스침보다 확실히 박힌 순간), 없으면 첫 충돌 프레임
+            runs = [t for t in range(len(bad) - 2) if bad[t:t + 3].all()]
+            t0 = min(runs[0] + 2, len(bad) - 1) if runs else int(np.argmax(bad))
+            ev.append(dict(t=int(t0), marks={str(i): dict(type="collision")}))
+    V = {i: vis(Pb) for i, Pb in P.items()}
+    for i in V:
+        if i == 0:
+            continue
+        hit = np.where((V[0] >= 6) & (V[i] <= 2))[0]
+        if len(hit) and not any(str(i) in e["marks"] for e in ev):
+            ev.append(dict(t=int(hit[0]), marks={"0": dict(type="good"), str(i): dict(type="lost")}))
+    ev.sort(key=lambda e: e["t"]); mg = []
+    for e in ev:   # 3 프레임 안의 사건은 한 번 멈춤으로
+        if mg and e["t"] - mg[-1]["t"] <= 3:
+            mg[-1]["marks"].update(e["marks"])
+        else:
+            mg.append(e)
+    for e in mg:
+        e["hold"] = int(round(hold_s * fps))
+    return mg[:max_events]
 
 
 def config_from_picked(d):
@@ -169,7 +234,8 @@ def reel(out, inputs, fps=10, hold=0.5):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("--config"); ap.add_argument("--picked"); ap.add_argument("--write_config")
-    ap.add_argument("--reel", help="이어 붙인 영상 저장 경로 (--inputs 의 mp4 를 차례로)"); ap.add_argument("--inputs", nargs="*", default=[]); a = ap.parse_args()
+    ap.add_argument("--reel", help="이어 붙인 영상 저장 경로 (--inputs 의 mp4 를 차례로)"); ap.add_argument("--inputs", nargs="*", default=[])
+    ap.add_argument("--auto_events", action="store_true", help="[R1098] TRUMANS picked: 충돌·framing 사건을 자동 계산해 설정 events 에 쓴다 (손본 events 를 덮어씀)"); a = ap.parse_args()
     if a.reel:
         reel(a.reel, a.inputs); raise SystemExit
     if a.picked:
@@ -179,6 +245,9 @@ if __name__ == "__main__":
             cfg = json.load(open(wc))
         else:
             json.dump(cfg, open(wc, "w"), indent=1, ensure_ascii=False)
+        if a.auto_events or "events" not in cfg:
+            cfg["events"] = detect_events_trumans(a.picked, [t for _, t in ARMS_DEFAULT], fps=cfg.get("fps", 10))
+            json.dump(cfg, open(wc, "w"), indent=1, ensure_ascii=False); print("events", cfg["events"])
     else:
         cfg = json.load(open(a.config))
     compose(cfg)

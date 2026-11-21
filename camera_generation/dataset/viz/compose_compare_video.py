@@ -25,7 +25,9 @@ GOLD = (196, 152, 20)
 ARMS_DEFAULT = [("DynaDirector\n(Ours)", "Ours"), ("E.T.*", "ET_ApOBB"), ("GenDoP*", "GenDoP_video"), ("GenDoP", "GenDoP_release")]
 ROW_LABELS = ["Input video and\ntext instruction", "Generated camera\noverlaid with 4D scene", "Rendered video\nwith generated camera"]
 # 자동 강조: 카메라 동작 구절 (동사부터 쉼표·마침표 전까지). 설정의 highlights 가 있으면 그것만 쓴다.
-MOTION = r"(follow\w*|circl\w*|orbit\w*|pull\w* back|pull\w* out|push\w* in|mov\w* (?:closer|in|out|back\w*|forward)|rais\w*|ris\w*|lower\w*|descend\w*|slid\w*|truck\w*|pan\w*|tilt\w*|dolly\w*|crane\w*|track\w*|zoom\w*)"
+# 자동 강조 = 카메라 움직임 구절만 (subject 묘사는 빼고): 동사 + 방향어. 설정의 highlights 가 있으면 그것만 쓴다 (11-21 사용자 "색깔은 카메라 움직임 텍스트만").
+_DIR = r"(?:\s+(?:and\s+)?(?:around|back(?:ward)?|forward|up(?:ward)?|down(?:ward)?|closer|in|out|away|sideways|to the (?:left|right)|left|right|while|the camera|it|them|him|her)\b)*"
+MOTION = r"\b(?:follow(?:s|ing)?(?:\s+(?:them|him|her|it))?|circl\w*|orbit\w*|pull\w*|push\w*|ris(?:e|es|ing)|rais\w*|lower\w*|descend\w*|slid\w*|truck\w*|pan(?:s|ning)?|tilt\w*|dolly\w*|crane\w*|zoom\w*|camera\s+mov\w*(?:\s+(?:closer|in|out|back\w*|forward|upward|downward))?)\b" + _DIR
 
 
 def font(sz):
@@ -59,8 +61,16 @@ def spans(text, phrases):
             for m in re.finditer(re.escape(ph), text, re.I):
                 out.append((m.start(), m.end()))
     else:
-        for m in re.finditer(MOTION + r"[^,.;]*", text, re.I):
-            out.append((m.start(), m.end()))
+        for m in re.finditer(MOTION, text, re.I):
+            t = text[m.start():m.end()]; t2 = re.sub(r"\s+(?:and|while)\s*$", "", t)   # 끝에 매달린 접속사는 빼기
+            out.append((m.start(), m.start() + len(t2.rstrip())))
+        out.sort(); mg = []
+        for a_, b_ in out:   # "pulling back and sliding ..." 처럼 and/while 로만 떨어진 구절은 한 덩어리로
+            if mg and re.fullmatch(r"\s+(?:and|while)\s+", text[mg[-1][1]:a_] or "x"):
+                mg[-1] = (mg[-1][0], b_)
+            else:
+                mg.append((a_, b_))
+        out = mg
     return out
 
 
@@ -148,8 +158,20 @@ def config_from_picked(d):
                 row_labels=ROW_LABELS, arms=[dict(name=nm, fig=(f"{d}/anim_{a}" if os.path.isdir(f"{d}/anim_{a}") else f"{d}/fig_{a}.png"), video=f"{d}/blender/{a}/rgb", box=None) for nm, a in ARMS_DEFAULT], _from=tag)
 
 
+def reel(out, inputs, fps=10, hold=0.5):
+    """[11-21] 비교 영상 여러 편을 차례로 이어 붙인 한 편 (편 사이 마지막 프레임 hold 초 유지)."""
+    import imageio.v2 as iio
+    fr = []
+    for p in inputs:
+        g = [f[..., :3] for f in iio.mimread(p, memtest=False)]; fr += g + [g[-1]] * int(round(hold * fps))
+    iio.mimwrite(out, fr, fps=fps, quality=8, macro_block_size=1); print("saved reel", out, len(fr), "frames")
+
+
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(); ap.add_argument("--config"); ap.add_argument("--picked"); ap.add_argument("--write_config"); a = ap.parse_args()
+    ap = argparse.ArgumentParser(); ap.add_argument("--config"); ap.add_argument("--picked"); ap.add_argument("--write_config")
+    ap.add_argument("--reel", help="이어 붙인 영상 저장 경로 (--inputs 의 mp4 를 차례로)"); ap.add_argument("--inputs", nargs="*", default=[]); a = ap.parse_args()
+    if a.reel:
+        reel(a.reel, a.inputs); raise SystemExit
     if a.picked:
         cfg = config_from_picked(a.picked)
         wc = a.write_config or f"{a.picked}/compare_config.json"

@@ -142,15 +142,15 @@ def compose(cfg):
             dd.line([(c - gap // 2 - 1, y_vid), (c - gap // 2 - 1, y_vid + ph)], fill=(0, 0, 0), width=3)
         frames.append(np.asarray(im))
         ev = [e for e in cfg.get("events") or [] if int(e["t"]) == t]
-        if ev:   # [R1098] 사건 프레임: 멈춰서 (hold 프레임) 표시 — collision = 빨간 점선 · lost = 주황 점선 · good = 초록 실선, 칸 위 글자
+        if ev:   # [R1098] 사건 프레임: 멈춰서 (hold 프레임) 표시 — collision · lost = 빨간 점선 · good = 초록 실선, 칸 위 글자
             hold = max(int(e.get("hold", round(1.5 * fps))) for e in ev)
             mk = Image.fromarray(frames[-1].copy()); md = ImageDraw.Draw(mk); fT = font(24)
             for e in ev:
                 for ai, m in e["marks"].items():
                     ai = int(ai); c = cols[ai]; kind = m.get("type", "collision"); txt = m.get("text") or {"collision": "Collision", "lost": "Subject out of frame", "good": "Subject in frame"}[kind]
-                    colr = {"collision": (230, 20, 20), "lost": (235, 120, 0), "good": (20, 170, 60)}[kind]
+                    colr = {"collision": (230, 20, 20), "lost": (230, 20, 20), "good": (20, 170, 60)}[kind]   # [11-21 사용자] subject out of frame 도 빨강
                     for y0 in ((y_fig, y_vid) if m.get("both", True) else (y_vid,)):
-                        r = (c + 3, y0 + 3, c + pw - 4, y0 + ph - 4)
+                        r = (c - 2, y0 - 2, c + pw + 1, y0 + ph + 1)   # [11-21] 칸 경계 (영상 검은 테두리 위) 에 딱 맞춤
                         (md.rectangle(r, outline=colr, width=5) if kind == "good" else dashed_rect(md, r, color=colr, w=5, dash=14))
                     tw = md.textlength(txt, font=fT); bx = (c + (pw - tw) / 2 - 8, y_vid + ph - 40, c + (pw + tw) / 2 + 8, y_vid + ph - 8)
                     md.rectangle(bx, fill=colr); md.text((bx[0] + 8, bx[1] + 3), txt, fill=(255, 255, 255), font=fT)
@@ -161,6 +161,17 @@ def compose(cfg):
     if cfg.get("still"):
         Image.fromarray(frames[min(cfg.get("still_frame", 24), T - 1)]).save(cfg["still"])
     print("saved", cfg["out"], f"{len(frames)} frames ({len(cfg.get('events') or [])} events)", cfg.get("still", ""))
+
+
+def blocked_frac(rgb_dir):
+    """[R1098] 렌더 프레임마다 '막힘' 비율 = 국소 밝기 변화가 거의 없는 (|∇| < 3) 픽셀 비율 — 벽 속에서 찍으면 한 면만 보여 1 에 가깝다."""
+    import glob as _g
+    out = []
+    for f in sorted(_g.glob(f"{rgb_dir}/*.png")):
+        g = np.asarray(Image.open(f).convert("L").resize((240, 135)), np.float32)
+        gx, gy = np.abs(np.diff(g, axis=1))[:-1], np.abs(np.diff(g, axis=0))[:, :-1]
+        out.append(float(((gx < 3) & (gy < 3)).mean()))
+    return np.array(out)
 
 
 def detect_events_trumans(d, arms_tags, max_events=3, hold_s=1.5, fps=10):
@@ -191,11 +202,14 @@ def detect_events_trumans(d, arms_tags, max_events=3, hold_s=1.5, fps=10):
     for i, Pb in P.items():
         if i == 0:
             continue
-        _, _, ch = mesh_behind_profile(Pb, mesh, 0.02 * S, detail=True); bad = np.array(ch["static"]["mask"]) | np.array(ch["dynamic"]["mask"])
-        if bad.any():   # 3 프레임 넘게 이어지는 첫 충돌 구간의 2 프레임 뒤 (경계 스침보다 확실히 박힌 순간), 없으면 첫 충돌 프레임
-            runs = [t for t in range(len(bad) - 2) if bad[t:t + 3].all()]
-            t0 = min(runs[0] + 2, len(bad) - 1) if runs else int(np.argmax(bad))
-            ev.append(dict(t=int(t0), marks={str(i): dict(type="collision")}))
+        # [11-21 사용자 "애매하게 충돌하는 애는 빼고 완전히 벽을 뚫어서 렌더링이 막히는 애들만"] 카메라가 벽 속·옆방 (정적 free 성분 밖, mesh 격자) 이고
+        # 그 프레임 렌더가 막힌 (화면 대부분이 무늬 없는 한 면) 프레임만 충돌 사건. 표면 근처 margin 위반 (스침) 은 표시 안 함.
+        _, s_reach = mesh.static_clearance(Pb[:, :3, 3]); inside = ~np.asarray(s_reach, bool)
+        blk = blocked_frac(f"{d}/blender/{arms_tags[i]}/rgb")
+        bad = inside & (blk >= 0.6)
+        if bad.any():
+            t0 = int(np.argmax(np.where(bad, blk, -1)))   # 가장 확실히 막힌 프레임
+            ev.append(dict(t=t0, marks={str(i): dict(type="collision")}))
     V = {i: vis(Pb) for i, Pb in P.items()}
     for i in V:
         if i == 0:

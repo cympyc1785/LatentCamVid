@@ -10,7 +10,7 @@
 ## [Unreleased]
 
 ### Added
-- `viz/compose_compare_video.py` 사건 표시 (R1098): 설정 `events` [{t, hold, marks: {칸: collision|lost|good}}] 프레임에서 멈추고 빨간 점선 (충돌) · 주황 점선 (subject 놓침) · 초록 실선 (subject 잡음) + 글자. `--auto_events` = TRUMANS picked 에서 mesh 충돌 (SOTA 표와 같은 판정) · OBB 화면 안 비율로 자동.
+- `viz/compose_compare_video.py` 사건 표시 (R1098): 설정 `events` [{t, hold, marks: {칸: collision|lost|good}}] 프레임에서 멈추고 빨간 점선 (충돌 = 카메라가 벽 속·옆방이고 렌더가 막힌 프레임 · subject 놓침) · 초록 실선 (subject 잡음) + 글자. `--auto_events` = TRUMANS picked 에서 mesh 충돌 (SOTA 표와 같은 판정) · OBB 화면 안 비율로 자동.
 - `viz/viser_cloud.py --scene_json <json> --scene_label` (R1097): 장면마다 인자 묶음 (--out · --eval_dir · --entry · --cloud_source …) 이 다른 여러 장면을 한 포트의 scene 드롭다운으로 전환 (고르면 그 인자로 재기동). `--video_list` 는 예전 그대로.
 - `viz/compose_compare_video.py --reel <out> --inputs …` (여러 편 이어 붙이기) · 자동 강조를 카메라 움직임 구절만 (동사+방향어, and·while 로 이어진 구절은 합침) · 내용 세로 가운데 정렬 (설정 `vcenter`, 기본 켬) · 글꼴 Liberation Sans (Arial 폭 호환, `viz/fonts/`, 설정 `font` 로 변경 가능) · 가운데 줄은 `anim_<arm>/` (움직이는 4D 장면 + 누적 frustum 프레임) 이 있으면 우선 (R1095).
 - `viz/compose_compare_video.py` (R1095): 입력 영상+카메라 문장 / 모델별 4D 장면 위 생성 카메라 그림 / 모델별 렌더 영상을 논문 그림 배치로 이어 붙인 비교 영상 (mp4 + 정지 PNG). 설정 JSON 하나 (문장·강조 구절·영상·그림·빨간 점선 상자) 만 바꿔 재사용, `--picked <폴더>` 로 TRUMANS picked 폴더에서 설정 자동 생성.

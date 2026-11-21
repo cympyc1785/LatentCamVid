@@ -138,8 +138,8 @@ def compose(cfg):
                 bx = a["box"]; dashed_rect(dd, (c + bx[0] * pw, y_fig + bx[1] * ph, c + bx[2] * pw, y_fig + bx[3] * ph))
             im.paste(vd[min(t, len(vd) - 1)], (c, y_vid))
         dd.rectangle([cols[0] - 3, y_vid - 3, cols[-1] + pw + 2, y_vid + ph + 2], outline=(0, 0, 0), width=3)
-        for c in cols[1:]:
-            dd.line([(c - gap // 2 - 1, y_vid), (c - gap // 2 - 1, y_vid + ph)], fill=(0, 0, 0), width=3)
+        for c in cols[1:]:   # [11-21 사용자] 칸 사이 간격 전체를 검게 채워 흰 틈이 안 보이게
+            dd.rectangle([c - gap, y_vid, c - 1, y_vid + ph - 1], fill=(0, 0, 0))
         frames.append(np.asarray(im))
         ev = [e for e in cfg.get("events") or [] if int(e["t"]) == t]
         if ev:   # [R1098] 사건 프레임: 멈춰서 (hold 프레임) 표시 — collision · lost = 빨간 점선 · good = 초록 실선, 칸 위 글자

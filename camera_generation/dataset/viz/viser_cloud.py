@@ -858,6 +858,15 @@ def main():
     cam_scale = args.cam_scale if args.cam_scale > 0 else 0.03 * z_med
 
     server = viser.ViserServer(port=args.port)
+    # [R1097 11-21 사용자 "scene 바꿀 때 리셋 말고 scene·카메라만"] --scene_json 재기동 사이에 GUI 값과 장면별 시점을 보존한다.
+    # GUI 를 만드는 add_* 를 감싸 handle 을 모아 두고, 재기동 직전 값을 저장 → 새 프로세스가 GUI 를 다 만든 뒤 복원.
+    _gui_reg = []
+    if args.scene_json:
+        for _nm in ("add_checkbox", "add_slider", "add_dropdown", "add_number", "add_rgb", "add_rgba", "add_multi_slider"):
+            def _wrap(*a_, _f=getattr(server.gui, _nm), **k_):
+                h_ = _f(*a_, **k_); _gui_reg.append(h_); return h_
+            setattr(server.gui, _nm, _wrap)
+    _state_path = path.join(path.dirname(path.abspath(__file__)), "..", "..", "..", "tmp", "viser_state", f"port{args.port}.json")
     server.scene.set_up_direction(np.array(UP_VECTORS[args.up], dtype=np.float32))
 
     static_handle, dyn_handles, dyn_counts = None, [], []
@@ -1350,6 +1359,70 @@ def main():
         return "\n".join(f"#{c[0]:3d},{c[1]:3d},{c[2]:3d}  {lab}"
                          for lab, c in ((k, v["color"]) for k, v in pins.items()))
 
+    def _gui_key_list():
+        seen, out = {}, []
+        for h_ in _gui_reg:
+            lab = str(getattr(h_, "label", "")); seen[lab] = seen.get(lab, 0) + 1
+            out.append((f"{lab}#{seen[lab]}", h_))
+        return out
+
+    def _save_view_state():
+        """재기동 직전: GUI 값 전부 (scene 드롭다운 제외) + 지금 장면의 브라우저 시점을 저장."""
+        import os
+        st = {}
+        if path.isfile(_state_path):
+            try:
+                st = json.load(open(_state_path))
+            except Exception:
+                st = {}
+        g = {}
+        for key, h_ in _gui_key_list():
+            if key.startswith("scene#"):
+                continue
+            v = h_.value
+            g[key] = list(v) if isinstance(v, tuple) else v
+        st["gui"] = g
+        cams = st.setdefault("cams", {})
+        for cl in server.get_clients().values():
+            c_ = cl.camera
+            cams[args.scene_label] = dict(position=[float(v) for v in c_.position], wxyz=[float(v) for v in c_.wxyz],
+                                         look_at=[float(v) for v in c_.look_at], up_direction=[float(v) for v in c_.up_direction])
+        os.makedirs(path.dirname(_state_path), exist_ok=True)
+        json.dump(st, open(_state_path, "w"), indent=1, ensure_ascii=False)
+
+    def _restore_view_state():
+        """재기동 직후: 저장된 GUI 값 복원 (범위·선택지 밖이면 건너뜀), 이 장면에 저장된 시점이 있으면 접속하는 브라우저에 적용."""
+        if not path.isfile(_state_path):
+            return
+        try:
+            st = json.load(open(_state_path))
+        except Exception:
+            return
+        g = st.get("gui", {})
+        for key, h_ in _gui_key_list():
+            if key.startswith("scene#") or key not in g:
+                continue
+            v = g[key]
+            try:
+                if hasattr(h_, "options") and v not in tuple(h_.options):
+                    continue
+                if hasattr(h_, "min") and hasattr(h_, "max") and isinstance(v, (int, float)) and not isinstance(v, bool):
+                    v = min(max(v, h_.min), h_.max)
+                if h_.value != (tuple(v) if isinstance(v, list) else v):
+                    h_.value = tuple(v) if isinstance(v, list) else v
+            except Exception as e:
+                print(f"[restore] {key} 건너뜀: {e}", flush=True)
+        cam = st.get("cams", {}).get(args.scene_label)
+        if cam:
+            def _apply(cl):
+                with cl.atomic():
+                    cl.camera.up_direction = np.array(cam["up_direction"]); cl.camera.wxyz = np.array(cam["wxyz"])
+                    cl.camera.position = np.array(cam["position"]); cl.camera.look_at = np.array(cam["look_at"])
+            server.on_client_connect(_apply)
+            for cl in server.get_clients().values():
+                _apply(cl)
+        print(f"[restore] GUI {len(g)} 개 · 시점 {'있음' if cam else '없음 (처음 연 장면)'}", flush=True)
+
     # [R605] --video_list: 씬 목록 드롭다운. 고르면 같은 인자에 --video 만 바꿔 **같은 포트로 프로세스를 다시 띄운다** (os.execv).
     # 브라우저는 자동 재접속한다. 목록이 없으면 예전 그대로 (드롭다운 없음).
     if args.scene_json:
@@ -1363,6 +1436,7 @@ def main():
             if gui_scene2.value == args.scene_label:
                 return
             x = next(x for x in _sc if x["label"] == gui_scene2.value)
+            _save_view_state()
             argv = [sys.argv[0], *x["args"], "--port", str(args.port), "--scene_json", args.scene_json, "--scene_label", x["label"]]
             print(f"scene -> {x['label']} (재기동)", flush=True)
             os.execv(sys.executable, [sys.executable] + argv)
@@ -2079,6 +2153,9 @@ def main():
     width_key = max(len(k) for k, _ in rows)
     for key, value in rows:
         print(f"{key:<{width_key}}  {value}")
+
+    if args.scene_json:
+        _restore_view_state()
 
     while True:
         if gui_play.value:

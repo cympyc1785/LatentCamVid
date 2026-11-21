@@ -1,0 +1,152 @@
+"""이 코드가 답하는 질문: 입력 영상 + 카메라 문장 / 모델별 "4D 장면 위 생성 카메라" 그림 / 모델별 생성 카메라 렌더 영상을 논문 그림처럼 한 화면에 이어 붙인 비교 영상은?
+
+레이아웃 (기본 1940x930, 사용자 11-21 예시 그림):
+  위    : "Input video and text instruction" · 입력 영상 (검은 테두리) · 따옴표 문장 (카메라 동작 구절은 금색)
+  가운데: "Generated camera overlaid with 4D scene" · 모델마다 그림 (정지 PNG 또는 영상), 선택: 빨간 점선 상자 (충돌 강조)
+  아래  : "Rendered video with generated camera" · 모델마다 렌더 영상 (검은 테두리)
+  맨 아래: 모델 이름
+영상 입력은 mp4 또는 프레임 PNG 폴더. 길이가 다르면 짧은 것은 마지막 프레임 유지.
+
+설정 JSON (글·영상만 바꿔 다시 쓰는 게 목적 — 모든 칸이 키 하나):
+  {"out": "<mp4>", "fps": 10, "still": "<png, 선택>", "still_frame": 24,
+   "input": "<mp4|프레임 폴더>", "instruction": "<문장>", "highlights": ["Follow", "pulling back ..."]   (없으면 자동: 카메라 동작 구절),
+   "row_labels": ["Input video and\\ntext instruction", "Generated camera\\noverlaid with 4D scene", "Rendered video\\nwith generated camera"],
+   "arms": [{"name": "DynaDirector\\n(Ours)", "fig": "<png|mp4|폴더>", "video": "<mp4|폴더>", "box": [x0,y0,x1,y1] (그림 안 비율, 선택)}, ...]}
+사용:
+  python viz/compose_compare_video.py --config <json>
+  python viz/compose_compare_video.py --picked <results/trumans_sota_candidate/picked/<세그>> [--write_config <json>]   # picked 폴더 (meta.json · fig_*.png · blender/<arm>/rgb) 에서 설정을 만들어 바로 렌더
+"""
+import argparse, glob, json, os, re
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+
+FONT_B = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+GOLD = (196, 152, 20)
+ARMS_DEFAULT = [("DynaDirector\n(Ours)", "Ours"), ("E.T.*", "ET_ApOBB"), ("GenDoP*", "GenDoP_video"), ("GenDoP", "GenDoP_release")]
+ROW_LABELS = ["Input video and\ntext instruction", "Generated camera\noverlaid with 4D scene", "Rendered video\nwith generated camera"]
+# 자동 강조: 카메라 동작 구절 (동사부터 쉼표·마침표 전까지). 설정의 highlights 가 있으면 그것만 쓴다.
+MOTION = r"(follow\w*|circl\w*|orbit\w*|pull\w* back|pull\w* out|push\w* in|mov\w* (?:closer|in|out|back\w*|forward)|rais\w*|ris\w*|lower\w*|descend\w*|slid\w*|truck\w*|pan\w*|tilt\w*|dolly\w*|crane\w*|track\w*|zoom\w*)"
+
+
+def font(sz):
+    return ImageFont.truetype(FONT_B, sz)
+
+
+def load_frames(src, size):
+    """mp4 · 프레임 폴더 · 정지 이미지 → size 로 줄인 RGB 프레임 목록."""
+    if os.path.isdir(src):
+        fs = sorted(glob.glob(f"{src}/*.png")) + sorted(glob.glob(f"{src}/*.jpg"))
+        ims = [Image.open(f).convert("RGB") for f in fs]
+    elif src.lower().endswith((".png", ".jpg", ".jpeg")):
+        ims = [Image.open(src).convert("RGB")]
+    else:
+        import imageio.v2 as iio
+        ims = [Image.fromarray(f[..., :3]) for f in iio.mimread(src, memtest=False)]
+    return [im.resize(size, Image.LANCZOS) for im in ims]
+
+
+def spans(text, phrases):
+    """강조 구간 [(start, end)] — 설정 phrases (대소문자 무시) 또는 자동 MOTION."""
+    out = []
+    if phrases:
+        for ph in phrases:
+            for m in re.finditer(re.escape(ph), text, re.I):
+                out.append((m.start(), m.end()))
+    else:
+        for m in re.finditer(MOTION + r"[^,.;]*", text, re.I):
+            out.append((m.start(), m.end()))
+    return out
+
+
+def draw_rich(d, text, phrases, box, sz):
+    """따옴표 문장을 box (x0,y0,x1,y1) 가운데 정렬로 줄바꿈해 그린다. 강조 구간은 금색."""
+    f = font(sz); text = f"“{text}”"; sp = [(a + 1, b + 1) for a, b in spans(text[1:-1], phrases)]
+    col = [GOLD if any(a <= i < b for a, b in sp) else (0, 0, 0) for i in range(len(text))]
+    words, lines, cur, x0, y0, x1, y1 = re.split(r"(\s+)", text), [], "", *box
+    for w in words:   # 폭에 맞춰 줄바꿈 (공백 토큰 포함 → 원문 위치 유지)
+        if cur and d.textlength((cur + w).rstrip(), font=f) > x1 - x0:
+            lines.append(cur); cur = w.lstrip() if w.isspace() else w
+        else:
+            cur += w
+    lines.append(cur)
+    lh = int(sz * 1.25); y = y0 + max(0, (y1 - y0 - lh * len(lines)) // 2); pos = 0
+    for ln in lines:
+        start = text.find(ln, pos); pos = start + len(ln); lw = d.textlength(ln.rstrip(), font=f); x = x0 + (x1 - x0 - lw) / 2
+        for i, ch in enumerate(ln.rstrip()):
+            d.text((x, y), ch, fill=col[start + i], font=f); x += d.textlength(ch, font=f)
+        y += lh
+
+
+def centered(d, text, cx, cy, sz):
+    f = font(sz); ls = text.split("\n"); lh = int(sz * 1.25); y = cy - lh * len(ls) / 2
+    for ln in ls:
+        d.text((cx - d.textlength(ln, font=f) / 2, y), ln, fill=(0, 0, 0), font=f); y += lh
+
+
+def dashed_rect(d, r, color=(230, 20, 20), w=4, dash=16):
+    x0, y0, x1, y1 = r
+    for (a, b), (c, e) in (((x0, y0), (x1, y0)), ((x1, y0), (x1, y1)), ((x1, y1), (x0, y1)), ((x0, y1), (x0, y0))):
+        L = max(abs(c - a), abs(e - b)); n = max(1, int(L // dash))
+        for k in range(0, n, 2):
+            t0, t1 = k / n, min(1, (k + 1) / n)
+            d.line([(a + (c - a) * t0, b + (e - b) * t0), (a + (c - a) * t1, b + (e - b) * t1)], fill=color, width=w)
+
+
+def compose(cfg):
+    W, H = cfg.get("size", [1940, 930]); fps = cfg.get("fps", 10); arms = cfg["arms"]; n = len(arms)
+    labels = cfg.get("row_labels", ROW_LABELS)
+    pw, ph, gap, x0 = 363, 205, 5, 402                      # 모델 칸 크기 · 간격 · 시작 x
+    cols = [x0 + i * (pw + gap) for i in range(n)]
+    in_box = (406, 38, 406 + 370, 38 + 210)                  # 입력 영상 칸
+    y_fig, y_vid, y_name = 320, 545, 805
+    base = Image.new("RGB", (W, H), "white"); d = ImageDraw.Draw(base)
+    centered(d, labels[0], 203, 148, 32); centered(d, labels[1], 192, 398, 25); centered(d, labels[2], 205, 650, 25)
+    draw_rich(d, cfg["instruction"], cfg.get("highlights"), (820, 60, 1890, 230), 28)
+    for c, a in zip(cols, arms):
+        centered(d, a["name"], c + pw / 2, y_name, 34)
+    inp = load_frames(cfg["input"], (in_box[2] - in_box[0], in_box[3] - in_box[1]))
+    figs = [load_frames(a["fig"], (pw, ph)) for a in arms]
+    vids = [load_frames(a["video"], (pw, ph)) for a in arms]
+    T = max([len(inp)] + [len(v) for v in vids] + [len(f) for f in figs])
+    frames = []
+    for t in range(T):
+        im = base.copy(); dd = ImageDraw.Draw(im)
+        im.paste(inp[min(t, len(inp) - 1)], in_box[:2]); dd.rectangle([in_box[0] - 3, in_box[1] - 3, in_box[2] + 2, in_box[3] + 2], outline=(0, 0, 0), width=3)
+        for c, a, fg, vd in zip(cols, arms, figs, vids):
+            im.paste(fg[min(t, len(fg) - 1)], (c, y_fig))
+            if a.get("box"):
+                bx = a["box"]; dashed_rect(dd, (c + bx[0] * pw, y_fig + bx[1] * ph, c + bx[2] * pw, y_fig + bx[3] * ph))
+            im.paste(vd[min(t, len(vd) - 1)], (c, y_vid))
+        dd.rectangle([cols[0] - 3, y_vid - 3, cols[-1] + pw + 2, y_vid + ph + 2], outline=(0, 0, 0), width=3)
+        for c in cols[1:]:
+            dd.line([(c - gap // 2 - 1, y_vid), (c - gap // 2 - 1, y_vid + ph)], fill=(0, 0, 0), width=3)
+        frames.append(np.asarray(im))
+    import imageio.v2 as iio
+    os.makedirs(os.path.dirname(os.path.abspath(cfg["out"])), exist_ok=True)
+    iio.mimwrite(cfg["out"], frames, fps=fps, quality=8, macro_block_size=1)
+    if cfg.get("still"):
+        Image.fromarray(frames[min(cfg.get("still_frame", 24), T - 1)]).save(cfg["still"])
+    print("saved", cfg["out"], f"{T} frames", cfg.get("still", ""))
+
+
+def config_from_picked(d):
+    """results/trumans_sota_candidate/picked/<세그> → 설정 (meta.json VLM 문장 · source 프레임 · fig_<arm>.png · blender/<arm>/rgb)."""
+    M = json.load(open(f"{d}/meta.json")); v = M["video"]
+    src = json.load(open(f"/data1/cympyc1785/data/CineSync/trumans/{v}/meta.json"))["src"]["frames"]
+    tag = os.path.basename(os.path.normpath(d))
+    return dict(out=f"{d}/compare_video.mp4", still=f"{d}/compare_still.png", still_frame=48, fps=10, input=src, instruction=M["vlm_text"], highlights=None,
+                row_labels=ROW_LABELS, arms=[dict(name=nm, fig=f"{d}/fig_{a}.png", video=f"{d}/blender/{a}/rgb", box=None) for nm, a in ARMS_DEFAULT], _from=tag)
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(); ap.add_argument("--config"); ap.add_argument("--picked"); ap.add_argument("--write_config"); a = ap.parse_args()
+    if a.picked:
+        cfg = config_from_picked(a.picked)
+        wc = a.write_config or f"{a.picked}/compare_config.json"
+        if os.path.isfile(wc):   # 이미 손본 설정이 있으면 그것을 쓴다 (글·상자 수정 보존)
+            cfg = json.load(open(wc))
+        else:
+            json.dump(cfg, open(wc, "w"), indent=1, ensure_ascii=False)
+    else:
+        cfg = json.load(open(a.config))
+    compose(cfg)

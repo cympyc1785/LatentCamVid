@@ -143,7 +143,7 @@ def compose(cfg):
         frames.append(np.asarray(im))
         ev = [e for e in cfg.get("events") or [] if int(e["t"]) == t]
         if ev:   # [R1098] 사건 프레임: 멈춰서 (hold 프레임) 표시 — collision · lost = 빨간 점선 · good = 초록 실선, 칸 위 글자
-            hold = max(int(e.get("hold", round(1.5 * fps))) for e in ev)
+            hold = max(int(e.get("hold", round(3.0 * fps))) for e in ev)
             mk = Image.fromarray(frames[-1].copy()); md = ImageDraw.Draw(mk); fT = font(24)
             for e in ev:
                 for ai, m in e["marks"].items():
@@ -174,7 +174,7 @@ def blocked_frac(rgb_dir):
     return np.array(out)
 
 
-def detect_events_trumans(d, arms_tags, max_events=3, hold_s=1.5, fps=10):
+def detect_events_trumans(d, arms_tags, max_events=3, hold_s=3.0, fps=10):   # [11-21 사용자 "3초로"]
     """[R1098] TRUMANS picked 폴더 → 사건 프레임 자동: (1) 모델별 첫 mesh 충돌 프레임 (SOTA 표와 같은 lbm.mesh_collision.mesh_behind_profile,
     margin 0.02·S, 정적+동적) (2) Ours 는 subject OBB 가 화면 안 (꼭짓점 ≥ 6/8) 인데 다른 모델은 OBB 가 거의 밖 (≤ 2/8) 인 첫 프레임 → Ours 'good' · 그 모델 'lost'.
     카메라 = blender/<arm>/poses.npz (Blender 렌더와 같은 pose, blend world) · OBB = CineSync subjects.npz (anchor) 를 mesh_grid anchor 로 blend world 로."""

@@ -682,6 +682,10 @@ def main():
     # cloud.npz 가 들어있는 상위 폴더. `--video` 와 합쳐 <out>/<video>/cloud.npz 를 연다.
     parser.add_argument("--out", default=path.join(CINEMATRAJ_ROOT, "out"), type=str)
     parser.add_argument("--port", default=8084, type=int)
+    # [R1097] --scene_json: [{"label": "...", "args": [viser_cloud 인자 목록 (--port 제외)]}, ...] → GUI scene 드롭다운. 고르면 그 장면의 인자 묶음 전체로 같은 포트에 재기동.
+    # --video_list 와 달리 장면마다 --out · --eval_dir · --entry · --cloud_source 가 달라도 된다. 지금 장면 = --scene_label.
+    parser.add_argument("--scene_json", default="", type=str)
+    parser.add_argument("--scene_label", default="", type=str)
     parser.add_argument("--video_list", default="", type=str)   # [R605] 파일 (줄마다 video) 또는 콤마 목록 → GUI scene 드롭다운 (같은 포트 재기동)
     parser.add_argument("--shot_dir", default="/data1/cympyc1785/LatentCamVid/results/viser_shots", type=str)  # screenshot 버튼 저장 폴더
     # 정적 점 표시 상한. 37M 을 다 보내면 브라우저가 죽는다.
@@ -1348,6 +1352,20 @@ def main():
 
     # [R605] --video_list: 씬 목록 드롭다운. 고르면 같은 인자에 --video 만 바꿔 **같은 포트로 프로세스를 다시 띄운다** (os.execv).
     # 브라우저는 자동 재접속한다. 목록이 없으면 예전 그대로 (드롭다운 없음).
+    if args.scene_json:
+        _sc = json.load(open(args.scene_json)); _sl = [x["label"] for x in _sc]
+        with server.gui.add_folder("scene"):
+            gui_scene2 = server.gui.add_dropdown("scene", options=_sl, initial_value=args.scene_label if args.scene_label in _sl else _sl[0])
+
+        @gui_scene2.on_update
+        def _(_event):
+            import os
+            if gui_scene2.value == args.scene_label:
+                return
+            x = next(x for x in _sc if x["label"] == gui_scene2.value)
+            argv = [sys.argv[0], *x["args"], "--port", str(args.port), "--scene_json", args.scene_json, "--scene_label", x["label"]]
+            print(f"scene -> {x['label']} (재기동)", flush=True)
+            os.execv(sys.executable, [sys.executable] + argv)
     if args.video_list:
         _vl = [l.strip() for l in open(args.video_list) if l.strip()] if path.isfile(args.video_list) else args.video_list.split(",")
         with server.gui.add_folder("scene"):

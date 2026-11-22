@@ -9,7 +9,11 @@
 
 ## [Unreleased]
 
+### Added
+- `viz/pptx_layers.py`: 비교·ablation 영상과 같은 배치를 PowerPoint 요소로 (글자 · 금색 강조 · 테두리 · 칸별 영상 자동 재생 · 사건 표시 상자·글자 띠가 그 시각에 나타났다 사라지는 애니메이션). `build` 로 층 폴더 여러 개 → 슬라이드 덱 (python-pptx 필요) (R1114).
+
 ### Changed
+- `viz/compose_compare_video.py` · `viz/compose_ablation_video.py`: 설정 `layers_out` (있으면 mp4 대신 PPT 층 = layers.json + 칸별 clip, 같은 좌표·사건 멈춤 시간축. 없으면 예전 그대로) (R1114).
 - `lbm/render.py` · `viz/viser_cloud.py`: `--border_trim` (화면 가장자리 띠 = 높이·너비 비율의 static·dynamic·sky 점 제거, 검은 테두리 영상용, 기본 0 = 예전 그대로) (R1113).
 - `viz/compose_compare_video.py`: 설정 `good_dashed` (true 면 사건 표시 때 초록 테두리도 점선, 기본 = 예전처럼 초록 실선) (R1112).
 - `viz/compose_ablation_video.py`: 설정 `box_dashed` (true 면 사건 표시 때만 초록도 점선 — 장면 칸 `box_uv` 상자 · 렌더 칸 테두리; 평소 테두리는 실선 그대로, 기본 = 예전처럼 초록 실선) (R1112).

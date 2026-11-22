@@ -121,8 +121,55 @@ def compose(cfg):
         slots = [dict(a=(60 + k * (AW + GAP), TH), v=(60 + k * (AW + GAP), TH + AH + 70)) for k in range(n_arm)]
         canvas = cfg.get("canvas")
     W += W % 2; H += H % 2
-    anims = [load_anim(a, (AW, AH)) for a in arms]; warps = [load_warp(a, (VW, VH)) for a in arms]
+    Q = 2 if cfg.get("layers_out") else 1   # [R1114] PPT 칸 영상은 2 배 해상도
+    anims = [load_anim(a, (AW * Q, AH * Q)) for a in arms]; warps = [load_warp(a, (VW * Q, VH * Q)) for a in arms]
     n = min(min(len(x) for x in anims), min(len(x) for x in warps)); out = []
+    if cfg.get("layers_out"):   # [R1114] mp4 대신 PPT 층 (같은 좌표 · 같은 시간축)
+        import pptx_layers as PL
+        idx, evs = [], []
+        for t in range(n):
+            idx.append(t); ev = [e for e in cfg.get("events") or [] if int(e["t"]) == t]
+            if ev:
+                mk = {}
+                for e in ev:
+                    mk.update(e["marks"])
+                hold = int(round(max(e.get("hold_s", 3.0) for e in ev) * fps)); evs.append((len(idx), len(idx) + hold, mk)); idx += [t] * hold
+        if not any(int(e["t"]) == n - 1 for e in cfg.get("events") or []):
+            idx += [n - 1] * int(round(cfg.get("hold_end_s", 1.0) * fps))
+        Ly = PL.Layers(cfg["layers_out"], W, H, fps); tmpd = ImageDraw.Draw(Image.new("RGB", (8, 8)))
+        Ly.text((60, 12, W - 60, TH - 12), PL.rich_runs(cfg["text"], cfg.get("highlights"), ccv.spans, ccv.GOLD), cfg.get("text_size", 38))
+
+        def title_runs(text):   # ✔ · ✗ 는 글자로 (초록 · 빨강)
+            return [(ch, GREEN if ch == "✔" else RED if ch == "✗" else (0, 0, 0)) for ch in text]
+        for a, sl in zip(arms, slots):
+            (ax, ay), (vx, vy) = sl["a"], sl["v"]
+            if lay == "token":
+                Ly.centered(CAP_ANIM, ax + AW // 2, ay + AH + 38, 24, w=AW); Ly.centered(CAP_WARP, vx + VW // 2, ay + AH + 38, 24, w=VW)
+                Ly.text((0, ay + AH + 108 - TS * 0.7, W, ay + AH + 108 + TS * 0.7), title_runs(a["title"]), TS)
+            else:
+                for j, ln in enumerate(wrap_title(tmpd, a["title"], AW + GAP - 10, TS)):
+                    cy = vy + VH + 30 + int(TS * 1.3) * j + TS // 2; Ly.text((vx - GAP / 2, cy - TS * 0.7, vx + VW + GAP / 2, cy + TS * 0.7), title_runs(ln), TS)
+        for i, (a, sl) in enumerate(zip(arms, slots)):
+            (ax, ay), (vx, vy) = sl["a"], sl["v"]; col = RED if a.get("border", "red") == "red" else GREEN
+            Ly.video((ax, ay, ax + AW, ay + AH), anims[i], idx); Ly.video((vx, vy, vx + VW, vy + VH), warps[i], idx)
+            Ly.rect((vx - 2.5, vy - 2.5, vx + VW + 2.5, vy + VH + 2.5), outline=col, width=5)
+            if a.get("zoom_box"):
+                print("[R1114] zoom_box 는 PPT 층에 아직 없음 — 빠짐", a["title"])
+        fT = ccv.font(28)
+        for s0, s1, mk in evs:
+            for ai, m in mk.items():
+                m = {"type": m} if isinstance(m, str) else m; kind = m.get("type", "collision"); (ax, ay), (vx, vy) = slots[int(ai)]["a"], slots[int(ai)]["v"]
+                txt = m.get("text") or {"collision": "Collision", "lost": "Subject out of frame", "good": "No collision"}[kind]
+                colr = (20, 170, 60) if kind == "good" else (230, 20, 20); dash = not (kind == "good" and not cfg.get("box_dashed")); bu = m.get("box_uv")
+                for x0, y0, ww, hh in (((ax, ay, AW, AH),) if not bu else ()) + ((vx, vy, VW, VH),):
+                    Ly.rect((x0 - 6, y0 - 6, x0 + ww + 5, y0 + hh + 5), outline=colr, width=6, dash=dash, t=(s0, s1))
+                if bu:
+                    c = arms[int(ai)]["_crop"]; mx = lambda u: ax + (u - c[0]) / (c[2] - c[0]) * AW; my = lambda v: ay + (v - c[1]) / (c[3] - c[1]) * AH
+                    r = (max(ax, mx(bu[0])), max(ay, my(bu[1])), min(ax + AW, mx(bu[2])), min(ay + AH, my(bu[3])))
+                    Ly.rect((r[0] + 2.5, r[1] + 2.5, r[2] - 2.5, r[3] - 2.5), outline=colr, width=5, dash=dash, t=(s0, s1))
+                tw = tmpd.textlength(txt, font=fT); bx = (vx + (VW - tw) / 2 - 10, vy + VH - 50, vx + (VW + tw) / 2 + 10, vy + VH - 10)
+                Ly.rect(bx, fill=colr, t=(s0, s1)); Ly.text(bx, txt, 28, color=(255, 255, 255), t=(s0, s1))
+        Ly.save(len(idx), title=os.path.basename(cfg["out"])); return
     base = Image.new("RGB", (W, H), (255, 255, 255)); bd = ImageDraw.Draw(base)
     ccv.draw_rich(bd, cfg["text"], cfg.get("highlights"), (60, 12, W - 60, TH - 12), cfg.get("text_size", 38))
     for a, sl in zip(arms, slots):

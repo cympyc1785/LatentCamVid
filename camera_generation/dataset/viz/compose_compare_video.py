@@ -126,10 +126,42 @@ def compose(cfg):
     draw_rich(d, cfg["instruction"], cfg.get("highlights"), (820, 60 + oy, 1890, 230 + oy), 28)
     for c, a in zip(cols, arms):
         centered(d, a["name"], c + pw / 2, y_name, 34)
-    inp = load_frames(cfg["input"], (in_box[2] - in_box[0], in_box[3] - in_box[1]))
-    figs = [load_frames(a["fig"], (pw, ph), a.get("fig_crop")) for a in arms]
-    vids = [load_frames(a["video"], (pw, ph)) for a in arms]
+    Q = 2 if cfg.get("layers_out") else 1   # [R1114] PPT 칸 영상은 2 배 해상도
+    inp = load_frames(cfg["input"], ((in_box[2] - in_box[0]) * Q, (in_box[3] - in_box[1]) * Q))
+    figs = [load_frames(a["fig"], (pw * Q, ph * Q), a.get("fig_crop")) for a in arms]
+    vids = [load_frames(a["video"], (pw * Q, ph * Q)) for a in arms]
     T = max([len(inp)] + [len(v) for v in vids] + [len(f) for f in figs])
+    if cfg.get("layers_out"):   # [R1114] mp4 대신 PPT 층 (같은 좌표 · 같은 시간축)
+        import pptx_layers as PL
+        idx, evs = [], []
+        for t in range(T):
+            idx.append(t); ev = [e for e in cfg.get("events") or [] if int(e["t"]) == t]
+            if ev:
+                hold = max(int(e.get("hold", round(3.0 * fps))) for e in ev); evs.append((len(idx), len(idx) + hold, ev)); idx += [t] * hold
+        Ly = PL.Layers(cfg["layers_out"], W, H, fps)
+        Ly.centered(labels[0], 203, 148 + oy, 32, w=380); Ly.centered(labels[1], 192, 398 + oy, 25, w=380); Ly.centered(labels[2], 205, 650 + oy, 25, w=380)
+        Ly.text((820, 60 + oy, 1890, 230 + oy), PL.rich_runs(cfg["instruction"], cfg.get("highlights"), spans, GOLD), 28)
+        for c, a in zip(cols, arms):
+            Ly.centered(a["name"], c + pw / 2, y_name, 34, w=pw + gap)
+        Ly.rect((in_box[0] - 3, in_box[1] - 3, in_box[2] + 3, in_box[3] + 3), fill=(0, 0, 0)); Ly.video(in_box, inp, idx)
+        for c, a, fg in zip(cols, arms, figs):
+            Ly.video((c, y_fig, c + pw, y_fig + ph), fg, idx)
+            if a.get("box"):
+                bx = a["box"]; Ly.rect((c + bx[0] * pw, y_fig + bx[1] * ph, c + bx[2] * pw, y_fig + bx[3] * ph), outline=(230, 20, 20), width=4, dash=True)
+        Ly.rect((cols[0] - 3, y_vid - 3, cols[-1] + pw + 3, y_vid + ph + 3), fill=(0, 0, 0))
+        for c, vd in zip(cols, vids):
+            Ly.video((c, y_vid, c + pw, y_vid + ph), vd, idx)
+        tmpd = ImageDraw.Draw(Image.new("RGB", (8, 8))); fT = font(24)
+        for s0, s1, ev in evs:
+            for e in ev:
+                for ai, m in e["marks"].items():
+                    c = cols[int(ai)]; kind = m.get("type", "collision"); txt = m.get("text") or {"collision": "Collision", "lost": "Subject out of frame", "good": "Subject in frame"}[kind]
+                    colr = {"collision": (230, 20, 20), "lost": (230, 20, 20), "good": (20, 170, 60)}[kind]
+                    for y0 in ((y_fig, y_vid) if m.get("both", True) else (y_vid,)):
+                        Ly.rect((c + 0.5, y0 + 0.5, c + pw - 0.5, y0 + ph - 0.5), outline=colr, width=5, dash=not (kind == "good" and not cfg.get("good_dashed")), t=(s0, s1))
+                    tw = tmpd.textlength(txt, font=fT); bx = (c + (pw - tw) / 2 - 8, y_vid + ph - 40, c + (pw + tw) / 2 + 8, y_vid + ph - 8)
+                    Ly.rect(bx, fill=colr, t=(s0, s1)); Ly.text(bx, txt, 24, color=(255, 255, 255), t=(s0, s1))
+        Ly.save(len(idx), title=os.path.basename(os.path.dirname(os.path.abspath(cfg["out"])))); return
     frames = []
     for t in range(T):
         im = base.copy(); dd = ImageDraw.Draw(im)

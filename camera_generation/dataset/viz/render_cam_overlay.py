@@ -132,9 +132,9 @@ def run(job, a, torch):
         for lab, P in cams.items():
             idx = sorted(set(range(0, t + 1, int(job.get("stride", a.stride)))) | {t})
             for i in range(t):
-                L.append(((P[i, :3, 3], P[i + 1, :3, 3]), gc(i), 3))
+                L.append(((P[i, :3, 3], P[i + 1, :3, 3]), gc(i), int(job.get("line_w", 3))))
             for i in idx:
-                L += [(ln, gc(i), 3) for ln in frustum_lines(P[i], Ks, Wc, Hc, size, job.get("frustum_vfov", a.frustum_vfov))]
+                L += [(ln, gc(i), int(job.get("line_w", 3))) for ln in frustum_lines(P[i], Ks, Wc, Hc, size, job.get("frustum_vfov", a.frustum_vfov))]
         return draw(img, L, obs, Ko, 3)
 
     os.makedirs(os.path.dirname(job["out"]), exist_ok=True)

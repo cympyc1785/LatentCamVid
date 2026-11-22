@@ -112,7 +112,7 @@ def compose(cfg):
         W = 120 + AW + GAP + VW + 120; TH = cfg.get("text_h", 185); RH = AH + 80 + 70   # [11-22 사용자 "문장과 첫 영상 사이 조금 넓혀"] 150 → 185
         H = TH + RH * n_arm + 20
         slots = [dict(a=(120, TH + RH * k), v=(120 + AW + GAP, TH + RH * k + (AH - VH) // 2)) for k in range(n_arm)]
-        canvas = cfg.get("canvas", [1920, 1080])
+        canvas = cfg.get("canvas", [1920, 1080]) if "canvas" in cfg else [1920, 1080]
     else:
         AW, AH, GAP, TS = 720, 420, 60, cfg.get("title_size", 40); VW, VH = AW, 405
         W = 60 + AW * n_arm + GAP * (n_arm - 1) + 60; TH = cfg.get("text_h", 190)

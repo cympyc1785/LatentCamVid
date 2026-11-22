@@ -18,6 +18,7 @@
 - `compose_compare_video`: 사건 멈춤 기본 3 초 (`hold_s=3.0`), 아래 영상 줄의 칸 사이 간격 전체를 검게 채워 흰 틈 제거, 사건 표시 `text` 로 임의 문구 (예 E.T. "Out of the scene") (R1098).
 
 ### Added
+- `viz/render_pred_depth_warp.py --save_frames 0,24,48` (R1106): 지정 프레임의 source · 열별 depth warp 렌더를 라벨·테두리 없이 원본 해상도 PNG 로 `<out>/<entry>__frames/` 에 저장 (figure 용, R1081 `_fNN.png` 이름 규칙). 빈 값 = 예전과 같음.
 - `viz/compose_compare_video.py` 사건 표시 (R1098): 설정 `events` [{t, hold, marks: {칸: collision|lost|good}}] 프레임에서 멈추고 빨간 점선 (충돌 = 카메라가 벽 속·옆방이고 렌더가 막힌 프레임 · subject 놓침) · 초록 실선 (subject 잡음) + 글자. `--auto_events` = TRUMANS picked 에서 mesh 충돌 (SOTA 표와 같은 판정) · OBB 화면 안 비율로 자동.
 - `viz/viser_cloud.py --scene_json <json> --scene_label` (R1097): 장면마다 인자 묶음 (--out · --eval_dir · --entry · --cloud_source …) 이 다른 여러 장면을 한 포트의 scene 드롭다운으로 전환 (고르면 그 인자로 재기동). `--video_list` 는 예전 그대로.
 - `viz/compose_compare_video.py --reel <out> --inputs …` (여러 편 이어 붙이기) · 자동 강조를 카메라 움직임 구절만 (동사+방향어, and·while 로 이어진 구절은 합침) · 내용 세로 가운데 정렬 (설정 `vcenter`, 기본 켬) · 글꼴 Liberation Sans (Arial 폭 호환, `viz/fonts/`, 설정 `font` 로 변경 가능) · 가운데 줄은 `anim_<arm>/` (움직이는 4D 장면 + 누적 frustum 프레임) 이 있으면 우선 (R1095).

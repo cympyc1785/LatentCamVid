@@ -241,6 +241,16 @@ def main(args):
             sheet = contact_sheet(tiles, columns=len(tiles))
             sheet_frames.append(footer_band(sheet, ft, height=args.footer_height, scale=args.footer_scale) if ft else sheet)
 
+        if args.save_frames:   # [R1106] figure 용: 지정 프레임의 source · 각 열 렌더를 라벨·테두리 없이 원본 해상도 PNG 로 (R1081 collect 와 같은 이름 규칙)
+            from PIL import Image                                                 # noqa: PLC0415
+            fd = path.join(args.out_dir, f"{name}__frames"); makedirs(fd, exist_ok=True)
+            safe = lambda s: "".join(c if c.isalnum() or c in "+-" else "_" for c in s.split("  ")[0]).strip("_")
+            for fi in [int(x) for x in args.save_frames.split(",") if x.strip()]:
+                fr = min(fi // max(args.stride, 1), length - 1)
+                if source is not None:
+                    Image.fromarray(cv2.resize(source[fr * max(args.stride, 1)], (json_w, json_h))).save(path.join(fd, f"source_f{fi:02d}.png"))
+                for label, _, frames in rendered:
+                    Image.fromarray(frames[fr]).save(path.join(fd, f"{safe(label)}_f{fi:02d}.png"))
         out_path = path.join(args.out_dir, f"{name}__warp.mp4")
         write_video(out_path, sheet_frames, args.fps)
         index[name] = {"hole_magenta_frac": stats, **(entry or {})}
@@ -349,6 +359,7 @@ def build_parser():
     # 버그다. seg 가 있는 기존 릴은 auto 가 TP 로 떨어져 비트 동일.
     parser.add_argument("--temporal_persistence", choices=["auto", "on", "off"], default="auto")
     parser.add_argument("--hole_color", default="255,0,255", help="[11-14] 빈 곳 색 R,G,B (기본 magenta = 예전과 같음, 흰색 255,255,255)")
+    parser.add_argument("--save_frames", default="")   # [R1106] '0,24,48' = 그 프레임의 source · 열별 렌더 PNG (<out>/<entry>__frames/). 빈 값 = 예전
     parser.add_argument("--hole_per_frame", action="store_true")   # [guidbaab 11-13] index.json 에 프레임별 hole 비율 (기본 끔)
     # caption F1 band 분리. 없으면 라벨·reel·index 전부 기존과 동일하게 나온다.
     parser.add_argument("--scores_csv", default=None)        # eval 의 preds_scores.csv

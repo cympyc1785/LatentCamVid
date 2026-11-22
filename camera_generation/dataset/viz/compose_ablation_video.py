@@ -163,7 +163,7 @@ def compose(cfg):
             if bu:
                 c = arms[int(ai)]["_crop"]; mx = lambda u: ax + (u - c[0]) / (c[2] - c[0]) * AW; my = lambda v: ay + (v - c[1]) / (c[3] - c[1]) * AH
                 r = (max(ax, mx(bu[0])), max(ay, my(bu[1])), min(ax + AW, mx(bu[2])), min(ay + AH, my(bu[3])))
-                (d.rectangle(r, outline=colr, width=5) if kind == "good" else ccv.dashed_rect(d, r, color=colr, w=5, dash=12))
+                (d.rectangle(r, outline=colr, width=5) if kind == "good" and not cfg.get("box_dashed") else ccv.dashed_rect(d, r, color=colr, w=5, dash=12))   # [11-22] box_dashed = 초록 box 도 점선
             tw = d.textlength(txt, font=fT); bx = (vx + (VW - tw) / 2 - 10, vy + VH - 50, vx + (VW + tw) / 2 + 10, vy + VH - 10)
             d.rectangle(bx, fill=colr); d.text((bx[0] + 10, bx[1] + 4), txt, fill=(255, 255, 255), font=fT)
         return fit(im)

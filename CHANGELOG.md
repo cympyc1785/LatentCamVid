@@ -10,7 +10,7 @@
 ## [Unreleased]
 
 ### Changed
-- `viz/compose_ablation_video.py`: 설정 `box_dashed` (true 면 장면 칸의 초록 `box_uv` 상자도 점선, 기본 = 예전처럼 초록 실선) (R1112).
+- `viz/compose_ablation_video.py`: 설정 `box_dashed` (true 면 장면 칸의 초록 `box_uv` 상자 · 사건 때 렌더 칸 초록 테두리 · 평소 렌더 칸 테두리도 점선, 기본 = 예전처럼 실선) (R1112).
 - `eval/pred_collision_rate.py --frames_col` (R1107): esdf 는 `unk_frames` (관측 안 된 곳 = 벽·바닥 속 / 장면 밖 프레임 번호) 열도 쓴다. --frames_col 을 안 주면 예전과 같은 열.
 - `compose_compare_video`: `subject_points_in_frame` (subject 점 화면 안 비율) · `framing_events(good=, lost=)` 임계 인자. `eval/traj_jerk.py` 새로 (위치·회전 jerk), `mspost --stage jerk` (기본 GT 카메라 vs source 카메라, 생성 arm 은 `--jerk_arms`) (R1099).
 - `compose_compare_video`: framing 사건 판정을 `obb_in_frame_counts`·`framing_events` 로 분리 (TRUMANS 판정은 그대로) — 실제 영상 장면에도 subject in/out of frame 표시; `render_cam_overlay`: `--frustum_vfov`/job `frustum_vfov` (frustum 고정 세로 화각, viser 60°) · job `frustum_viser` (viser 크기 규칙 0.03×첫 프레임 depth 중앙값) (R1099).

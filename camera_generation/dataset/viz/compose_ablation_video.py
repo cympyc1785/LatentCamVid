@@ -144,7 +144,8 @@ def compose(cfg):
         im = base.copy(); d = ImageDraw.Draw(im)
         for i, (a, sl) in enumerate(zip(arms, slots)):
             (ax, ay), (vx, vy) = sl["a"], sl["v"]; col = RED if a.get("border", "red") == "red" else GREEN
-            im.paste(anims[i][t], (ax, ay)); im.paste(warps[i][t], (vx, vy)); border(d, (vx, vy, vx + VW, vy + VH), col)
+            im.paste(anims[i][t], (ax, ay)); im.paste(warps[i][t], (vx, vy))
+            (ccv.dashed_rect(d, (vx - 5, vy - 5, vx + VW + 4, vy + VH + 4), color=col, w=5, dash=14) if cfg.get("box_dashed") else border(d, (vx, vy, vx + VW, vy + VH), col))   # [11-22] box_dashed = 렌더 칸 테두리도 점선
             zb = a.get("zoom_box")
             if zb:
                 r = (ax + zb[0] * AW, ay + zb[1] * AH, ax + zb[2] * AW, ay + zb[3] * AH); ccv.dashed_rect(d, r, color=col, w=4)
@@ -159,7 +160,7 @@ def compose(cfg):
             bu = m.get("box_uv")   # [11-22 사용자 "충돌할 때 scene overlay 에서 충돌하는 부분에 박스"] 애니메이션 원본 프레임 정규화 [u0,v0,u1,v1] → crop · 칸 좌표
             for x0, y0, ww, hh in (((ax, ay, AW, AH),) if not bu else ()) + ((vx, vy, VW, VH),):
                 r = (x0 - 9, y0 - 9, x0 + ww + 8, y0 + hh + 8)
-                (d.rectangle(r, outline=colr, width=6) if kind == "good" else ccv.dashed_rect(d, r, color=colr, w=6, dash=16))
+                (d.rectangle(r, outline=colr, width=6) if kind == "good" and not cfg.get("box_dashed") else ccv.dashed_rect(d, r, color=colr, w=6, dash=16))
             if bu:
                 c = arms[int(ai)]["_crop"]; mx = lambda u: ax + (u - c[0]) / (c[2] - c[0]) * AW; my = lambda v: ay + (v - c[1]) / (c[3] - c[1]) * AH
                 r = (max(ax, mx(bu[0])), max(ay, my(bu[1])), min(ax + AW, mx(bu[2])), min(ay + AH, my(bu[3])))

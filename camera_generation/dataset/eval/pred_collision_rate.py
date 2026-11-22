@@ -228,7 +228,7 @@ def esdf_scene(recon, K, S, trajs, keep=None):
     if keep is not None:                    # 시각화용 (viz_collision_esdf.py): 격자와 프레임별 상태
         keep.update(occ=occ, free=free, esdf=esdf, lo=lo, vox=vox, r=r, cls={})
     for arm, name, poses in trajs:
-        Tp = len(poses); cs = cd = unk = fr = 0; cs_m = []; cls = []
+        Tp = len(poses); cs = cd = unk = fr = 0; cs_m = []; unk_m = []; cls = []
         for f in range(Tp):
             c = poses[f][:3, 3]; k = np.floor((c - lo) / vox).astype(int); ing = bool(((k >= 0) & (k < dims)).all())
             s_hit = ing and esdf[tuple(k)] < r
@@ -240,9 +240,10 @@ def esdf_scene(recon, K, S, trajs, keep=None):
                 if ing and free[tuple(k)]:
                     fr += 1
                 else:
-                    unk += 1
+                    unk += 1; unk_m.append(f)
             cs_m.append(s_hit or d_hit)
-        nc = sum(cs_m); _cf = {"coll_frames": " ".join(str(i) for i, h in enumerate(cs_m) if h)} if getattr(ARGS, "frames_col", False) else {}   # [R818]
+        nc = sum(cs_m); _cf = {"coll_frames": " ".join(str(i) for i, h in enumerate(cs_m) if h),
+                               "unk_frames": " ".join(map(str, unk_m))} if getattr(ARGS, "frames_col", False) else {}   # [R818] · [R1107] unknown (관측 안 된 곳 = 벽·바닥 속 / 장면 밖) 프레임도
         if keep is not None:
             keep["cls"][(arm, name)] = cls
         out.append({"arm": arm, "entry": name, **_cf, "coll_any": float(nc > 0), "coll_frac": nc / Tp, "coll_static_frac": cs / Tp,
@@ -356,7 +357,7 @@ def esdf_scene_r803(recon, K, S, trajs, video):
             occ, esdf, free, trees, sub_cov = grid(aid)
         except Exception as e:  # noqa: BLE001 — 앵커 mask 를 못 찾으면 그 entry 만 빠진다
             out.append({"arm": arm, "entry": name, "error": f"r803 {type(e).__name__}: {str(e)[:60]}"}); continue
-        Tp = len(poses); cs = cd = unk = fr = 0; cs_m = []
+        Tp = len(poses); cs = cd = unk = fr = 0; cs_m = []; unk_m = []
         for f in range(Tp):
             c = poses[f][:3, 3]; k = np.floor((c - lo) / vox).astype(int); ing = bool(((k >= 0) & (k < dims)).all())
             s_hit = ing and esdf[tuple(k)] < r
@@ -367,9 +368,10 @@ def esdf_scene_r803(recon, K, S, trajs, video):
                 if ing and free[tuple(k)]:
                     fr += 1
                 else:
-                    unk += 1
+                    unk += 1; unk_m.append(f)
             cs_m.append(s_hit or d_hit)
-        nc = sum(cs_m); _cf = {"coll_frames": " ".join(str(i) for i, h in enumerate(cs_m) if h)} if getattr(ARGS, "frames_col", False) else {}   # [R818]
+        nc = sum(cs_m); _cf = {"coll_frames": " ".join(str(i) for i, h in enumerate(cs_m) if h),
+                               "unk_frames": " ".join(map(str, unk_m))} if getattr(ARGS, "frames_col", False) else {}   # [R818] · [R1107] unknown (관측 안 된 곳 = 벽·바닥 속 / 장면 밖) 프레임도
         out.append({"arm": arm, "entry": name, **_cf, "coll_any": float(nc > 0), "coll_frac": nc / Tp, "coll_static_frac": cs / Tp,
                     "coll_dyn_frac": cd / Tp, "unk_frac": unk / Tp, "unk_any": float(unk > 0), "free_frac": fr / Tp,
                     "coll_or_unk_any": float(nc + unk > 0), "vox": vox / S, "n_vox": int(np.prod(dims)),
@@ -614,7 +616,7 @@ def esdf_scene_cached(video, items):
             occ, esdf, free, trees, sub_cov = grid(aid)
         except Exception as e:  # noqa: BLE001
             out.append({"arm": arm, "entry": name, "error": f"r803 {type(e).__name__}: {str(e)[:60]}" if not str(e).startswith("r803") else str(e)}); continue
-        Tp = len(poses); cs = cd = unk = fr = 0; cs_m = []
+        Tp = len(poses); cs = cd = unk = fr = 0; cs_m = []; unk_m = []
         for f in range(Tp):
             cc = poses[f][:3, 3]; k = np.floor((cc - lo) / vox).astype(int); ing = bool(((k >= 0) & (k < dims)).all())
             s_hit = ing and esdf[tuple(k)] < r
@@ -625,9 +627,10 @@ def esdf_scene_cached(video, items):
                 if ing and free[tuple(k)]:
                     fr += 1
                 else:
-                    unk += 1
+                    unk += 1; unk_m.append(f)
             cs_m.append(s_hit or d_hit)
-        nc = sum(cs_m); _cf = {"coll_frames": " ".join(str(i) for i, h in enumerate(cs_m) if h)} if getattr(ARGS, "frames_col", False) else {}   # [R818]
+        nc = sum(cs_m); _cf = {"coll_frames": " ".join(str(i) for i, h in enumerate(cs_m) if h),
+                               "unk_frames": " ".join(map(str, unk_m))} if getattr(ARGS, "frames_col", False) else {}   # [R818] · [R1107] unknown (관측 안 된 곳 = 벽·바닥 속 / 장면 밖) 프레임도
         row = {"arm": arm, "entry": name, **_cf, "coll_any": float(nc > 0), "coll_frac": nc / Tp, "coll_static_frac": cs / Tp,
                "coll_dyn_frac": cd / Tp, "unk_frac": unk / Tp, "unk_any": float(unk > 0), "free_frac": fr / Tp,
                "coll_or_unk_any": float(nc + unk > 0), "vox": vox / S, "n_vox": int(np.prod(dims)),
@@ -745,14 +748,14 @@ def write_outputs(args, rows, arms):
     if args.method == "esdf" and (args.all_static or args.exclude_subject):
         keys += ["anchor", "subj_frame_cov"]
     if args.frames_col and args.method in ("esdf", "knn"):   # [R818] 충돌 프레임 번호 (공백 구분)
-        keys += ["coll_frames"]
+        keys += ["coll_frames"] + (["unk_frames"] if args.method == "esdf" else [])   # [R1107] esdf 는 unknown 프레임도
     with open(osp.join(args.out, "per_entry.csv"), "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=["arm", "entry", *keys, "error"]); w.writeheader(); w.writerows(rows)
     summ = {}
     for label in ["GT"] + [a for a, _ in arms]:
         R = [r for r in rows if r["arm"] == label and "error" not in r]
         summ[label] = {"n": len(R), "n_error": sum(1 for r in rows if r["arm"] == label and "error" in r),
-                       **{k: float(np.mean([r[k] for r in R])) if R else float("nan") for k in keys if k not in ("anchor", "coll_frames")}}   # [R818] coll_frames 는 문자열
+                       **{k: float(np.mean([r[k] for r in R])) if R else float("nan") for k in keys if k not in ("anchor", "coll_frames", "unk_frames")}}   # [R818] coll_frames 는 문자열
         print(label, json.dumps(summ[label]), flush=True)
     json.dump(summ, open(osp.join(args.out, "summary.json"), "w"), indent=1)
 

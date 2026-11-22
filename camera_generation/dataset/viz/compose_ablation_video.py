@@ -1,7 +1,7 @@
 """이 코드가 답하는 질문: token ablation (T · T+S · T+S+G) · collision guidance ablation (Ours vs Ours + J3) 결과를 논문 figure 와 같은 틀의 영상으로 보이면?
 
 R1107 (사용자 11-22 "ablation 영상은 이런 형식으로 틀 짜줘" — figure 두 장 형식).
-  layout token    : 위 = 따옴표 문장 (동작 구절 금색) · 칸 (T · T+S · T+S+G) 을 가로로, 칸마다 위 = 점군 + 생성 카메라 애니메이션 · 아래 = depth warp (테두리) · 제목 "(a) Subject token ✗, Scene token ✗", 왼쪽 줄 설명
+  layout token    : 위 = 따옴표 문장 (동작 구절 금색) · 아래로 줄마다 [점군 + 생성 카메라 애니메이션 | depth warp 영상 (테두리)] + 칸 설명 + 줄 제목 "(a) Subject token ✗, Scene token ✗" · 화면 1920x1080 가운데 (옆 여백)
   layout guidance : 위 = 문장 · 칸마다 위 = 애니메이션 (zoom_box 를 주면 점선 상자 + 아래 영상으로 잇는 점선) · 아래 = depth warp 영상 (테두리) · 칸 제목 "(a) Without ..."
 부품은 compose_compare_video (글꼴 · 금색 강조 · load_frames · dashed_rect) 를 그대로 쓴다. ✗ · ✔ 는 글꼴에 없어서 선으로 그린다.
 설정 JSON: {"layout", "out", "fps", "text", "highlights", "hold_end_s", "events": [{t, hold_s, marks: {칸: collision|good}}], "arms": [{"title", "anim", "anim_crop"?, "warp", "warp_glob"?, "border": "red"|"green", "zoom_box"?}]}
@@ -39,7 +39,7 @@ def auto_crop(frames, asp, pad=0.04):
 def load_anim(a, size):
     import imageio.v2 as iio
     ims = [Image.fromarray(f[..., :3]) for f in iio.mimread(a["anim"], memtest=False)]
-    c = a.get("anim_crop") or auto_crop(ims, size[0] / size[1])
+    c = a.get("anim_crop") or auto_crop(ims, size[0] / size[1]); a["_crop"] = c
     return [im.crop((int(c[0] * im.width), int(c[1] * im.height), int(c[2] * im.width), int(c[3] * im.height))).resize(size, Image.LANCZOS) for im in ims]
 
 
@@ -101,51 +101,72 @@ def wrap_title(d, text, maxw, sz):
 
 
 def compose(cfg):
-    """[11-22 사용자 "token 영상도 가로가 길게"] token · guidance 모두 칸 (arm) 을 가로로: 칸마다 위 = 애니메이션 · 아래 = depth warp (테두리) · 그 아래 제목.
-    token 은 왼쪽에 줄 설명 (SOTA 비교 영상과 같은 자리). events = [{t, hold_s?, marks: {칸 번호: "collision"|"good"|{type, text}}}] — 그 프레임에서 멈추고 표시."""
+    """token = 줄 (T · T+S · T+S+G) 을 세로로, 줄마다 [애니메이션 | depth warp (테두리)] + 칸 설명 + 줄 제목 (figure 와 같은 배치).
+    guidance = 칸 (Ours · Ours + J3) 을 가로로, 칸마다 위 = 애니메이션 · 아래 = depth warp · 제목.
+    canvas [W, H] 를 주면 내용 비율 그대로 그 화면에 맞춰 줄이고 가운데 (옆은 흰 여백) — [11-22 사용자 "token 은 새로 배치, 화면만 가로로 키워 옆에 공간"] token 기본 1920x1080.
+    events = [{t, hold_s?, marks: {칸 번호: "collision"|"good"|{type, text}}}] — 그 프레임에서 멈추고 표시."""
     lay = cfg.get("layout", "token"); arms = cfg["arms"]; fps = cfg.get("fps", 10); n_arm = len(arms)
+    tmp = ImageDraw.Draw(Image.new("RGB", (8, 8)))
     if lay == "token":
-        CW, AH, VH, GAP, LX = 500, 300, 282, 36, 300
+        AW, AH, VW, VH, GAP, TS = 480, 300, 512, 288, 40, cfg.get("title_size", 40)
+        W = 120 + AW + GAP + VW + 120; TH = cfg.get("text_h", 185); RH = AH + 80 + 70   # [11-22 사용자 "문장과 첫 영상 사이 조금 넓혀"] 150 → 185
+        H = TH + RH * n_arm + 20
+        slots = [dict(a=(120, TH + RH * k), v=(120 + AW + GAP, TH + RH * k + (AH - VH) // 2)) for k in range(n_arm)]
+        canvas = cfg.get("canvas", [1920, 1080])
     else:
-        CW, AH, VH, GAP, LX = 720, 420, 405, 60, 60
-    TS = cfg.get("title_size", 36 if lay == "token" else 40)
-    W = LX + CW * n_arm + GAP * (n_arm - 1) + 50; W += W % 2; TH = cfg.get("text_h", 185 if lay == "token" else 190)   # [11-22 사용자 "token 문장과 첫 영상 사이 조금 넓혀"] 150 → 185
-    tmp = ImageDraw.Draw(Image.new("RGB", (8, 8))); tl = [wrap_title(tmp, a["title"], CW + GAP - 10, TS) for a in arms]; nl = max(len(x) for x in tl)
-    AY = TH; VY = AY + AH + 40; H = VY + VH + 30 + int(TS * 1.3) * nl + 20; H += H % 2
-    anims = [load_anim(a, (CW, AH)) for a in arms]; warps = [load_warp(a, (CW, VH)) for a in arms]
-    cols = [LX + i * (CW + GAP) for i in range(n_arm)]
+        AW, AH, GAP, TS = 720, 420, 60, cfg.get("title_size", 40); VW, VH = AW, 405
+        W = 60 + AW * n_arm + GAP * (n_arm - 1) + 60; TH = cfg.get("text_h", 190)
+        tl = [wrap_title(tmp, a["title"], AW + GAP - 10, TS) for a in arms]; nl = max(len(x) for x in tl)
+        H = TH + AH + 70 + VH + 30 + int(TS * 1.3) * nl + 20
+        slots = [dict(a=(60 + k * (AW + GAP), TH), v=(60 + k * (AW + GAP), TH + AH + 70)) for k in range(n_arm)]
+        canvas = cfg.get("canvas")
+    W += W % 2; H += H % 2
+    anims = [load_anim(a, (AW, AH)) for a in arms]; warps = [load_warp(a, (VW, VH)) for a in arms]
     n = min(min(len(x) for x in anims), min(len(x) for x in warps)); out = []
     base = Image.new("RGB", (W, H), (255, 255, 255)); bd = ImageDraw.Draw(base)
-    ccv.draw_rich(bd, cfg["text"], cfg.get("highlights"), (60, 12, W - 60, TH - 12), cfg.get("text_size", 36))
-    if lay == "token":
-        ccv.centered(bd, "Generated camera\ntrajectory overlaid\nwith 4D scene", LX // 2 - 10, AY + AH // 2, 26)
-        ccv.centered(bd, "Rendered video with\ngenerated camera\ntrajectory", LX // 2 - 10, VY + VH // 2, 26)
-    for c, ls in zip(cols, tl):
-        for j, ln in enumerate(ls):
-            title(bd, ln, c + CW // 2, VY + VH + 30 + int(TS * 1.3) * j + TS // 2, TS)
+    ccv.draw_rich(bd, cfg["text"], cfg.get("highlights"), (60, 12, W - 60, TH - 12), cfg.get("text_size", 38))
+    for a, sl in zip(arms, slots):
+        (ax, ay), (vx, vy) = sl["a"], sl["v"]
+        if lay == "token":
+            ccv.centered(bd, CAP_ANIM, ax + AW // 2, ay + AH + 38, 24); ccv.centered(bd, CAP_WARP, vx + VW // 2, ay + AH + 38, 24)
+            title(bd, a["title"], W // 2, ay + AH + 108, TS)
+        else:
+            for j, ln in enumerate(wrap_title(bd, a["title"], AW + GAP - 10, TS)):
+                title(bd, ln, vx + VW // 2, vy + VH + 30 + int(TS * 1.3) * j + TS // 2, TS)
+
+    def fit(im):
+        if not canvas:
+            return np.asarray(im)
+        cw, ch = canvas; sc = min(cw / W, ch / H); w2, h2 = int(round(W * sc)) // 2 * 2, int(round(H * sc)) // 2 * 2
+        bg = Image.new("RGB", (cw, ch), (255, 255, 255)); bg.paste(im.resize((w2, h2), Image.LANCZOS), ((cw - w2) // 2, (ch - h2) // 2)); return np.asarray(bg)
 
     def frame(t, marks=None):
         im = base.copy(); d = ImageDraw.Draw(im)
-        for i, (a, c) in enumerate(zip(arms, cols)):
-            col = RED if a.get("border", "red") == "red" else GREEN
-            im.paste(anims[i][t], (c, AY)); im.paste(warps[i][t], (c, VY)); border(d, (c, VY, c + CW, VY + VH), col)
+        for i, (a, sl) in enumerate(zip(arms, slots)):
+            (ax, ay), (vx, vy) = sl["a"], sl["v"]; col = RED if a.get("border", "red") == "red" else GREEN
+            im.paste(anims[i][t], (ax, ay)); im.paste(warps[i][t], (vx, vy)); border(d, (vx, vy, vx + VW, vy + VH), col)
             zb = a.get("zoom_box")
             if zb:
-                r = (c + zb[0] * CW, AY + zb[1] * AH, c + zb[2] * CW, AY + zb[3] * AH); ccv.dashed_rect(d, r, color=col, w=4)
-                for (px, py), (qx, qy) in (((r[0], r[3]), (c, VY)), ((r[2], r[3]), (c + CW, VY))):
+                r = (ax + zb[0] * AW, ay + zb[1] * AH, ax + zb[2] * AW, ay + zb[3] * AH); ccv.dashed_rect(d, r, color=col, w=4)
+                for (px, py), (qx, qy) in (((r[0], r[3]), (vx, vy)), ((r[2], r[3]), (vx + VW, vy))):
                     L = max(1, int(np.hypot(qx - px, qy - py) // 16))
                     for k in range(0, L, 2):
                         d.line([(px + (qx - px) * k / L, py + (qy - py) * k / L), (px + (qx - px) * min(1, (k + 1) / L), py + (qy - py) * min(1, (k + 1) / L))], fill=col, width=4)
         for ai, m in (marks or {}).items():   # [R1107] 사건 표시 — compose_compare_video 와 같은 모양 (빨간 점선 · 초록 실선 + 아래 글자 띠)
-            m = {"type": m} if isinstance(m, str) else m; kind = m.get("type", "collision"); c = cols[int(ai)]
+            m = {"type": m} if isinstance(m, str) else m; kind = m.get("type", "collision"); (ax, ay), (vx, vy) = slots[int(ai)]["a"], slots[int(ai)]["v"]
             txt = m.get("text") or {"collision": "Collision", "lost": "Subject out of frame", "good": "No collision"}[kind]
             colr = (20, 170, 60) if kind == "good" else (230, 20, 20); fT = ccv.font(28)
-            for y0, hh in ((AY, AH), (VY, VH)):
-                r = (c - 9, y0 - 9, c + CW + 8, y0 + hh + 8)
+            bu = m.get("box_uv")   # [11-22 사용자 "충돌할 때 scene overlay 에서 충돌하는 부분에 박스"] 애니메이션 원본 프레임 정규화 [u0,v0,u1,v1] → crop · 칸 좌표
+            for x0, y0, ww, hh in (((ax, ay, AW, AH),) if not bu else ()) + ((vx, vy, VW, VH),):
+                r = (x0 - 9, y0 - 9, x0 + ww + 8, y0 + hh + 8)
                 (d.rectangle(r, outline=colr, width=6) if kind == "good" else ccv.dashed_rect(d, r, color=colr, w=6, dash=16))
-            tw = d.textlength(txt, font=fT); bx = (c + (CW - tw) / 2 - 10, VY + VH - 50, c + (CW + tw) / 2 + 10, VY + VH - 10)
+            if bu:
+                c = arms[int(ai)]["_crop"]; mx = lambda u: ax + (u - c[0]) / (c[2] - c[0]) * AW; my = lambda v: ay + (v - c[1]) / (c[3] - c[1]) * AH
+                r = (max(ax, mx(bu[0])), max(ay, my(bu[1])), min(ax + AW, mx(bu[2])), min(ay + AH, my(bu[3])))
+                (d.rectangle(r, outline=colr, width=5) if kind == "good" else ccv.dashed_rect(d, r, color=colr, w=5, dash=12))
+            tw = d.textlength(txt, font=fT); bx = (vx + (VW - tw) / 2 - 10, vy + VH - 50, vx + (VW + tw) / 2 + 10, vy + VH - 10)
             d.rectangle(bx, fill=colr); d.text((bx[0] + 10, bx[1] + 4), txt, fill=(255, 255, 255), font=fT)
-        return np.asarray(im)
+        return fit(im)
     for t in range(n):
         out.append(frame(t))
         ev = [e for e in cfg.get("events") or [] if int(e["t"]) == t]
@@ -160,7 +181,7 @@ def compose(cfg):
     iio.mimwrite(cfg["out"], out, fps=fps, quality=8, macro_block_size=1)
     if cfg.get("still"):
         Image.fromarray(out[cfg.get("still_frame", -1)]).save(cfg["still"])
-    print("→", cfg["out"], f"{W}x{H}", len(out), "frames", len(cfg.get("events") or []), "events")
+    print("→", cfg["out"], f"{out[0].shape[1]}x{out[0].shape[0]}", len(out), "frames", len(cfg.get("events") or []), "events")
 
 
 if __name__ == "__main__":

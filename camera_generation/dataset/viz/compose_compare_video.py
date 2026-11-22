@@ -153,7 +153,7 @@ def compose(cfg):
                     colr = {"collision": (230, 20, 20), "lost": (230, 20, 20), "good": (20, 170, 60)}[kind]   # [11-21 사용자] subject out of frame 도 빨강
                     for y0 in ((y_fig, y_vid) if m.get("both", True) else (y_vid,)):
                         r = (c - 2, y0 - 2, c + pw + 1, y0 + ph + 1)   # [11-21] 칸 경계 (영상 검은 테두리 위) 에 딱 맞춤
-                        (md.rectangle(r, outline=colr, width=5) if kind == "good" else dashed_rect(md, r, color=colr, w=5, dash=14))
+                        (md.rectangle(r, outline=colr, width=5) if kind == "good" and not cfg.get("good_dashed") else dashed_rect(md, r, color=colr, w=5, dash=14))   # [11-22] good_dashed = 초록도 점선
                     tw = md.textlength(txt, font=fT); bx = (c + (pw - tw) / 2 - 8, y_vid + ph - 40, c + (pw + tw) / 2 + 8, y_vid + ph - 8)
                     md.rectangle(bx, fill=colr); md.text((bx[0] + 8, bx[1] + 3), txt, fill=(255, 255, 255), font=fT)
             frames += [np.asarray(mk)] * hold

@@ -144,8 +144,7 @@ def compose(cfg):
         im = base.copy(); d = ImageDraw.Draw(im)
         for i, (a, sl) in enumerate(zip(arms, slots)):
             (ax, ay), (vx, vy) = sl["a"], sl["v"]; col = RED if a.get("border", "red") == "red" else GREEN
-            im.paste(anims[i][t], (ax, ay)); im.paste(warps[i][t], (vx, vy))
-            (ccv.dashed_rect(d, (vx - 5, vy - 5, vx + VW + 4, vy + VH + 4), color=col, w=5, dash=14) if cfg.get("box_dashed") else border(d, (vx, vy, vx + VW, vy + VH), col))   # [11-22] box_dashed = 렌더 칸 테두리도 점선
+            im.paste(anims[i][t], (ax, ay)); im.paste(warps[i][t], (vx, vy)); border(d, (vx, vy, vx + VW, vy + VH), col)
             zb = a.get("zoom_box")
             if zb:
                 r = (ax + zb[0] * AW, ay + zb[1] * AH, ax + zb[2] * AW, ay + zb[3] * AH); ccv.dashed_rect(d, r, color=col, w=4)

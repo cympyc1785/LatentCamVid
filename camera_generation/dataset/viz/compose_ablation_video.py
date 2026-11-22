@@ -175,7 +175,8 @@ def compose(cfg):
             for e in ev:
                 mk.update(e["marks"])
             out += [frame(t, mk)] * int(round(max(e.get("hold_s", 3.0) for e in ev) * fps))
-    out += [frame(n - 1)] * int(round(cfg.get("hold_end_s", 1.0) * fps))
+    if not any(int(e["t"]) == n - 1 for e in cfg.get("events") or []):   # 마지막 프레임 사건이면 표시된 채로 끝낸다 (표시 없는 정지 화면으로 돌아가지 않게)
+        out += [frame(n - 1)] * int(round(cfg.get("hold_end_s", 1.0) * fps))
     import imageio.v2 as iio
     os.makedirs(os.path.dirname(cfg["out"]) or ".", exist_ok=True)
     iio.mimwrite(cfg["out"], out, fps=fps, quality=8, macro_block_size=1)

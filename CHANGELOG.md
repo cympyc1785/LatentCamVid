@@ -18,7 +18,7 @@
 - `compose_compare_video`: 사건 멈춤 기본 3 초 (`hold_s=3.0`), 아래 영상 줄의 칸 사이 간격 전체를 검게 채워 흰 틈 제거, 사건 표시 `text` 로 임의 문구 (예 E.T. "Out of the scene") (R1098).
 
 ### Added
-- `viz/compose_ablation_video.py` (R1107): token ablation (T · T+S · T+S+G 세 줄) · collision guidance ablation (Ours vs Ours + J3 두 칸) 을 논문 figure 와 같은 틀 (위 문장 금색 강조 · 점군 + 생성 카메라 애니메이션 · depth warp 영상 빨강/초록 테두리 · (a)(b)(c) 제목, ✔✗ 는 선으로) 의 영상으로 조립. 부품은 compose_compare_video 재사용.
+- `viz/compose_ablation_video.py` (R1107): token ablation (T · T+S · T+S+G 세 줄) · collision guidance ablation (Ours vs Ours + J3 두 칸) 을 논문 figure 와 같은 틀 (위 문장 금색 강조 · 점군 + 생성 카메라 애니메이션 · depth warp 영상 빨강/초록 테두리 · (a)(b)(c) 제목, ✔✗ 는 선으로) 의 영상으로 조립. 부품은 compose_compare_video 재사용. token 도 칸을 가로로 (왼쪽 줄 설명), `events` = 그 프레임에서 3 초 멈추고 Collision (빨간 점선) · No collision (초록) 표시 (충돌 프레임 = pred_collision_rate --frames_col).
 - `viz/render_pred_depth_warp.py --save_frames 0,24,48` (R1106): 지정 프레임의 source · 열별 depth warp 렌더를 라벨·테두리 없이 원본 해상도 PNG 로 `<out>/<entry>__frames/` 에 저장 (figure 용, R1081 `_fNN.png` 이름 규칙). 빈 값 = 예전과 같음.
 - `viz/compose_compare_video.py` 사건 표시 (R1098): 설정 `events` [{t, hold, marks: {칸: collision|lost|good}}] 프레임에서 멈추고 빨간 점선 (충돌 = 카메라가 벽 속·옆방이고 렌더가 막힌 프레임 · subject 놓침) · 초록 실선 (subject 잡음) + 글자. `--auto_events` = TRUMANS picked 에서 mesh 충돌 (SOTA 표와 같은 판정) · OBB 화면 안 비율로 자동.
 - `viz/viser_cloud.py --scene_json <json> --scene_label` (R1097): 장면마다 인자 묶음 (--out · --eval_dir · --entry · --cloud_source …) 이 다른 여러 장면을 한 포트의 scene 드롭다운으로 전환 (고르면 그 인자로 재기동). `--video_list` 는 예전 그대로.

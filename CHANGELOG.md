@@ -42,6 +42,7 @@
 - `pipelines/gdv54/run.py --arm gdclip`: R1032 GenDoP 영상 + CLIP 공동학습 ckpt 평가 (R1032_E2E 프레임 입력, env GDCLIP_CK 로 ckpt 바꿈), 기본 arm 그대로.
 
 ### Fixed
+- `viz/viser_cloud.py --eval_dir` (R1106): evsrc 매니페스트 eval 폴더 (test/ 가 비어 있는 gj3_J3_* 등) 의 pred·ref·caption 을 못 읽어 그 arm 이 빠지던 것 — evsrc.path 로 찾는다 (매니페스트 없으면 예전 경로 그대로).
 - `pipelines/gdv54/run.py` 표: GenDoP+CLIP ep50 (GDCLIP_TAG 없음) 의 SiF visible 이 '-' — inview job 이 arm 이름 (gdclip) 으로 저장하는데 표는 GenDoP_video_clipft 라벨을 찾았다. 라벨 행이 없을 때만 arm 이름으로 읽는다 (R1084). 다른 arm 은 그대로.
 - `pipelines/gdv54/run.py --arm gdclip` + `GDCLIP_TAG`: 표 단계가 tag 판 CLaTr-Tag (`tag__gdclip_<tag>_v6`) 대신 이름 없는 판을 읽어 0, SiF visible 은 `<work>/v6/inview/rows.csv` 를 안 읽어 비던 것 (R1059). GDCLIP_TAG 미지정이면 예전 그대로.
 - `viz/render_pred_depth_warp.py`: evsrc 매니페스트 eval 폴더 (symlink 없이 묶인 `test/` 가 빈 폴더, 예 `tmp/gj3/eval/gj3_*`) 에서 pred 를 못 찾아 assert 로 죽던 것 → 파일 경로를 `scripts/eval/evsrc.path`·`names` 로 (매니페스트가 없으면 예전 `test/<name>` 그대로) (R1070).

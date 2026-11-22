@@ -472,6 +472,21 @@ def load_bundle(bundle_root: str, presets=(), arms=(), variant_filter=(), cx_rec
     return motions
 
 
+def _evsrc_path(folder, entry, kind, own):
+    """[R1106] evsrc 매니페스트 eval 폴더 (test/ 가 비어 있음, 예 gj3_J3_v6_ms1) 도 읽게 — 매니페스트 없거나 import 실패면 예전 경로 그대로."""
+    if path.isfile(own) or not path.isfile(path.join(folder, "evsrc.json")):
+        return own
+    try:
+        import sys as _sys                                                     # noqa: PLC0415
+        _p = path.join(path.dirname(path.dirname(path.dirname(path.abspath(__file__)))), "latentcam", "scripts", "eval")
+        if _p not in _sys.path:
+            _sys.path.insert(0, _p)
+        import evsrc                                                           # noqa: PLC0415
+        return evsrc.path(folder, entry, kind)
+    except Exception:   # noqa: BLE001
+        return own
+
+
 def load_eval_dirs(specs, entry: str, cx_recon=None, anchor: str = "dyn_0"):
     """latentcam eval 폴더들 -> `load_bundle` 과 같은 모양 [(label, c2w (F,4,4), row)].
 
@@ -487,14 +502,14 @@ def load_eval_dirs(specs, entry: str, cx_recon=None, anchor: str = "dyn_0"):
         label, folder = spec.split("=", 1) if "=" in spec else (path.basename(spec.rstrip("/")), spec)
         test = path.join(folder, "test")
         cap = {}
-        cap_path = path.join(test, f"{entry}_caption.json")
+        cap_path = _evsrc_path(folder, entry, "caption", path.join(test, f"{entry}_caption.json"))
         if path.isfile(cap_path):
             with open(cap_path, encoding="utf-8") as file:
                 cap = {"prompt_camera_with_scene_video": {"concise": str(next(iter(json.load(file).values()), ""))}}
         files = ([("gt", f"{entry}_transforms_ref.json")] if k == 0 else []) + \
             [(label, f"{entry}_transforms_pred.json")]
         for arm, name in files:
-            fpath = path.join(test, name)
+            fpath = _evsrc_path(folder, entry, "ref" if arm == "gt" and k == 0 and name.endswith("_ref.json") else "pred", path.join(test, name))
             if not path.isfile(fpath):
                 print(f"[eval_dir] 없음: {fpath}")
                 continue

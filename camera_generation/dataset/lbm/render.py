@@ -403,7 +403,7 @@ def open_renderer(args, out_root: str, graph: dict = None, want_recon: bool = Tr
                bool(getattr(args, "allow_no_seg", False)),
                scale_key, int(getattr(args, "dyn_erode", 0) or 0), float(getattr(args, "dyn_edge_ratio", 0) or 0),
                float(getattr(args, "static_edge_ratio", 0) or 0), int(getattr(args, "static_edge_band", 0) or 0),
-               getattr(args, "dyn_mask_dir", None))
+               getattr(args, "dyn_mask_dir", None), float(getattr(args, "border_trim", 0) or 0))
         hit = _CLOUD_CACHE.get(key)
         if hit is not None and (hit["recon"] is not None or not want_recon):
             # 렌더러는 **새로** 만든다 — `subject_mask` 가 이전 호출에서 새어 오면 안 된다.
@@ -450,6 +450,15 @@ def open_renderer(args, out_root: str, graph: dict = None, want_recon: bool = Tr
         k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * er + 1, 2 * er + 1))
         dm = np.asarray(recon["dynamic_mask"])
         rc = dict(recon); rc["dynamic_mask"] = np.stack([cv2.erode(m.astype(np.uint8), k) for m in dm]).astype(dm.dtype)
+    bt = float(getattr(args, "border_trim", 0) or 0)
+    if bt > 0:   # [R1113] 사용자 11-22 "airplane 테두리 검은 띠가 scene 에 남아" — 화면 가장자리 bt (높이·너비 비율) 띠의 static·dynamic 점을 버린다. 기본 0 = 예전.
+        rc = dict(rc); dm = np.asarray(rc["dynamic_mask"]).copy(); sm = np.asarray(rc["static_mask"]).copy(); H, W = dm.shape[1:3]
+        bh, bw = max(1, int(np.ceil(bt * H))), max(1, int(np.ceil(bt * W)))
+        for m in (dm, sm):
+            m[:, :bh] = False; m[:, H - bh:] = False; m[:, :, :bw] = False; m[:, :, W - bw:] = False
+        rc["dynamic_mask"] = dm; rc["static_mask"] = sm
+        if "sky_mask" in rc and rc["sky_mask"] is not None:   # sky 는 preprocess 가 다시 합치므로 띠 안은 sky 에서도 뺀다
+            sk = np.asarray(rc["sky_mask"]).copy(); sk[:, :bh] = False; sk[:, H - bh:] = False; sk[:, :, :bw] = False; sk[:, :, W - bw:] = False; rc["sky_mask"] = sk
     edr = float(getattr(args, "dyn_edge_ratio", 0) or 0)
     sedr = float(getattr(args, "static_edge_ratio", 0) or 0)
     if edr > 0 or sedr > 0:   # [R977] 5x5 깊이 max/min 비가 기준을 넘는 픽셀 (깊이 경계의 flying pixel) 을 버린다. 기본 0 = 예전.

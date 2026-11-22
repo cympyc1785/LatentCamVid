@@ -824,6 +824,7 @@ def main():
     parser.add_argument("--dyn_edge_ratio", default=0.0, type=float)
     parser.add_argument("--static_edge_ratio", default=0.0, type=float)
     parser.add_argument("--static_edge_band", default=0, type=int)
+    parser.add_argument("--border_trim", default=0.0, type=float)   # [R1113] 화면 가장자리 띠 (높이·너비 비율) 점 제거 — 검은 테두리 (letterbox) 영상. 기본 0 = 예전
     parser.add_argument("--device", default="cuda")   # [R990] memory cloud 를 구울 장치 (GPU 가 꽉 찼으면 cpu)
     parser.add_argument("--dyn_mask_dir", default=None)   # [R988] memory cloud 의 dynamic mask 폴더 (예 dynamic_mask_r988, 기본 None = 예전)
     args = parser.parse_args()

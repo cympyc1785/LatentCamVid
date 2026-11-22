@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Changed
+- `lbm/render.py` · `viz/viser_cloud.py`: `--border_trim` (화면 가장자리 띠 = 높이·너비 비율의 static·dynamic·sky 점 제거, 검은 테두리 영상용, 기본 0 = 예전 그대로) (R1113).
 - `viz/compose_compare_video.py`: 설정 `good_dashed` (true 면 사건 표시 때 초록 테두리도 점선, 기본 = 예전처럼 초록 실선) (R1112).
 - `viz/compose_ablation_video.py`: 설정 `box_dashed` (true 면 사건 표시 때만 초록도 점선 — 장면 칸 `box_uv` 상자 · 렌더 칸 테두리; 평소 테두리는 실선 그대로, 기본 = 예전처럼 초록 실선) (R1112).
 - `eval/pred_collision_rate.py --frames_col` (R1107): esdf 는 `unk_frames` (관측 안 된 곳 = 벽·바닥 속 / 장면 밖 프레임 번호) 열도 쓴다. --frames_col 을 안 주면 예전과 같은 열.

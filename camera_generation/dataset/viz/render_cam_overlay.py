@@ -131,10 +131,12 @@ def run(job, a, torch):
             L += [(ln, OBB_C, 2) for ln in obb_lines(tr[f], ax[f])]
         for lab, P in cams.items():
             idx = sorted(set(range(0, t + 1, int(job.get("stride", a.stride)))) | {t})
+            cc = (job.get("cam_colors") or {}).get(lab)   # [R1119] 궤적마다 단색 (예 seed 별 R·G·B) — 없으면 예전 그라데이션
+            col = (lambda i: np.array(cc, float)) if cc else gc
             for i in range(t):
-                L.append(((P[i, :3, 3], P[i + 1, :3, 3]), gc(i), int(job.get("line_w", 3))))
+                L.append(((P[i, :3, 3], P[i + 1, :3, 3]), col(i), int(job.get("line_w", 3))))
             for i in idx:
-                L += [(ln, gc(i), int(job.get("line_w", 3))) for ln in frustum_lines(P[i], Ks, Wc, Hc, size, job.get("frustum_vfov", a.frustum_vfov))]
+                L += [(ln, col(i), int(job.get("line_w", 3))) for ln in frustum_lines(P[i], Ks, Wc, Hc, size, job.get("frustum_vfov", a.frustum_vfov))]
         return draw(img, L, obs, Ko, 3)
 
     os.makedirs(os.path.dirname(job["out"]), exist_ok=True)

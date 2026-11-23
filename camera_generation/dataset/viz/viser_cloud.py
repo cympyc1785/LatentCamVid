@@ -750,6 +750,7 @@ def main():
     parser.add_argument("--pin", nargs="*", default=[], type=str)
     # pin 상한. 프러스텀이 변이당 (49/cam_stride) 개라 무제한으로 켜면 브라우저가 느려진다.
     parser.add_argument("--pin_colors", nargs="*", default=[], type=str)   # [R1119] --pin 토큰마다 'R,G,B' (같은 순서). 비우면 예전 (PIN_COLORS 순환)
+    parser.add_argument("--pin_phase", nargs="*", default=[], type=str)   # [R1119] --pin 토큰마다 'k/n' (보이는 프러스텀 중 k 번째부터 n 개마다) 또는 '-' (전부). 같은 카메라 여러 개를 번갈아 색으로
     parser.add_argument("--max_pins", default=8, type=int)
     # 점군을 빼고 카메라 선만 본다 — 떨림만 볼 때는 점군이 시야를 가리고 로딩도 느리다.
     parser.add_argument("--no_cloud", action="store_true")
@@ -1000,9 +1001,13 @@ def main():
         frames = shown_cam_frames()
         for handle, _ratio, frame in src_cams:
             handle.visible = bool(lw["src"]) and (frame < 0 or frame in frames)
-        pin_cams = [pair for pin in pins.values() for pair in pin["cams"]]
-        for handle, _ratio, frame in state["cams"] + pin_cams:
+        for handle, _ratio, frame in state["cams"]:
             handle.visible = frame < 0 or frame in frames
+        pos = {f: i for i, f in enumerate(sorted(frames))}   # [R1119] pin phase k/n = 보이는 프레임 중 k, k+n, … 번째만 (겹치는 궤적을 번갈아 색으로)
+        for pin in pins.values():
+            ph = pin.get("phase")
+            for handle, _ratio, frame in pin["cams"]:
+                handle.visible = frame < 0 or (frame in frames and (not ph or pos[frame] % ph[1] == ph[0]))
 
     def apply_src_vis():
         """소스 프러스텀 + 소스 경로선을 한 손잡이로 껐다 켠다 (`--source_on` / GUI 체크박스)."""
@@ -1315,7 +1320,7 @@ def main():
         """라벨 -> viser 노드 경로. `/` 가 계층 구분자라 라벨의 `bank/variant` 를 그대로 못 쓴다."""
         return "/pin/" + "".join(c if c.isalnum() or c in "_-" else "_" for c in label)
 
-    def add_pin(label: str, palette: bool = False, color_override=None):
+    def add_pin(label: str, palette: bool = False, color_override=None, phase=None):
         """motion 하나를 고정 색으로 그려 두고 활성 motion 이 바뀌어도 남긴다.
 
         `palette` 는 **기동 `--pin` 전용**이다. 피커 스냅샷은 "방금 그 색으로 보던 궤적이 pin
@@ -1356,7 +1361,7 @@ def main():
                   cam_scale * 0.10)
         pins[label] = {"handles": [h for h, _f in cams] + now, "now": now, "c2w": plan_c2w,
                        "cams": [(h, 1.0, f) for h, f in cams] + [(h, 1.6, -1) for h in now],
-                       "color": color, "row": row}
+                       "color": color, "row": row, "phase": phase}
         apply_cam_scale()
         apply_cam_lw()
         apply_cam_fov()
@@ -2109,7 +2114,9 @@ def main():
         for label in picked:
             ti = next(i for i, token in enumerate(args.pin) if token in label)   # [R1119] --pin_colors = --pin 토큰 순서대로 색 (없으면 예전 순환 팔레트)
             pc = args.pin_colors[ti] if ti < len(args.pin_colors) else None
-            add_pin(label, palette=True, **({"color_override": [int(x) for x in pc.split(",")]} if pc else {}))
+            pp = args.pin_phase[ti] if ti < len(args.pin_phase) else ""
+            add_pin(label, palette=True, phase=tuple(int(x) for x in pp.split("/")) if pp and pp != "-" else None,
+                    **({"color_override": [int(x) for x in pc.split(",")]} if pc else {}))
         refresh_pin_pick()
         gui_pin_info.value = pin_report()
         refresh()

@@ -131,6 +131,9 @@ def run(job, a, torch):
             L += [(ln, OBB_C, 2) for ln in obb_lines(tr[f], ax[f])]
         for lab, P in cams.items():
             idx = sorted(set(range(0, t + 1, int(job.get("stride", a.stride)))) | {t})
+            ph = (job.get("cam_phase") or {}).get(lab)   # [R1120] [k, n] = frustum 목록 중 k, k+n, … 번째만 (완전히 겹치는 궤적을 번갈아 색으로). 없으면 전부
+            if ph:
+                idx = [i for j, i in enumerate(idx) if j % int(ph[1]) == int(ph[0])]
             cc = (job.get("cam_colors") or {}).get(lab)   # [R1119] 궤적마다 단색 (예 seed 별 R·G·B) — 없으면 예전 그라데이션
             col = (lambda i: np.array(cc, float)) if cc else gc
             for i in range(t):

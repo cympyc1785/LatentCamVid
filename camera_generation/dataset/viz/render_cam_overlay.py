@@ -85,9 +85,15 @@ def draw(img, lines_cols, c2w, K, width):
 
 def run(job, a, torch):
     from lbm.render import open_renderer
-    ns = argparse.Namespace(video=job["video"], cloud_source=job.get("cloud_source", "memory"), eval_data=job["eval_data"], device="cuda", allow_empty_dynamic_mask=True)
+    ns = argparse.Namespace(video=job["video"], cloud_source=job.get("cloud_source", "memory"), eval_data=job["eval_data"], device="cuda", allow_empty_dynamic_mask=True,
+                            static_edge_ratio=float(job.get("static_edge_ratio", 0) or 0), static_edge_band=int(job.get("static_edge_band", 0) or 0))   # [R1121] job 별 깊이 경계 flying pixel 제거 (lbm.render R977, 기본 0 = 예전)
     ren, _ = open_renderer(ns, job["graph_root"], fixed_focal=True)
     pts = ren.points.float(); cols = ren.colors.float()
+    if job.get("drop_sky_color"):   # [R1121] 하늘색 점 (밝고 파랑 > 빨강+25, 빨강 > 80 — 진한 파랑·청록 물체는 남김) 을 빼서 지면 위에 뜬 하늘 줄무늬 제거. 기본 꺼짐
+        c = cols if cols.max() > 1.5 else cols * 255
+        sky = (c[:, 2] > float(job.get("sky_bmin", 150))) & (c[:, 2] > c[:, 0] + 25) & (c[:, 0] > float(job.get("sky_rmin", 80))) & (c[:, 2] >= c[:, 1] - 10)
+        keep = ~sky; print("drop_sky_color", int(sky.sum()), "/", len(sky), flush=True)
+        ren._r1121_keep = keep
     if cols.max() <= 1.0:
         cols = cols * 255
     cams = {k: load_c2w(p) for k, p in job["cams"].items()}; ref = load_c2w(job["ref"])
@@ -122,10 +128,11 @@ def run(job, a, torch):
         cw, ch = vw.get("canvas", [W, H]); H = int(round(W * ch / cw / 2)) * 2
         fyv = (H / 2) / math.tan(math.radians(vw["fov_deg"]) / 2); Ko = np.array([[fyv, 0, W / 2], [0, fyv, H / 2], [0, 0, 1]])
     gc = lambda t: C0 * (1 - t / max(1, n - 1)) + C1 * (t / max(1, n - 1))
-    pts_t = lambda t: pts[ren.visible_at(min(t, len(ren.K_src) - 1), True)]
+    _vis = (lambda t: ren.visible_at(min(t, len(ren.K_src) - 1), True) & ren._r1121_keep) if job.get("drop_sky_color") else (lambda t: ren.visible_at(min(t, len(ren.K_src) - 1), True))
+    pts_t = lambda t: pts[_vis(t)]
 
     def frame_img(t, obb_frames):
-        img, _ = splat(pts_t(t), cols[ren.visible_at(min(t, len(ren.K_src) - 1), True)], obs, Ko, H, W, a.point_px, torch)
+        img, _ = splat(pts_t(t), cols[_vis(t)], obs, Ko, H, W, a.point_px, torch)
         L = []
         for f in obb_frames:
             L += [(ln, OBB_C, 2) for ln in obb_lines(tr[f], ax[f])]

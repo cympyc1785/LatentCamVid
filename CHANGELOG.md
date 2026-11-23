@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- `viz/render_cam_overlay.py` (R1121): 작업 JSON `static_edge_ratio`·`static_edge_band` (lbm.render R977 깊이 경계 flying pixel 제거를 job 별로) · `drop_sky_color` (+`sky_rmin`·`sky_bmin`) — 밝은 하늘색 점 (파랑 > 빨강+25, 빨강 > sky_rmin) 을 빼서 지면 위에 뜬 하늘 줄무늬 제거. 전부 기본 꺼짐 = 예전 그대로.
 - `viz/render_cam_overlay.py`: 작업 JSON `cam_phase` ({라벨: [k, n]}) — 그 궤적의 frustum 을 k, k+n, … 번째만 (완전히 겹치는 궤적을 번갈아 색으로). 없으면 예전 (R1120).
 - `viz/viser_cloud.py`: `--pin_phase k/n …` — pin 마다 보이는 프러스텀 중 k 번째부터 n 개마다만 표시 (완전히 겹치는 궤적 여러 개를 번갈아 다른 색으로). 비우면 예전 (R1119).
 - `viz/viser_cloud.py`: `--pin_colors R,G,B …` — `--pin` 토큰 순서대로 pin 색 지정 (seed 별 R·G·B). 비우면 예전 순환 팔레트 (R1119).

@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- `viz/viser_cloud.py`: `--pin_colors R,G,B …` — `--pin` 토큰 순서대로 pin 색 지정 (seed 별 R·G·B). 비우면 예전 순환 팔레트 (R1119).
 - `viz/render_cam_overlay.py`: 작업 JSON `cam_colors` ({라벨: [R,G,B]}) — 있으면 그 궤적의 frustum·경로를 단색으로 (seed 별 R·G·B 비교 그림). 없으면 예전 빨강→파랑 그라데이션 (R1119).
 - `viz/compose_compare_video.py`: 사건 표시 `marks.<arm>.box_uv` (overlay 칸 비율 u0,v0,u1,v1) — 있으면 overlay 칸은 칸 전체 대신 그 부위만 좁힌 점선 상자, 렌더 칸은 그대로. mp4 · PPT 층 둘 다 (R1116, TRUMANS 충돌 arm 은 render_fig `--proj_out` 으로 충돌 프레임 카메라 위치를 투영해 채움).
 - `viz/pptx_layers.py`: 비교·ablation 영상과 같은 배치를 PowerPoint 요소로 (글자 · 금색 강조 · 테두리 · 칸별 영상 자동 재생 · 사건 표시 상자·글자 띠가 그 시각에 나타났다 사라지는 애니메이션). `build` 로 층 폴더 여러 개 → 슬라이드 덱 (python-pptx 필요) (R1114).

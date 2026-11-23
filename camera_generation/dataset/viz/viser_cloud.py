@@ -749,6 +749,7 @@ def main():
     # 로 늘리고 줄인다. 활성 motion(주황) 은 pin 과 별개로 계속 그려진다.
     parser.add_argument("--pin", nargs="*", default=[], type=str)
     # pin 상한. 프러스텀이 변이당 (49/cam_stride) 개라 무제한으로 켜면 브라우저가 느려진다.
+    parser.add_argument("--pin_colors", nargs="*", default=[], type=str)   # [R1119] --pin 토큰마다 'R,G,B' (같은 순서). 비우면 예전 (PIN_COLORS 순환)
     parser.add_argument("--max_pins", default=8, type=int)
     # 점군을 빼고 카메라 선만 본다 — 떨림만 볼 때는 점군이 시야를 가리고 로딩도 느리다.
     parser.add_argument("--no_cloud", action="store_true")
@@ -2106,7 +2107,9 @@ def main():
         picked = [m[0] for m in motions
                   if any(token in m[0] for token in args.pin)][:int(args.max_pins)]
         for label in picked:
-            add_pin(label, palette=True)
+            ti = next(i for i, token in enumerate(args.pin) if token in label)   # [R1119] --pin_colors = --pin 토큰 순서대로 색 (없으면 예전 순환 팔레트)
+            pc = args.pin_colors[ti] if ti < len(args.pin_colors) else None
+            add_pin(label, palette=True, **({"color_override": [int(x) for x in pc.split(",")]} if pc else {}))
         refresh_pin_pick()
         gui_pin_info.value = pin_report()
         refresh()

@@ -158,7 +158,10 @@ def compose(cfg):
                     c = cols[int(ai)]; kind = m.get("type", "collision"); txt = m.get("text") or {"collision": "Collision", "lost": "Subject out of frame", "good": "Subject in frame"}[kind]
                     colr = {"collision": (230, 20, 20), "lost": (230, 20, 20), "good": (20, 170, 60)}[kind]
                     for y0 in ((y_fig, y_vid) if m.get("both", True) else (y_vid,)):
-                        Ly.rect((c + 0.5, y0 + 0.5, c + pw - 0.5, y0 + ph - 0.5), outline=colr, width=5, dash=not (kind == "good" and not cfg.get("good_dashed")), t=(s0, s1))
+                        r = (c + 0.5, y0 + 0.5, c + pw - 0.5, y0 + ph - 0.5)
+                        if y0 == y_fig and m.get("box_uv"):   # [R1116] overlay 칸은 충돌 부위만 좁힌 상자 (칸 비율 u0,v0,u1,v1)
+                            u0, v0, u1, v1 = m["box_uv"]; r = (c + u0 * pw, y0 + v0 * ph, c + u1 * pw, y0 + v1 * ph)
+                        Ly.rect(r, outline=colr, width=5, dash=not (kind == "good" and not cfg.get("good_dashed")), t=(s0, s1))
                     tw = tmpd.textlength(txt, font=fT); bx = (c + (pw - tw) / 2 - 8, y_vid + ph - 40, c + (pw + tw) / 2 + 8, y_vid + ph - 8)
                     Ly.rect(bx, fill=colr, t=(s0, s1)); Ly.text(bx, txt, 24, color=(255, 255, 255), t=(s0, s1))
         Ly.save(len(idx), title=os.path.basename(os.path.dirname(os.path.abspath(cfg["out"])))); return
@@ -185,6 +188,8 @@ def compose(cfg):
                     colr = {"collision": (230, 20, 20), "lost": (230, 20, 20), "good": (20, 170, 60)}[kind]   # [11-21 사용자] subject out of frame 도 빨강
                     for y0 in ((y_fig, y_vid) if m.get("both", True) else (y_vid,)):
                         r = (c - 2, y0 - 2, c + pw + 1, y0 + ph + 1)   # [11-21] 칸 경계 (영상 검은 테두리 위) 에 딱 맞춤
+                        if y0 == y_fig and m.get("box_uv"):   # [R1116] 사용자 "overlay 에서 해당 부위에 직사각형 점선으로 좁혀서" — 칸 비율 (u0,v0,u1,v1)
+                            u0, v0, u1, v1 = m["box_uv"]; r = (c + u0 * pw, y0 + v0 * ph, c + u1 * pw, y0 + v1 * ph)
                         (md.rectangle(r, outline=colr, width=5) if kind == "good" and not cfg.get("good_dashed") else dashed_rect(md, r, color=colr, w=5, dash=14))   # [11-22] good_dashed = 초록도 점선
                     tw = md.textlength(txt, font=fT); bx = (c + (pw - tw) / 2 - 8, y_vid + ph - 40, c + (pw + tw) / 2 + 8, y_vid + ph - 8)
                     md.rectangle(bx, fill=colr); md.text((bx[0] + 8, bx[1] + 3), txt, fill=(255, 255, 255), font=fT)

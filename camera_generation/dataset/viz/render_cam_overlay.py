@@ -131,8 +131,14 @@ def run(job, a, torch):
     _vis = (lambda t: ren.visible_at(min(t, len(ren.K_src) - 1), True) & ren._r1121_keep) if job.get("drop_sky_color") else (lambda t: ren.visible_at(min(t, len(ren.K_src) - 1), True))
     pts_t = lambda t: pts[_vis(t)]
 
-    def frame_img(t, obb_frames):
-        img, _ = splat(pts_t(t), cols[_vis(t)], obs, Ko, H, W, a.point_px, torch)
+    def frame_img(t, obb_frames, pt_frames=None):
+        if pt_frames:   # [R1124] figure 정지 그림: subject (동적 점) 를 OBB 와 같은 간격 프레임마다 겹쳐 그린다 (viser motion 레이어 스크린샷과 같은 형식)
+            m = _vis(pt_frames[0])
+            for f in pt_frames[1:]:
+                m = m | _vis(f)
+            img, _ = splat(pts[m], cols[m], obs, Ko, H, W, a.point_px, torch)
+        else:
+            img, _ = splat(pts_t(t), cols[_vis(t)], obs, Ko, H, W, a.point_px, torch)
         L = []
         for f in obb_frames:
             L += [(ln, OBB_C, 2) for ln in obb_lines(tr[f], ax[f])]
@@ -152,7 +158,7 @@ def run(job, a, torch):
     os.makedirs(os.path.dirname(job["out"]), exist_ok=True)
     if job.get("mode", "image") == "image":
         from PIL import Image
-        Image.fromarray(frame_img(n - 1, [0, 12, 24, 36, n - 1])).save(job["out"] + ".png"); print("saved", job["out"] + ".png", flush=True)
+        fi = [0, 12, 24, 36, n - 1]; Image.fromarray(frame_img(n - 1, fi, fi if job.get("multi_subject") else None)).save(job["out"] + ".png"); print("saved", job["out"] + ".png", flush=True)
     else:
         import imageio.v2 as iio
         fr = [frame_img(t, [t]) for t in range(n)]

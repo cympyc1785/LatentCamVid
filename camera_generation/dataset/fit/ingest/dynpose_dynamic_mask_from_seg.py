@@ -162,6 +162,10 @@ def main(args):
         keep = None if not demoted else {int(i["id"]) for f in meta["frames"]
                                          for i in f} - demoted
         new = build_union(z, meta, keep) if keep is not None else union
+        if args.fill_holes > 0:   # [R1125] 합집합 안 구멍 메우기 (instance 사이 틈 · 조각 분할로 빈 곳) — closing (k×k) 뒤 fill_holes. 기본 0 = 예전 그대로
+            from scipy.ndimage import binary_closing, binary_fill_holes
+            kk = np.ones((args.fill_holes, args.fill_holes), bool)
+            new = np.stack([binary_fill_holes(binary_closing(m, kk) | m) for m in new])
         # 실제로 몇 픽셀이 뒤집혔나. 강등한 트랙이 살아남은 트랙 마스크 안에 들어 있으면
         # (앉은 사람의 셔츠처럼) 합집합은 그대로다 — 노드 수만 세면 그걸 못 본다.
         flipped = float((union & ~new).mean()) if keep is not None else 0.0
@@ -271,4 +275,5 @@ if __name__ == "__main__":
     parser.add_argument("--keep_prior_demotion", action="store_true", default=False)
     # 주면 원본 recon 대신 <out_eval_data>/eval_data/recon_and_seg/<v>/dynamic_mask 에 쓴다 (원본 보호).
     parser.add_argument("--out_eval_data", default=None, type=str)
+    parser.add_argument("--fill_holes", default=0, type=int)   # [R1125] >0 = 합집합에 closing(k) + fill_holes
     main(parser.parse_args())

@@ -30,7 +30,7 @@ def sh(tag, cmd, env=None):
 
 
 def st_mask():
-    sh("mask", [PV, "fit/ingest/dynpose_dynamic_mask_from_seg.py", "--eval_data", SRC_EVAL[a.dataset], "--out_eval_data", f"{B}/data", "--videos", *a.vids])
+    sh("mask", [PV, "fit/ingest/dynpose_dynamic_mask_from_seg.py", "--eval_data", SRC_EVAL[a.dataset], "--out_eval_data", f"{B}/data", "--videos", *a.vids, *a.mask_extra.split()])
     link_seg()
 
 
@@ -39,6 +39,8 @@ def link_seg():
     d = f"{B}/data/eval_data/seg_instances"; os.makedirs(d, exist_ok=True)
     for v in a.vids:
         s = f"{SRC_EVAL[a.dataset]}/eval_data/seg_instances/{v}"
+        if os.path.isdir(s) and os.path.islink(f"{d}/{v}") and os.readlink(f"{d}/{v}") != s:   # [R1125] --src_eval 로 소스를 바꾸면 링크도 새 소스로
+            os.remove(f"{d}/{v}")
         if os.path.isdir(s) and not os.path.lexists(f"{d}/{v}"):
             os.symlink(s, f"{d}/{v}")
 
@@ -121,7 +123,11 @@ def st_sheet():
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("--dataset", default="dp100k_extra"); ap.add_argument("--video_list", required=True)
     ap.add_argument("--sheet_out", default=f"{REPO}/results/20261114_keepcand_nonv6/keep/subjects")
-    ap.add_argument("--stage", required=True); ap.add_argument("--gpu", default="0"); a = ap.parse_args()
+    ap.add_argument("--stage", required=True); ap.add_argument("--gpu", default="0")
+    ap.add_argument("--src_eval", default=None)   # [R1125] 이 실행만 소스 루트 바꾸기 (예 Vista4D-Eval-Data-fix — 고친 seg_instances). 기본 = SRC_EVAL 그대로
+    ap.add_argument("--mask_extra", default="")   # [R1125] mask 단계 dynmask 추가 인자 (예 "--fill_holes 7")
+    a = ap.parse_args()
+    if a.src_eval: SRC_EVAL[a.dataset] = a.src_eval
     assert a.gpu in (open(f"{REPO}/tmp/gpuq/allowed").read().strip() or "0123"), "GPU allowed 밖"
     a.vids = [l.strip().split("/")[-1] for l in open(a.video_list) if l.strip()]
     for s in a.stage.split(","):

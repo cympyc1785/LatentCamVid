@@ -10,6 +10,8 @@
 ## [Unreleased]
 
 ### Added
+- `dataset/fit/ingest/dynpose_dynamic_mask_from_seg.py` (R1125): `--fill_holes k` — 합집합 mask 에 closing(k×k) + fill_holes (instance 사이 틈·조각 분할 구멍). 기본 0 = 예전 그대로.
+- `dataset/cinesync/build_extra.py` (R1125): `--src_eval` (이 실행만 소스 루트 교체, 예 고친 seg_instances 루트 Vista4D-Eval-Data-fix — seg 링크도 새 소스로) · `--mask_extra` (mask 단계 dynmask 추가 인자). 기본 = 예전 그대로.
 - `dataset/cinesync/newsubj.py` (R1125): item `"free": true` — free-moving 항목은 `target_track_oc`·`subject_box_oc` 의 valid False · aim free (학습 free 세그와 같이 subject 조건 없음). 필드 없으면 예전 그대로 (look_at).
 - `dataset/cinesync/build_extra.py` (R1125): `SRC_EVAL` 에 `dv_extra` (`/data1/cympyc1785/data/DV-Extra`, dynamicverse keep 2 편을 DynPose ingest 로 recon·SAM3 한 것) 추가.
 - `dataset/fit/bank/fit_hole_ladder.py` · `sample_camera_bank.py` (R1125): `--no_render` (+`--no_render_fill`) — 렌더 없이 fit. subject 면적·화면 판정은 anchor OBB 8 꼭짓점 투영 bbox × fill, hole·가림·near_depth 는 nan. 기본 끔 = 예전 그대로. 파일럿 52 편: fit 시간 1.45 배 단축, 가림 게이트가 빠져 occlusion 으로 걸리던 변이 다수가 통과 (보고서 참고).
@@ -43,6 +45,8 @@
 - `compose_compare_video`: 사건 멈춤 기본 3 초 (`hold_s=3.0`), 아래 영상 줄의 칸 사이 간격 전체를 검게 채워 흰 틈 제거, 사건 표시 `text` 로 임의 문구 (예 E.T. "Out of the scene") (R1098).
 
 ### Added
+- `dataset/fit/ingest/dynpose_dynamic_mask_from_seg.py` (R1125): `--fill_holes k` — 합집합 mask 에 closing(k×k) + fill_holes (instance 사이 틈·조각 분할 구멍). 기본 0 = 예전 그대로.
+- `dataset/cinesync/build_extra.py` (R1125): `--src_eval` (이 실행만 소스 루트 교체, 예 고친 seg_instances 루트 Vista4D-Eval-Data-fix — seg 링크도 새 소스로) · `--mask_extra` (mask 단계 dynmask 추가 인자). 기본 = 예전 그대로.
 - `dataset/cinesync/newsubj.py` (R1125): item `"free": true` — free-moving 항목은 `target_track_oc`·`subject_box_oc` 의 valid False · aim free (학습 free 세그와 같이 subject 조건 없음). 필드 없으면 예전 그대로 (look_at).
 - `viz/render_cam_overlay.py` job 키 `line_w` (R1107): frustum·경로 선 굵기 (기본 3 = 예전).
 - `viz/compose_ablation_video.py` (R1107): token ablation (T · T+S · T+S+G 세 줄) · collision guidance ablation (Ours vs Ours + J3 두 칸) 을 논문 figure 와 같은 틀 (위 문장 금색 강조 · 점군 + 생성 카메라 애니메이션 · depth warp 영상 빨강/초록 테두리 · (a)(b)(c) 제목, ✔✗ 는 선으로) 의 영상으로 조립. 부품은 compose_compare_video 재사용. token 은 줄 배치 그대로 1920x1080 화면 가운데 (옆 여백, `canvas`), `events` = 그 프레임에서 3 초 멈추고 Collision (빨간 점선) · No collision (초록) 표시 (충돌 프레임 = pred_collision_rate --frames_col), 애니메이션 칸은 충돌 구간 카메라 위치에만 상자 (`box_uv`).
@@ -59,6 +63,8 @@
 - `camera_generation/dataset/configs/bank/r1078_keep.json` — (R1078) train keep 01e6a26b·5a6d2314 (부착물 합친 R1067 mask) · 1f03fec3 장면 재구축용 graph 설정 (v5f_nd 상속, eval_data = DynPose-100K-r1067 새 루트, 출력 out_dynpose_r1078). 원본·nd 루트는 그대로.
 
 ### Added
+- `dataset/fit/ingest/dynpose_dynamic_mask_from_seg.py` (R1125): `--fill_holes k` — 합집합 mask 에 closing(k×k) + fill_holes (instance 사이 틈·조각 분할 구멍). 기본 0 = 예전 그대로.
+- `dataset/cinesync/build_extra.py` (R1125): `--src_eval` (이 실행만 소스 루트 교체, 예 고친 seg_instances 루트 Vista4D-Eval-Data-fix — seg 링크도 새 소스로) · `--mask_extra` (mask 단계 dynmask 추가 인자). 기본 = 예전 그대로.
 - `dataset/cinesync/newsubj.py` (R1125): item `"free": true` — free-moving 항목은 `target_track_oc`·`subject_box_oc` 의 valid False · aim free (학습 free 세그와 같이 subject 조건 없음). 필드 없으면 예전 그대로 (look_at).
 - `viz/render_pred_depth_warp.py --footer_preset <prompts 파일>` (+ `--footer_height` · `--footer_scale`): entry 마다 코퍼스 `da3/<파일>` 의 GT camera pattern (look_at 이면 subject 도) 을 시트 아래 큰 글씨로, 타일별 문장 대신 (R1076 qualitative 비교 영상). 미지정 = 예전 그대로.
 - `eval/caption_preset_judge.py --prompt v2` · `build --splits v6_test,v6_train,trumans`: v2 = camera pattern 을 primitive 로 풀어 primitive 별 present/opposite/missing 만 묻고 verdict 는 규칙으로 (v1 pilot 에서 judge 가 reason 과 다른 verdict · orbit 분해 문장 오판). 음성 대조는 풀어쓴 동작이 다른 세그로. 문장은 CineSync segments.json (text_vlm · text_tag) 에서. 미지정 = 예전 (v1 · v6_test).
@@ -82,6 +88,8 @@
 - `cache_utonia_static.py`: val 목록의 TRUMANS 장면은 S 를 CineSync `trumans/<v>/camera.npz` 에서 읽는다 (v6/ 에 없어 shard 가 FileNotFoundError 로 죽던 것, R1038).
 
 ### Added
+- `dataset/fit/ingest/dynpose_dynamic_mask_from_seg.py` (R1125): `--fill_holes k` — 합집합 mask 에 closing(k×k) + fill_holes (instance 사이 틈·조각 분할 구멍). 기본 0 = 예전 그대로.
+- `dataset/cinesync/build_extra.py` (R1125): `--src_eval` (이 실행만 소스 루트 교체, 예 고친 seg_instances 루트 Vista4D-Eval-Data-fix — seg 링크도 새 소스로) · `--mask_extra` (mask 단계 dynmask 추가 인자). 기본 = 예전 그대로.
 - `dataset/cinesync/newsubj.py` (R1125): item `"free": true` — free-moving 항목은 `target_track_oc`·`subject_box_oc` 의 valid False · aim free (학습 free 세그와 같이 subject 조건 없음). 필드 없으면 예전 그대로 (look_at).
 - Utonia 정적 점 특징 (R1038): `scripts/data/cache_utonia_static.py` (scene_points4d static ÷S → Utonia PTv3 점별 1386-d, 영상당 파일 없이 feat.npy memmap + keys.json), MMDiT `pc_static_feat_dim` (정적 점 토큰 += LN·MLP(특징)), dataset `pc_static_feat_file`, config 기본 null/0 = 예전 그대로.
 - `cache_molmo2_embeddings.py --siglip2 <ckpt>` (R1037): 순정 SigLIP2 (Molmo2 미경유, 문장 없음) 비전 마지막 hidden 1152-d 를 프레임 안 8x8 평균 → 기존 video 캐시와 같은 씬당 1파일 형식. 기본 None = 예전 경로 그대로. 가중치 `camera_generation/tools/siglip2/so400m-patch14-384`.
@@ -92,6 +100,8 @@
 - 9 월판 하위 문서 5 개 (`camera_generation/{dataset/pipeline.md, dataset/USAGE.md, dataset/exec/USAGE.md, latentcam/pipeline.md, latentcam/train.md}`) 를 `_archive/docs_202609/` 로 이동, 참조 경로 갱신 (pipeline.md · train.md · Vista4D_USAGE.md). `CLAUDE.md` GPU 규칙 한 줄로 정리 (0~5 허용 · 6·7 금지 · 긴 학습 0~3). `.claude/watch.md` 를 지금 도는 것만 남기고 이전 행은 `.claude/_archive/watch_until_20261118.md` 로. `evaluation.md` 에 token ablation 표 위치·E.T./GenDoP/WorldDirector CLaTr 추출 방식 검토 결과 추가.
 
 ### Added
+- `dataset/fit/ingest/dynpose_dynamic_mask_from_seg.py` (R1125): `--fill_holes k` — 합집합 mask 에 closing(k×k) + fill_holes (instance 사이 틈·조각 분할 구멍). 기본 0 = 예전 그대로.
+- `dataset/cinesync/build_extra.py` (R1125): `--src_eval` (이 실행만 소스 루트 교체, 예 고친 seg_instances 루트 Vista4D-Eval-Data-fix — seg 링크도 새 소스로) · `--mask_extra` (mask 단계 dynmask 추가 인자). 기본 = 예전 그대로.
 - `dataset/cinesync/newsubj.py` (R1125): item `"free": true` — free-moving 항목은 `target_track_oc`·`subject_box_oc` 의 valid False · aim free (학습 free 세그와 같이 subject 조건 없음). 필드 없으면 예전 그대로 (look_at).
 - 인수인계 문서 (R1039): 최상위 `train.md` (main 정의 · ablation 드라이버 · 중요 run 목록 · 학습 데이터 경로) · `evaluation.md` (test 세트 · SOTA 행 · 추론·채점 순서 · 보고 규약 · 결과 위치) 신설, `SPECS.md` §7 (경로 지도 · env · GPU·자원 · 지뢰), `CLAUDE.md` "새 세션 시작" 읽는 순서, `pipeline.md` 맨 앞 현행 요약 (9 월판 본문보다 우선).
 - MMDiT subject 점 stream (R1035): `subject_pts_dim>0` 이면 stream ⑤ 에 프레임마다 학습 query 4 개로 pool 한 점 토큰 (invalid 점 key padding), track·box 와 같이 쓰면 같은 stream 에 이어 붙임. 기본 0 = 예전 state_dict 동일. dataset `subject_pts_gate_file` (예 target_track_oc.npz — free 세그 점 없음, 기본 null).
@@ -155,14 +165,20 @@
 - `cinesync/prep.py`: dataset `recam` (168 영상, prompts_vlm_relab · *_oc_relab) · `cinescene` (188 영상, prompts_vlm · *_oc) — 데이터셋별 문장 파일·subject 접미사·split 설정. CineSync 변환 + splits (recam_test 600 · cinescene_test 600).
 
 ### Added
+- `dataset/fit/ingest/dynpose_dynamic_mask_from_seg.py` (R1125): `--fill_holes k` — 합집합 mask 에 closing(k×k) + fill_holes (instance 사이 틈·조각 분할 구멍). 기본 0 = 예전 그대로.
+- `dataset/cinesync/build_extra.py` (R1125): `--src_eval` (이 실행만 소스 루트 교체, 예 고친 seg_instances 루트 Vista4D-Eval-Data-fix — seg 링크도 새 소스로) · `--mask_extra` (mask 단계 dynmask 추가 인자). 기본 = 예전 그대로.
 - `dataset/cinesync/newsubj.py` (R1125): item `"free": true` — free-moving 항목은 `target_track_oc`·`subject_box_oc` 의 valid False · aim free (학습 free 세그와 같이 subject 조건 없음). 필드 없으면 예전 그대로 (look_at).
 - SPECS.md §5 GPU 대기열 규칙 (등록 형식·GPU 범위·우선순위 대역·의존·재시도·NOLINK·파일 수 가드·학습 분리). registry README 에 MathPreset oracle v6 행 경로.
 
 ### Added
+- `dataset/fit/ingest/dynpose_dynamic_mask_from_seg.py` (R1125): `--fill_holes k` — 합집합 mask 에 closing(k×k) + fill_holes (instance 사이 틈·조각 분할 구멍). 기본 0 = 예전 그대로.
+- `dataset/cinesync/build_extra.py` (R1125): `--src_eval` (이 실행만 소스 루트 교체, 예 고친 seg_instances 루트 Vista4D-Eval-Data-fix — seg 링크도 새 소스로) · `--mask_extra` (mask 단계 dynmask 추가 인자). 기본 = 예전 그대로.
 - `dataset/cinesync/newsubj.py` (R1125): item `"free": true` — free-moving 항목은 `target_track_oc`·`subject_box_oc` 의 valid False · aim free (학습 free 세그와 같이 subject 조건 없음). 필드 없으면 예전 그대로 (look_at).
 - `camera_generation/dataset/cinesync/newsubj.py`: 기존 영상 subject 바꿔 돌리기 (text = v6 train VLM 문장 템플릿에 새 지칭구, 대명사 계열 일치 · staging 코퍼스 복사 · Ours/E.T. A+OBB/GenDoP 영상 한 번씩 로드 · depth warp).
 
 ### Added
+- `dataset/fit/ingest/dynpose_dynamic_mask_from_seg.py` (R1125): `--fill_holes k` — 합집합 mask 에 closing(k×k) + fill_holes (instance 사이 틈·조각 분할 구멍). 기본 0 = 예전 그대로.
+- `dataset/cinesync/build_extra.py` (R1125): `--src_eval` (이 실행만 소스 루트 교체, 예 고친 seg_instances 루트 Vista4D-Eval-Data-fix — seg 링크도 새 소스로) · `--mask_extra` (mask 단계 dynmask 추가 인자). 기본 = 예전 그대로.
 - `dataset/cinesync/newsubj.py` (R1125): item `"free": true` — free-moving 항목은 `target_track_oc`·`subject_box_oc` 의 valid False · aim free (학습 free 세그와 같이 subject 조건 없음). 필드 없으면 예전 그대로 (look_at).
 - `camera_generation/registry/` (models.json · results.json · README): SOTA 표 행 → ckpt·설정, 세트×행 칸 → 예측·채점·표 출처와 최신 판정 (표준화 6·7번).
 
@@ -181,10 +197,14 @@
 - `cinesync/keeper.py`: 목록에 Ours 예측이 없는 세그 (test 밖 key) 가 섞이면 영상 전체를 건너뛰던 것 → 그 세그만 빼고 렌더.
 
 ### Added
+- `dataset/fit/ingest/dynpose_dynamic_mask_from_seg.py` (R1125): `--fill_holes k` — 합집합 mask 에 closing(k×k) + fill_holes (instance 사이 틈·조각 분할 구멍). 기본 0 = 예전 그대로.
+- `dataset/cinesync/build_extra.py` (R1125): `--src_eval` (이 실행만 소스 루트 교체, 예 고친 seg_instances 루트 Vista4D-Eval-Data-fix — seg 링크도 새 소스로) · `--mask_extra` (mask 단계 dynmask 추가 인자). 기본 = 예전 그대로.
 - `dataset/cinesync/newsubj.py` (R1125): item `"free": true` — free-moving 항목은 `target_track_oc`·`subject_box_oc` 의 valid False · aim free (학습 free 세그와 같이 subject 조건 없음). 필드 없으면 예전 그대로 (look_at).
 - `cinesync/prep.py --stage anchors`: scene graph 모든 노드의 track·OBB (export_target_track 식 그대로) + VLM 지칭구 (instance_desc_r739) → subjects_all.npz/json (subject 바꾸기용). 기존 코퍼스 subject 와 track 0 · OBB 2e-5 일치.
 
 ### Added
+- `dataset/fit/ingest/dynpose_dynamic_mask_from_seg.py` (R1125): `--fill_holes k` — 합집합 mask 에 closing(k×k) + fill_holes (instance 사이 틈·조각 분할 구멍). 기본 0 = 예전 그대로.
+- `dataset/cinesync/build_extra.py` (R1125): `--src_eval` (이 실행만 소스 루트 교체, 예 고친 seg_instances 루트 Vista4D-Eval-Data-fix — seg 링크도 새 소스로) · `--mask_extra` (mask 단계 dynmask 추가 인자). 기본 = 예전 그대로.
 - `dataset/cinesync/newsubj.py` (R1125): item `"free": true` — free-moving 항목은 `target_track_oc`·`subject_box_oc` 의 valid False · aim free (학습 free 세그와 같이 subject 조건 없음). 필드 없으면 예전 그대로 (look_at).
 - `camera_generation/dataset/cinesync/keeper.py`: CineSync 목록 (`<dataset>/<video>/<key>`) → 모델 열 depth warp 비교 영상. 예측이 이미 있는 세그는 추론 없이 렌더만, 영상 단위·이어하기·shard. 출력 results/keeper/<tag>/.
 
@@ -197,19 +217,27 @@
 - `cinesync/prep.py`: dataset `trumans` 추가 (v6_full/dynpose/tru_* 1,223 편 = TRUMANS test, v6 split 에는 없음) · splits trumans_trackh01 (10,914) · trumans_all. CineSync v6 폴더의 tru_* 를 trumans/ 로 이동.
 
 ### Added
+- `dataset/fit/ingest/dynpose_dynamic_mask_from_seg.py` (R1125): `--fill_holes k` — 합집합 mask 에 closing(k×k) + fill_holes (instance 사이 틈·조각 분할 구멍). 기본 0 = 예전 그대로.
+- `dataset/cinesync/build_extra.py` (R1125): `--src_eval` (이 실행만 소스 루트 교체, 예 고친 seg_instances 루트 Vista4D-Eval-Data-fix — seg 링크도 새 소스로) · `--mask_extra` (mask 단계 dynmask 추가 인자). 기본 = 예전 그대로.
 - `dataset/cinesync/newsubj.py` (R1125): item `"free": true` — free-moving 항목은 `target_track_oc`·`subject_box_oc` 의 valid False · aim free (학습 free 세그와 같이 subject 조건 없음). 필드 없으면 예전 그대로 (look_at).
 - SPECS.md §1.9 문장 정본 표 (text_vlm = prompts_vlmfin · text_tag = tagtext_r10m · subject = subject_text_fin). CineSync splits/README.md · v6_test_excluded.txt (f7643cc6 9 세그).
 
 ### Added
+- `dataset/fit/ingest/dynpose_dynamic_mask_from_seg.py` (R1125): `--fill_holes k` — 합집합 mask 에 closing(k×k) + fill_holes (instance 사이 틈·조각 분할 구멍). 기본 0 = 예전 그대로.
+- `dataset/cinesync/build_extra.py` (R1125): `--src_eval` (이 실행만 소스 루트 교체, 예 고친 seg_instances 루트 Vista4D-Eval-Data-fix — seg 링크도 새 소스로) · `--mask_extra` (mask 단계 dynmask 추가 인자). 기본 = 예전 그대로.
 - `dataset/cinesync/newsubj.py` (R1125): item `"free": true` — free-moving 항목은 `target_track_oc`·`subject_box_oc` 의 valid False · aim free (학습 free 세그와 같이 subject 조건 없음). 필드 없으면 예전 그대로 (look_at).
 - `cinesync/prep.py --stage vocab`: CineSync/vocab/presets.json (데이터에 쓰인 preset 82 종 = v5f 고정 76 종 + split 밖 6 종, aim·group·별칭·split 별 세그 수).
 - SPECS.md §4 지표 정의 (FD·Coverage·CLaTr·CLaTr-Tag·F1·SiF rate/frac/visible 두 열·mesh·ESDF·diversity·jerk — 대상 세그·코드).
 
 ### Added
+- `dataset/fit/ingest/dynpose_dynamic_mask_from_seg.py` (R1125): `--fill_holes k` — 합집합 mask 에 closing(k×k) + fill_holes (instance 사이 틈·조각 분할 구멍). 기본 0 = 예전 그대로.
+- `dataset/cinesync/build_extra.py` (R1125): `--src_eval` (이 실행만 소스 루트 교체, 예 고친 seg_instances 루트 Vista4D-Eval-Data-fix — seg 링크도 새 소스로) · `--mask_extra` (mask 단계 dynmask 추가 인자). 기본 = 예전 그대로.
 - `dataset/cinesync/newsubj.py` (R1125): item `"free": true` — free-moving 항목은 `target_track_oc`·`subject_box_oc` 의 valid False · aim free (학습 free 세그와 같이 subject 조건 없음). 필드 없으면 예전 그대로 (look_at).
 - `camera_generation/dataset/cinesync/pack.py`: 폴더 안 생성 카메라 (`*_transforms_pred.json`) 를 run 단위 `results/preds/<run_id>/pred.npz` (OpenCV c2w) 로, 세그별 지표 (per_entry·rows·preds.npy 등) 를 `results/metrics/<run_id>/` 로 보존 + 원본 대조 (SPECS §3). 원본은 지우지 않음.
 
 ### Added
+- `dataset/fit/ingest/dynpose_dynamic_mask_from_seg.py` (R1125): `--fill_holes k` — 합집합 mask 에 closing(k×k) + fill_holes (instance 사이 틈·조각 분할 구멍). 기본 0 = 예전 그대로.
+- `dataset/cinesync/build_extra.py` (R1125): `--src_eval` (이 실행만 소스 루트 교체, 예 고친 seg_instances 루트 Vista4D-Eval-Data-fix — seg 링크도 새 소스로) · `--mask_extra` (mask 단계 dynmask 추가 인자). 기본 = 예전 그대로.
 - `dataset/cinesync/newsubj.py` (R1125): item `"free": true` — free-moving 항목은 `target_track_oc`·`subject_box_oc` 의 valid False · aim free (학습 free 세그와 같이 subject 조건 없음). 필드 없으면 예전 그대로 (look_at).
 - SPECS.md §3 산출물 보존·정리 규칙: 생성 카메라와 세그·카메라별 지표 (per-entry 표 · CLaTr 세그별 latent·점수) 는 run 단위로 묶어 results/preds · results/metrics 에 보존, 채점 입력 symlink·smoke 만 삭제.
 
@@ -217,6 +245,8 @@
 - `cinesync/prep.py`: tag 문장을 release baseline 정본 (tagtext_r10m `prompts_tagtext.json` concise) 으로 연결 (예전 prompts_tagpl 은 1,175 편·세대별 필드 달라 555 편만 잡힘), scene graph 는 out_dynpose_v5nd 없으면 out_dynpose_v5 로, src 는 실경로 (realpath) 기록.
 
 ### Added
+- `dataset/fit/ingest/dynpose_dynamic_mask_from_seg.py` (R1125): `--fill_holes k` — 합집합 mask 에 closing(k×k) + fill_holes (instance 사이 틈·조각 분할 구멍). 기본 0 = 예전 그대로.
+- `dataset/cinesync/build_extra.py` (R1125): `--src_eval` (이 실행만 소스 루트 교체, 예 고친 seg_instances 루트 Vista4D-Eval-Data-fix — seg 링크도 새 소스로) · `--mask_extra` (mask 단계 dynmask 추가 인자). 기본 = 예전 그대로.
 - `dataset/cinesync/newsubj.py` (R1125): item `"free": true` — free-moving 항목은 `target_track_oc`·`subject_box_oc` 의 valid False · aim free (학습 free 세그와 같이 subject 조건 없음). 필드 없으면 예전 그대로 (look_at).
 - SPECS.md §2 모델 규약: Ours · E.T. (release / CineSync A+OBB ss) · GenDoP (release / 영상 CineSync) 의 ckpt·학습 변형·입력 변환·출력 역변환·좌표 변환표·알려진 문제 (근거 경로:줄).
 
@@ -224,14 +254,20 @@
 - `cinesync/prep.py`: 병렬 안전·이어하기 기본화 — 고유 임시 이름 + 원자 교체, 영상 단위 flock, 단계별 입력 지문 (바뀌면 다시 만듦), index·splits 원자 교체. SPECS.md §1.7 병렬·이어하기 규칙, §1.8 v1 형식 주의 추가.
 
 ### Added
+- `dataset/fit/ingest/dynpose_dynamic_mask_from_seg.py` (R1125): `--fill_holes k` — 합집합 mask 에 closing(k×k) + fill_holes (instance 사이 틈·조각 분할 구멍). 기본 0 = 예전 그대로.
+- `dataset/cinesync/build_extra.py` (R1125): `--src_eval` (이 실행만 소스 루트 교체, 예 고친 seg_instances 루트 Vista4D-Eval-Data-fix — seg 링크도 새 소스로) · `--mask_extra` (mask 단계 dynmask 추가 인자). 기본 = 예전 그대로.
 - `dataset/cinesync/newsubj.py` (R1125): item `"free": true` — free-moving 항목은 `target_track_oc`·`subject_box_oc` 의 valid False · aim free (학습 free 세그와 같이 subject 조건 없음). 필드 없으면 예전 그대로 (look_at).
 - `camera_generation/dataset/cinesync/prep.py`: CineSync v1 prep 드라이버 (stage ingest·subjects·segments·check·splits·index). v6 영상을 표준 파일 (meta.json · camera.npz · subjects.json/npz · segments.json · segments_gt.npz) 로 쓰고 큰 파일은 원본 경로 참조. 원본과 대조 (camera·GT c2w 최대 오차 ~1e-7).
 
 ### Added
+- `dataset/fit/ingest/dynpose_dynamic_mask_from_seg.py` (R1125): `--fill_holes k` — 합집합 mask 에 closing(k×k) + fill_holes (instance 사이 틈·조각 분할 구멍). 기본 0 = 예전 그대로.
+- `dataset/cinesync/build_extra.py` (R1125): `--src_eval` (이 실행만 소스 루트 교체, 예 고친 seg_instances 루트 Vista4D-Eval-Data-fix — seg 링크도 새 소스로) · `--mask_extra` (mask 단계 dynmask 추가 인자). 기본 = 예전 그대로.
 - `dataset/cinesync/newsubj.py` (R1125): item `"free": true` — free-moving 항목은 `target_track_oc`·`subject_box_oc` 의 valid False · aim free (학습 free 세그와 같이 subject 조건 없음). 필드 없으면 예전 그대로 (look_at).
 - `SPECS.md` 신설: CineSync v1 데이터 표준 저장소 규약 (위치 `data/CineSync/<dataset>/<video>` — 2026-11-14 사용자 "폴더 이름은 우리 데이터셋 이름 CineSync", split 은 목록 파일, 영상당 파일 형식·좌표 규약, prep/run 분리, 이전 절차, 알려진 위험). CLAUDE.md 가 가리키던 SPECS.md 가 없던 것을 채움.
 
 ### Added
+- `dataset/fit/ingest/dynpose_dynamic_mask_from_seg.py` (R1125): `--fill_holes k` — 합집합 mask 에 closing(k×k) + fill_holes (instance 사이 틈·조각 분할 구멍). 기본 0 = 예전 그대로.
+- `dataset/cinesync/build_extra.py` (R1125): `--src_eval` (이 실행만 소스 루트 교체, 예 고친 seg_instances 루트 Vista4D-Eval-Data-fix — seg 링크도 새 소스로) · `--mask_extra` (mask 단계 dynmask 추가 인자). 기본 = 예전 그대로.
 - `dataset/cinesync/newsubj.py` (R1125): item `"free": true` — free-moving 항목은 `target_track_oc`·`subject_box_oc` 의 valid False · aim free (학습 free 세그와 같이 subject 조건 없음). 필드 없으면 예전 그대로 (look_at).
 - `latentcam/scripts/eval/evsrc.py`: 채점용 eval 폴더를 symlink 대신 `evsrc.json` 매니페스트 (pred·ref·caption 출처 폴더 + 이름 목록) 로 표현 (2026-11-14, 파일 수 한도 대응). env `LCV_NOLINK=1` 일 때만 만들고, 매니페스트가 없으면 모든 채점기는 예전 경로 그대로.
 - CLaTr `extraction.py`: env `CLATR_SEED` 가 있으면 잠재 샘플링 seed 고정 (검증용, 기본은 예전처럼 seed 없음).
@@ -243,6 +279,8 @@
 - CLAUDE.md: GPU 4·5 임시 허용 종료 (2026-11-14 사용자), `tmp/gpuq/allowed` 를 `0123` 으로 되돌림.
 
 ### Added
+- `dataset/fit/ingest/dynpose_dynamic_mask_from_seg.py` (R1125): `--fill_holes k` — 합집합 mask 에 closing(k×k) + fill_holes (instance 사이 틈·조각 분할 구멍). 기본 0 = 예전 그대로.
+- `dataset/cinesync/build_extra.py` (R1125): `--src_eval` (이 실행만 소스 루트 교체, 예 고친 seg_instances 루트 Vista4D-Eval-Data-fix — seg 링크도 새 소스로) · `--mask_extra` (mask 단계 dynmask 추가 인자). 기본 = 예전 그대로.
 - `dataset/cinesync/newsubj.py` (R1125): item `"free": true` — free-moving 항목은 `target_track_oc`·`subject_box_oc` 의 valid False · aim free (학습 free 세그와 같이 subject 조건 없음). 필드 없으면 예전 그대로 (look_at).
 - `eval_testset.py` / `collision_guidance.py`: 순수 계산 시간 계측 (env `LCV_PURE_TIMING=N` · `LCV_CG_TIMING`, 기본 꺼짐 = 기존 동작 동일) — sample() 반복·SceneBank 미리 올림·guidance 구간별 (decode·loss·stats_grad·backward·update) 시간 → pure_timing.json.
 - `render_pred_depth_warp.py --hole_per_frame`: index.json 에 프레임별 hole 비율 (기본 꺼짐).
@@ -254,6 +292,8 @@
 - `cache_molmo2_embeddings.py --free_from_override`: free 변이를 override 문장이 빈 것 (relabel 문장 파일의 aim) 으로 판정. prompts.json (옛 graph aim) 과 relabel aim 이 다른 CineScene relabel2 에서 assert 로 멈추던 문제. 기본 off = 예전 그대로.
 
 ### Added
+- `dataset/fit/ingest/dynpose_dynamic_mask_from_seg.py` (R1125): `--fill_holes k` — 합집합 mask 에 closing(k×k) + fill_holes (instance 사이 틈·조각 분할 구멍). 기본 0 = 예전 그대로.
+- `dataset/cinesync/build_extra.py` (R1125): `--src_eval` (이 실행만 소스 루트 교체, 예 고친 seg_instances 루트 Vista4D-Eval-Data-fix — seg 링크도 새 소스로) · `--mask_extra` (mask 단계 dynmask 추가 인자). 기본 = 예전 그대로.
 - `dataset/cinesync/newsubj.py` (R1125): item `"free": true` — free-moving 항목은 `target_track_oc`·`subject_box_oc` 의 valid False · aim free (학습 free 세그와 같이 subject 조건 없음). 필드 없으면 예전 그대로 (look_at).
 - `utils/collision_guidance.py` `collision_guidance_norm_reg=joint_acc`: normalized one-step 을 joint loss 한 번 갱신으로 — J = 충돌 + λ_f·framing + λ_vacc·Σ‖Δp_{t+1}−Δp_t‖²/S² + λ_wacc·Σ‖ΔR_{t+1}−ΔR_t‖² (절대 가속도, 충돌 표본만), x0 ← x0 − w·∇J/‖∇J‖. `eval_testset.py`·`config.yaml` 에 `collision_guidance_lam_vacc`·`lam_wacc` (기본 0). 기본 norm_reg=0 은 예전 그대로. R1003.
 
@@ -261,6 +301,8 @@
 - `utils/collision_guidance.py`: `mode=mpgd opt=norm` (one-step 정규화 경사) 가 λ_f·λ_vel·λ_rotvel 을 무시하던 것 — `collision_guidance_norm_reg` (기본 0 = 예전 그대로) 를 켜면 reg 경사를 정규화 보폭 안에서 더한다 (보정량 ≤ w). R1000.
 
 ### Added
+- `dataset/fit/ingest/dynpose_dynamic_mask_from_seg.py` (R1125): `--fill_holes k` — 합집합 mask 에 closing(k×k) + fill_holes (instance 사이 틈·조각 분할 구멍). 기본 0 = 예전 그대로.
+- `dataset/cinesync/build_extra.py` (R1125): `--src_eval` (이 실행만 소스 루트 교체, 예 고친 seg_instances 루트 Vista4D-Eval-Data-fix — seg 링크도 새 소스로) · `--mask_extra` (mask 단계 dynmask 추가 인자). 기본 = 예전 그대로.
 - `dataset/cinesync/newsubj.py` (R1125): item `"free": true` — free-moving 항목은 `target_track_oc`·`subject_box_oc` 의 valid False · aim free (학습 free 세그와 같이 subject 조건 없음). 필드 없으면 예전 그대로 (look_at).
 - `exec/prepare_et_d200.py --scene_scale`: E.T. 학습 데이터 translation·subject·OBB 를 S_scene (avg_scale_context_first_cam) 으로 나눔, evaldir 는 ×S 로 복원, 기존 데이터를 ÷S 로 바꾸는 `rescale` stage. 기본 꺼짐 (예전 그대로).
 
@@ -268,6 +310,8 @@
 - `eval/gendop_release_infer.py`: GenDoP scale 토큰 디코드를 학습 인코딩 (log10) 과 맞춤 — `10**(tok/bins·4−2)` (`--scale_decode log10` 기본, 예전 `exp` 는 옵션). npz 에 `scale_decode` 기록. 기존 `--no_scale_token` 채점 결과는 동일.
 
 ### Added
+- `dataset/fit/ingest/dynpose_dynamic_mask_from_seg.py` (R1125): `--fill_holes k` — 합집합 mask 에 closing(k×k) + fill_holes (instance 사이 틈·조각 분할 구멍). 기본 0 = 예전 그대로.
+- `dataset/cinesync/build_extra.py` (R1125): `--src_eval` (이 실행만 소스 루트 교체, 예 고친 seg_instances 루트 Vista4D-Eval-Data-fix — seg 링크도 새 소스로) · `--mask_extra` (mask 단계 dynmask 추가 인자). 기본 = 예전 그대로.
 - `dataset/cinesync/newsubj.py` (R1125): item `"free": true` — free-moving 항목은 `target_track_oc`·`subject_box_oc` 의 valid False · aim free (학습 free 세그와 같이 subject 조건 없음). 필드 없으면 예전 그대로 (look_at).
 - `eval/gendop_preds_to_eval_dir.py --scene_scale`: GenDoP 출력 = 단위 궤적 × 10^s_pred × S_scene (avg_scale_context_first_cam). 기본 꺼짐 (예전 그대로).
 
@@ -275,6 +319,8 @@
 - `eval/gendop_release_infer.py`: GenDoP 영상판 prefix 토큰 수를 `77 + 2·T·Q` 로 (video_cond 의 T 를 따름, 기본 49 → 예전 469 그대로). R996 dense 판 (T13·Q16 = 493) 추론 대비.
 
 ### Added
+- `dataset/fit/ingest/dynpose_dynamic_mask_from_seg.py` (R1125): `--fill_holes k` — 합집합 mask 에 closing(k×k) + fill_holes (instance 사이 틈·조각 분할 구멍). 기본 0 = 예전 그대로.
+- `dataset/cinesync/build_extra.py` (R1125): `--src_eval` (이 실행만 소스 루트 교체, 예 고친 seg_instances 루트 Vista4D-Eval-Data-fix — seg 링크도 새 소스로) · `--mask_extra` (mask 단계 dynmask 추가 인자). 기본 = 예전 그대로.
 - `dataset/cinesync/newsubj.py` (R1125): item `"free": true` — free-moving 항목은 `target_track_oc`·`subject_box_oc` 의 valid False · aim free (학습 free 세그와 같이 subject 조건 없음). 필드 없으면 예전 그대로 (look_at).
 - **SiF mesh visible** (R994, 사용자 11-12): `fit/ingest/blender_raycast_server.py` screen 이 프레임별 `inscreen` (사람 mesh 정점 중 카메라 앞·화면 안 비율) 을 같이 돌려주고, `lbm/blender_raycast.mesh_screen_series` (`n_occ` 인자, 기본 24 = 예전) · `eval/eval_subject_in_frame.py` (`--mesh_n_occ`, 행 `sif_visible_mesh` = 프레임 평균 inscreen × visible) · `eval/scene_score.py` frac_rate 에 `sif_visible_mesh` 추가. 기존 열·값은 그대로.
 - **`dataset/fit/bank/sample_camera_bank.py` · `fit_hole_ladder.py` `--dyn_mask_dir`** (R990, 기본 None = 예전): 뱅크 tau·fit 이 recon 의 dynamic mask 대신 지정 폴더 mask 로 점군을 굽는다 (soapbox cart 앞 프레임 보강 mask). `configs/bank/r990_soapbox_tor.json` (soapbox track_orbit_right · cart dyn_0 GT fit).
@@ -364,6 +410,8 @@
 - **`dataset/viz/viser_cloud.py`** (R607). GUI 기본값: `source cameras` 켬 (예전 꺼짐 = `--no_source_on`) · `dynamic frames` 초기 `interval` (`--dyn_frames`, 예전 current frame) · `camera thickness` 초기 0.05 (`--cam_lw`). 소스 카메라 기본색 파랑 (0,0,255) — 예전 회색은 `--src_color 140,140,140` (R608).
 
 ### Added
+- `dataset/fit/ingest/dynpose_dynamic_mask_from_seg.py` (R1125): `--fill_holes k` — 합집합 mask 에 closing(k×k) + fill_holes (instance 사이 틈·조각 분할 구멍). 기본 0 = 예전 그대로.
+- `dataset/cinesync/build_extra.py` (R1125): `--src_eval` (이 실행만 소스 루트 교체, 예 고친 seg_instances 루트 Vista4D-Eval-Data-fix — seg 링크도 새 소스로) · `--mask_extra` (mask 단계 dynmask 추가 인자). 기본 = 예전 그대로.
 - `dataset/cinesync/newsubj.py` (R1125): item `"free": true` — free-moving 항목은 `target_track_oc`·`subject_box_oc` 의 valid False · aim free (학습 free 세그와 같이 subject 조건 없음). 필드 없으면 예전 그대로 (look_at).
 - `dataset/viz/add_subject_strip.py` — depth warp 비교 영상 아래에 source + subject (앵커 mask 윤곽) · 지칭구 · preset 줄을 붙여 한 편으로 이음.
 - `fit/bank/box_height_var.py` — subject box 높이 프레임별 (graph 와 같은 점 추출, 중력 축 q98−q02, 잘림 상태 바뀌는 프레임 제외·5 프레임 중앙값, 정지 물체는 고정) → graph 폴더 `box_height_var.json`. `export_target_track.py --box_height_var <사이드카> --box_out_name subject_box_var.npz` 로 소비 (기본 고정 크기 = 예전 그대로).
@@ -476,6 +524,8 @@
 - **VAE worldtraj 캐시의 cameras.json 해석 c2w → w2c** (R169). `train_camera_vae.py --stage cache_wt` 가 `rotation`/`position` 을 c2w 로 읽어 worldtraj 창(학습 228,130 · test 2,846)이 전부 역궤적이었다. 레포 규약(`main/dynamicverse_shim.py`, CamVLA `data/worldtraj`)과 scene.ply 투영 (images_pc_rendered 대비 색 오차 c2w 50~63 / w2c 18~21) 모두 w2c. `--wt_pose w2c|c2w` 신설, 기본 w2c · c2w 는 R125~R168 캐시 재현용.
 
 ### Added
+- `dataset/fit/ingest/dynpose_dynamic_mask_from_seg.py` (R1125): `--fill_holes k` — 합집합 mask 에 closing(k×k) + fill_holes (instance 사이 틈·조각 분할 구멍). 기본 0 = 예전 그대로.
+- `dataset/cinesync/build_extra.py` (R1125): `--src_eval` (이 실행만 소스 루트 교체, 예 고친 seg_instances 루트 Vista4D-Eval-Data-fix — seg 링크도 새 소스로) · `--mask_extra` (mask 단계 dynmask 추가 인자). 기본 = 예전 그대로.
 - `dataset/cinesync/newsubj.py` (R1125): item `"free": true` — free-moving 항목은 `target_track_oc`·`subject_box_oc` 의 valid False · aim free (학습 free 세그와 같이 subject 조건 없음). 필드 없으면 예전 그대로 (look_at).
 
 - **`latentcam/models/camera_diffusion_model_mmdit_v2.py` · `backbone: mmdit`** (R580). camera latent · text · Molmo2 (프레임당 4 query pool + prefill 문장) · 기하 (depth 영상 + 소스 카메라) 4 stream generalized MMDiT (joint attention, stream 별 AdaLN·QKV·FF, 프레임 유래 토큰 공유 시간 PE, depth·srccam dropout = mask). train/eval 생성자에서 `backbone` 으로 고른다, 기본 `dit` = 예전과 같다.
@@ -679,6 +729,8 @@
 - **CameraVAE linear 업샘플 학습 9배 느림** (R140). nn.Upsample(linear) CUDA backward 대신 같은 값을 내는 `LinearUp2x` (step 86 → 10.6 ms, 기존 ckpt 그대로 로드).
 
 ### Added
+- `dataset/fit/ingest/dynpose_dynamic_mask_from_seg.py` (R1125): `--fill_holes k` — 합집합 mask 에 closing(k×k) + fill_holes (instance 사이 틈·조각 분할 구멍). 기본 0 = 예전 그대로.
+- `dataset/cinesync/build_extra.py` (R1125): `--src_eval` (이 실행만 소스 루트 교체, 예 고친 seg_instances 루트 Vista4D-Eval-Data-fix — seg 링크도 새 소스로) · `--mask_extra` (mask 단계 dynmask 추가 인자). 기본 = 예전 그대로.
 - `dataset/cinesync/newsubj.py` (R1125): item `"free": true` — free-moving 항목은 `target_track_oc`·`subject_box_oc` 의 valid False · aim free (학습 free 세그와 같이 subject 조건 없음). 필드 없으면 예전 그대로 (look_at).
 
 - **cfg `val_traj_shape_metrics`** (R167). true 면 val 에 `val/jerk` (+`_gt`, `_ratio`; |Δ³| rot6d+trans) · `val/subject_screen_offset` (+`_gt`, `_err`; subject 를 각 프레임 카메라로 투영한 화면 중앙 거리) 로깅. subject 궤적은 모델 조건 키 `target_track` 과 다른 `val_subject_track` 으로 넘겨 네트워크 입력이 안 바뀐다. 기본 false, overfit experiment yaml 16개만 true. GT offset 이 traj_time_metrics 와 같음 확인 (of29a 0.0333 / of5ec 0.0289).

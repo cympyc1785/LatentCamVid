@@ -13,7 +13,7 @@ v6 를 만든 파이프라인 스크립트를 그대로 부르되, 출력은 전
 import argparse, json, os, subprocess, sys, time
 
 ROOT = "/data1/cympyc1785/data/CineSync"; REPO = "/data1/cympyc1785/LatentCamVid"; DS = f"{REPO}/camera_generation/dataset"
-B = f"{ROOT}/_build"; SRC_EVAL = {"dp100k_extra": "/data1/cympyc1785/data/DynPose-100K"}   # 데이터셋 루트 (그 아래 eval_data/{seg_instances,recon_and_seg})
+B = f"{ROOT}/_build"; SRC_EVAL = {"dp100k_extra": "/data1/cympyc1785/data/DynPose-100K", "vista_eval": "/data1/cympyc1785/data/Vista4D-Eval-Data"}   # [R1125] vista_eval = Vista4D 평가 53 영상 (주어진 시작 시점 실험)   # 데이터셋 루트 (그 아래 eval_data/{seg_instances,recon_and_seg})
 PV = "/data1/cympyc1785/miniconda3/envs/vista4d/bin/python"; PGEO = "/data1/cympyc1785/miniconda3/envs/geocalib/bin/python"
 a = None
 

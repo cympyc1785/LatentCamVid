@@ -10,6 +10,8 @@
 ## [Unreleased]
 
 ### Added
+- `latentcam/utils/collision_guidance.py` · `scripts/eval_testset.py` · `conf/config.yaml` (R1125): orbit guidance 항 `collision_guidance_lam_orb` · `collision_guidance_orb_target` — opt=norm 한 걸음에 λ_orb·relu(θ_t − sgn·θ)² 를 충돌 항과 같이 더한다 (θ = subject 중심 둘레 카메라 방위각 누적, θ_t = `x<k>` 처음 |θ| 의 k 배 또는 도). 기본 0 = 예전 그대로.
+- `dataset/cinesync/build_extra.py` (R1125): 데이터셋 `vista_eval` (Vista4D 평가 53 영상) 을 CineSync 빌드 원본으로 추가.
 - `latentcam/main/dataset_dl3dv.py` · `conf/config.yaml` (R1125): `start_orbit_file` (JSON {data_name: yaw_deg}) — 주어진 시작 시점 G 에서 생성. 소스 frame-s 카메라를 subject 중심 (track frame 0) 둘레로 카메라 y 축 기준 yaw 만큼 돌린 자세를 G 로 두고 target 을 G 반복 (dummy) 으로 바꿔, track·box·dense depth 카메라·first_extrinsic 조건 좌표계를 통째로 G 로 다시 잡는다 (eval 은 E0=G 로 world 궤적을 쓴다, GT 지표는 무의미). 기본 null = 예전 그대로.
 - `viz/render_cam_overlay.py` (R1124): 작업 JSON `multi_subject` — image 모드 (figure 정지 그림) 에서 subject 동적 점을 OBB 와 같은 간격 프레임 (0·12·24·36·마지막) 마다 겹쳐 그린다 (viser motion 레이어 스크린샷과 같은 형식). 기본 꺼짐 = 예전 그대로.
 - `viz/render_cam_overlay.py` (R1121): 작업 JSON `static_edge_ratio`·`static_edge_band` (lbm.render R977 깊이 경계 flying pixel 제거를 job 별로) · `drop_sky_color` (+`sky_rmin`·`sky_bmin`) — 밝은 하늘색 점 (파랑 > 빨강+25, 빨강 > sky_rmin) 을 빼서 지면 위에 뜬 하늘 줄무늬 제거. 전부 기본 꺼짐 = 예전 그대로.

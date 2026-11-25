@@ -9,7 +9,7 @@
   runtime (latentcam env, torch): SceneBank(dir) · make_guide(...) → train_latent_cam_dm.sample(guide=...) 가 부르는 x0 보정 함수.
       입력만 쓴다 (source recon·ESDF 캐시 = 입력 영상에서 유도). E0 (GT 첫 pose) 는 평가 규약 그대로.
 """
-import argparse, json, os, os.path as osp, sys
+import argparse, json, math, os, os.path as osp, sys
 import numpy as np
 
 DS = "/data1/cympyc1785/LatentCamVid/camera_generation/dataset"
@@ -19,6 +19,7 @@ PARTS = {"v6": (f"{DS}/out_dynpose_v5nd", "/data1/cympyc1785/data/DynPose-100K-n
 
 # [timing-bench] 구간별 벽시계 (env LCV_CG_TIMING=1 일 때만, 구간 양끝 cuda.synchronize). 미설정이면 _tm 은 아무것도 안 한다 = 예전 동작.
 _TIM_ON = bool(os.environ.get("LCV_CG_TIMING")); _TIM = {}
+_NO_SG = bool(os.environ.get("LCV_CG_NO_STATS_GRAD"))   # [timing-v2] 계측용 stats_grad (항별 기울기 노름) 끄기 — 미설정 = 예전 그대로
 
 
 class _tm:
@@ -52,15 +53,19 @@ def video_of(name):   # dynpose_<video>_<k>
 
 # ============================== build (vista4d env) ==============================
 def _build_scene(job):
-    video, out, pool = job
+    video, out, pool = job[:3]
+    roots = job[3] if len(job) > 3 else None   # [gj3 rc/cs] (esdf_cache, graph_root, eval_data) — None = PARTS 자동 (예전 그대로)
     p = osp.join(out, f"{video}.npz")
     if osp.isfile(p):
         return video, "skip"
     sys.path.insert(0, DS); sys.path.insert(0, f"{DS}/eval")
     import pred_collision_rate as pcr
     from scipy.ndimage import distance_transform_edt
-    g, e = PARTS["tru" if video.startswith("tru_") else "v6"]
-    pcr.ARGS = pcr.build_parser().parse_args(["--out", out, "--method", "esdf", "--esdf_cache", g, "--graph_root", g, "--eval_data", e,
+    if roots:
+        c_, g, e = roots
+    else:
+        g, e = PARTS["tru" if video.startswith("tru_") else "v6"]; c_ = g
+    pcr.ARGS = pcr.build_parser().parse_args(["--out", out, "--method", "esdf", "--esdf_cache", c_, "--graph_root", g, "--eval_data", e,
                                               "--cache_build_missing", "0"])
     try:
         c = pcr._read_cache(video)
@@ -100,8 +105,9 @@ def build_main(a):
     os.makedirs(a.out, exist_ok=True)
     vids = sorted({video_of(l.strip()) for l in open(a.entries) if l.strip()})
     st = {}
+    roots = (a.esdf_cache or a.graph_root, a.graph_root, a.eval_data) if getattr(a, "graph_root", None) else None   # [gj3 rc/cs] 기본 None = PARTS (예전 그대로)
     with Pool(a.workers) as pool:
-        for i, (v, s) in enumerate(pool.imap_unordered(_build_scene, [(v, a.out, a.pool) for v in vids])):
+        for i, (v, s) in enumerate(pool.imap_unordered(_build_scene, [(v, a.out, a.pool) + ((roots,) if roots else ()) for v in vids])):
             st[v] = s
             if i % 25 == 0 or s.startswith("error"):
                 print(f"[{i + 1}/{len(vids)}] {v} {s}", flush=True)
@@ -219,7 +225,7 @@ def subject_tracks(root, names, prompts_name="prompts.json"):
 
 
 def make_guide(bank, names, decode_fn, w, k_last, iters, terms, unknown=False, stats=None, stop=0, smooth=0.0, mode="mpgd", sched="const",
-               lam_z=0.0, lam_p=0.0, lam_f=0.0, frame_box=0.8, track_root=None, opt="norm", lam_vel=0.0, struct="none", final_iters=0, lam_rot=0.0, lam_rotvel=0.0, window="last", norm_reg=False, lam_vacc=0.0, lam_wacc=0.0, **kw):
+               lam_z=0.0, lam_p=0.0, lam_f=0.0, frame_box=0.8, track_root=None, opt="norm", lam_vel=0.0, struct="none", final_iters=0, lam_rot=0.0, lam_rotvel=0.0, window="last", norm_reg=False, lam_vacc=0.0, lam_wacc=0.0, lam_orb=0.0, orb_target="x2", **kw):
     """sample(guide=...) 용 guidance. decode_fn(x0) → dict(C (B,Tp,3) world 카메라 중심, w2c (B,Tp,4,4), fx·fy (B,Tp) px, W·H (B,)).
     energy E(x0) = 표본별 scene_loss 합 (S 단위 hinge²). 적용 구간 = 마지막 k_last 스텝 중 마지막 stop 스텝 제외. sched=ramp 면 구간 안에서
     세기를 1/k → 1 로 선형 증가 (const = 일정). 손대는 표본 = 그 스텝에 들어온 x0 의 E > 0 인 표본뿐.
@@ -246,6 +252,9 @@ def make_guide(bank, names, decode_fn, w, k_last, iters, terms, unknown=False, s
                           λ_z > 0 이면 x_{t'} −= w·g/(2 λ_z e0).
     framing F: subject 중심 (target_track_oc track_world, 입력) 을 예측 카메라 (예측 fx·fy, 중심 = 화면 중앙) 로 투영,
                relu(|u|−b)² + relu(|v|−b)² (u,v ∈ [−1,1], b = frame_box) + 카메라 뒤면 relu(0.05 − z/S)².
+    [R1125] orbit 항 (opt=norm 전용, lam_orb > 0): θ = subject 중심 (track_root) 둘레 카메라 중심의 수평 방위각 누적 (rad, 첫 카메라 up 기준 수평면),
+               O = relu(θ_t − sgn·θ)², sgn = 처음 guidance 가 걸린 스텝의 θ 부호, θ_t = orb_target ("x<k>" = 그때 |θ| 의 k 배 · 숫자 = 도).
+               충돌 항에 λ_orb·O 를 더해 같은 정규화 한 걸음으로 민다 (O > 0 인 표본도 active). 기본 0 = 예전 그대로.
     기본값 (mode=mpgd, opt=norm, sched=const, stop=0, smooth=0, λ=0) 이면 R893 첫 판과 같은 동작."""
     import torch
     import torch.nn.functional as F_
@@ -256,9 +265,34 @@ def make_guide(bank, names, decode_fn, w, k_last, iters, terms, unknown=False, s
     nr1 = norm_reg is True or str(norm_reg) in ("1", "r1000")   # [R1000] 보정 걸음 판
     ja = str(norm_reg) == "joint_acc"                            # [R1003] joint 한 걸음 판
     subj = None
-    if lam_f > 0 and track_root:
+    if (lam_f > 0 or lam_orb > 0) and track_root:
         with _tm("subject_tracks"):
             subj = subject_tracks(track_root, names)
+
+    orb_t = {}   # [R1125] 표본별 (sgn, θ_t) — 처음 걸린 스텝에서 고정
+
+    def orb_theta(d):
+        out = []
+        for b, X in enumerate(subj):
+            if X is None:
+                out.append(d["C"][b].sum() * 0); continue
+            Xt = torch.as_tensor(X, device=d["C"].device, dtype=d["C"].dtype); Tn = min(len(Xt), d["C"].shape[1])
+            r = d["C"][b, :Tn] - Xt[:Tn]; up = -d["w2c"][b, 0, 1, :3].detach()          # 첫 카메라 up (OpenCV y 아래 → −y), world 좌표
+            h = r - (r @ up)[:, None] * up[None]
+            c = (h[1:] * h[:-1]).sum(-1); sn = (torch.cross(h[:-1], h[1:], dim=-1) * up).sum(-1)
+            out.append(torch.atan2(sn, c).sum())
+        return torch.stack(out)
+
+    def orb_loss(d):
+        th = orb_theta(d)
+        for b in range(len(th)):
+            if b not in orb_t:
+                t0 = float(th[b].detach()); sg = 1.0 if t0 >= 0 else -1.0
+                tt = abs(t0) * float(str(orb_target)[1:]) if str(orb_target).startswith("x") else math.radians(float(orb_target))
+                orb_t[b] = (sg, tt); st("orb_theta0_deg_sum", math.degrees(abs(t0)))
+        sg = torch.tensor([orb_t[b][0] for b in range(len(th))], device=th.device, dtype=th.dtype)
+        tt = torch.tensor([orb_t[b][1] for b in range(len(th))], device=th.device, dtype=th.dtype)
+        return torch.relu(tt - sg * th) ** 2
 
     def coll(d):
         C = d["C"]
@@ -409,12 +443,24 @@ def make_guide(bank, names, decode_fn, w, k_last, iters, terms, unknown=False, s
                             J = J + smooth * (((acc(d["C"]) - A0) / Sv) ** 2).flatten(1).sum(1) / E0
                         if subj is not None:
                             J = J + lam_f * framing(d) / E0
+                        if ja:   # [camsteer Adam] prox + norm_reg=joint_acc: norm 판 joint J 와 같은 절대 가속도 reg 를 같은 상대 가중 (÷E0) 으로 더하고,
+                            #        𝒥_coll = 0 이 된 표본은 그 자리에서 멈춘다 (live 마스크, 다시 안 움직임). 전부 멈추면 종료. 예전 prox (ja 아님) 는 그대로.
+                            Vp = d["C"][:, 1:] - d["C"][:, :-1]; Rw_ = d["w2c"][..., :3, :3]; dR_ = Rw_[:, 1:] @ Rw_[:, :-1].transpose(-1, -2)
+                            J = J + (lam_vacc * (((Vp[:, 1:] - Vp[:, :-1]) / Sv) ** 2).flatten(1).sum(1) + lam_wacc * ((dR_[:, 1:] - dR_[:, :-1]) ** 2).flatten(1).sum(1)) / E0
+                            live = (live if it_ else act.clone()) & (coll(d).detach() > 0)
+                            if not bool(live.any()):
+                                break
                         with _tm("backward"):
                             o_.zero_grad(); J.sum().backward()
                         if it_ == 0:   # 첫 반복의 기울기 노름 (충돌 표본 합) — 계측용
                             st("gnorm_sum", float(xv.grad.flatten(1).norm(dim=1)[act].sum()))
                         with _tm("update"):
-                            o_.step()
+                            if ja:
+                                x_prev = xv.detach().clone(); o_.step()
+                                with torch.no_grad():
+                                    xv.copy_(torch.where(live.view(bshape(xv)), xv, x_prev))
+                            else:
+                                o_.step()
                 st("steps", int(act.sum()) * (it_ + 1))
                 return (x_in + (xv.detach() - x_in) * m).detach()
             for _ in range(iters):
@@ -424,6 +470,8 @@ def make_guide(bank, names, decode_fn, w, k_last, iters, terms, unknown=False, s
                         d = decode_fn(xr)
                     with _tm("loss_coll"):
                         Lv = coll(d)
+                        if lam_orb > 0 and subj is not None:   # [R1125] orbit 부족분도 같은 '위반' 으로 (활성 마스크·joint reg 공유)
+                            Lv = Lv + lam_orb * orb_loss(d)
                     if not (Lv.detach() > 0).any():
                         break
                     _lt = _tm("loss_reg"); _lt.__enter__()
@@ -439,7 +487,7 @@ def make_guide(bank, names, decode_fn, w, k_last, iters, terms, unknown=False, s
                         aw = ((dR[:, 1:] - dR[:, :-1]) ** 2).flatten(1).sum(1)
                         fr = framing(d) if subj is not None else None
                         _lt.__exit__(); _lt = _tm("loss_reg")
-                        if stats is not None:   # 항별 단위 기울기 노름 (λ 보정 근거)
+                        if stats is not None and not _NO_SG:   # 항별 단위 기울기 노름 (λ 보정 근거). [timing-v2] env LCV_CG_NO_STATS_GRAD=1 이면 건너뜀 (결과 궤적 불변, 미설정 = 예전 그대로)
                           with _tm("stats_grad"):
                             idx = mk.bool()
                             for key, term in (("ja_gc", Lv), ("ja_gv", ap), ("ja_gw", aw), ("ja_gf", fr)):
@@ -501,4 +549,6 @@ if __name__ == "__main__":
     ap.add_argument("mode", choices=["build"])
     ap.add_argument("--entries", required=True); ap.add_argument("--out", required=True)
     ap.add_argument("--workers", type=int, default=8); ap.add_argument("--pool", type=int, default=4)
+    # [gj3 rc/cs] PARTS (v6·tru) 밖 코퍼스: --graph_root <B>/graph --eval_data <B>/eval [--esdf_cache <pred_collision_rate build_cache 출력>]. 비우면 예전 그대로 PARTS
+    ap.add_argument("--graph_root", default=None); ap.add_argument("--eval_data", default=None); ap.add_argument("--esdf_cache", default=None)
     build_main(ap.parse_args())

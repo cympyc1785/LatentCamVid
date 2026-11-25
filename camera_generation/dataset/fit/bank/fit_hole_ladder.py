@@ -1271,6 +1271,11 @@ def main(args):
         subject_points = subject_point_mask(
             renderer.indices, subject_track_volume(recon, node)).cpu().numpy()
         renderer.set_subject(subject_points)
+        if args.no_render:   # [R1125] 렌더 없는 측정 — anchor OBB 투영 (sample_camera_bank.measure_trajectory 의 render-free 분기)
+            from fit.bank.export_target_track import node_track_world, node_box_axes_world   # noqa: PLC0415
+            _Twg = np.asarray(graph["frames"]["T_wg"], dtype=np.float64)
+            renderer._analytic = dict(track=node_track_world(node, _Twg, num_frames, fill="interp"),
+                                      axes=node_box_axes_world(node, _Twg, num_frames), fill=float(args.no_render_fill))
         # G6 는 anchor 기준이라 여기서 임계를 다시 잡는다. 고도각 상한은 절대값과 "소스 자신 +
         # 여유" 중 **큰 쪽** — 소스가 이미 가파른 anchor(avocado `stat_4` chair 35.09°)에서
         # 절대값이 원본을 기각하는 걸 막는다. 지면은 소스 높이의 배수다 (camel 0.023 u /
@@ -2609,6 +2614,9 @@ def build_parser():
     # 안전 근거: 최종 CSV 행은 `verify_frames` 로 다시 재고(:690 부근), 이분법 캐시에서 읽는 건
     # `poses`/`info`/`mult` 뿐이다. 유일한 예외가 사다리 기준점 `hole_static = probe(0.0)` 이라
     # 거기만 `force_render=True` 로 강제한다. 끄면 D113 이전과 완전히 동일하게 동작한다.
+    # [R1125] 렌더 없이 fit (hole·가림 미측정). subject 면적·화면 판정은 anchor OBB 투영 bbox × fill. 기본 끔 = 예전 그대로.
+    parser.add_argument("--no_render", action="store_true", default=False)
+    parser.add_argument("--no_render_fill", default=0.5, type=float)
     parser.add_argument("--gate_before_render", action="store_true", default=True)
     parser.add_argument("--no_gate_before_render", dest="gate_before_render",
                         action="store_false")

@@ -804,6 +804,49 @@ def measure_trajectory(renderer, poses: np.ndarray, num_frames: int, measure_fra
                      "near_depth": float("nan"), **geo}, None)
 
     picks = np.unique(np.linspace(0, num_frames - 1, measure_frames).round().astype(int))
+    an = getattr(renderer, "_analytic", None)
+    if an is not None:
+        # [R1125] 렌더 없는 경로 (`fit --no_render`). hole·가림·near_depth 는 안 잰다 (nan).
+        # subject 면적 = anchor OBB 8 꼭짓점 투영 bbox (화면 안으로 자름) × `fill` / 화면 면적,
+        # 화면 중앙 판정 = OBB 중심 투영. 렌더 실루엣과 같은 열 이름으로 내보내 게이트·사다리를 그대로 탄다.
+        sg = np.array([(x, y, z) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)], dtype=np.float64)
+        lo, hi = (1 - center_box) / 2, 1 - (1 - center_box) / 2
+        areas, in_frame = [], []
+        for f in picks:
+            K, height, width = renderer._scaled_K(None, int(f), height, width)
+            if focal is not None and abs(float(focal[f]) - 1.0) > 1e-9:
+                K = K.copy(); K[0, 0] *= float(focal[f]); K[1, 1] *= float(focal[f])
+            w2c = np.linalg.inv(np.asarray(poses[f], dtype=np.float64))
+            c = an["track"][min(int(f), len(an["track"]) - 1)]; A = an["axes"][min(int(f), len(an["axes"]) - 1)]
+            P = c[None] + sg @ A.T; pc = P @ w2c[:3, :3].T + w2c[:3, 3]; cc = w2c[:3, :3] @ c + w2c[:3, 3]
+            ok = pc[:, 2] > 1e-3
+            if ok.sum() < 1:
+                areas.append(0.0); in_frame.append(False); continue
+            u = K[0, 0] * pc[ok, 0] / pc[ok, 2] + K[0, 2]; v = K[1, 1] * pc[ok, 1] / pc[ok, 2] + K[1, 2]
+            x0, x1 = np.clip([u.min(), u.max()], 0, width); y0, y1 = np.clip([v.min(), v.max()], 0, height)
+            areas.append(float(max(x1 - x0, 0) * max(y1 - y0, 0) / (width * height) * an.get("fill", 0.5)))
+            if cc[2] > 1e-3:
+                cu = (K[0, 0] * cc[0] / cc[2] + K[0, 2]) / width; cv = (K[1, 1] * cc[1] / cc[2] + K[1, 2]) / height
+                in_frame.append(bool(lo <= cu <= hi and lo <= cv <= hi))
+            else:
+                in_frame.append(False)
+        stats = {"hole_fraction": float("nan"), "hole_max": float("nan"),
+                 "subject_area_med": round(float(np.nanmedian(areas)), 4),
+                 "subject_in_frame": round(float(np.mean(in_frame)), 3),
+                 "measured_frames": picks.tolist(),
+                 "subject_area_last": round(float(areas[-1]), 4) if len(areas) else float("nan"),
+                 "subject_onscreen_frac": round(float(np.mean([a >= 0.002 for a in areas])), 3) if len(areas) else float("nan"),
+                 "render_free": 1}
+        if area_timeline:
+            stats["subject_area_seq"] = [round(float(a), 4) for a in areas]
+            stats["subject_area_start"] = round(float(areas[0]), 4)
+            stats["subject_area_end"] = round(float(areas[-1]), 4)
+        if composition is not None:
+            stats.update(composition_stats(renderer, poses, picks, composition))
+        if behind is not None:
+            stats["near_depth"] = float("nan")
+            stats.update(geometry_stats(renderer, poses, behind))
+        return (stats, None)
     holes, areas, in_frame, nears, seen = [], [], [], [], []
     # depth 비교 여유. `behind` 가 있으면 그 S 를 쓴다 (같은 게이지여야 `gates.evaluate` 와
     # 같은 판정이 된다). 없으면 렌더러가 들고 있는 값으로 떨어진다.

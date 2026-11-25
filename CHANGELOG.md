@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- `dataset/cinesync/build_extra.py` (R1125): `SRC_EVAL` 에 `dv_extra` (`/data1/cympyc1785/data/DV-Extra`, dynamicverse keep 2 편을 DynPose ingest 로 recon·SAM3 한 것) 추가.
 - `dataset/fit/bank/fit_hole_ladder.py` · `sample_camera_bank.py` (R1125): `--no_render` (+`--no_render_fill`) — 렌더 없이 fit. subject 면적·화면 판정은 anchor OBB 8 꼭짓점 투영 bbox × fill, hole·가림·near_depth 는 nan. 기본 끔 = 예전 그대로. 파일럿 52 편: fit 시간 1.45 배 단축, 가림 게이트가 빠져 occlusion 으로 걸리던 변이 다수가 통과 (보고서 참고).
 - `latentcam/utils/collision_guidance.py` · `scripts/eval_testset.py` · `conf/config.yaml` (R1125): `orb_mode=interval` + `collision_guidance_orb_k` — 첫 카메라부터 일정 간격 K+1 개 카메라로 구간별 회전 증분에 목표를 걸어 (구간마다 부족분만) 끝 프레임 급가속 없이 회전을 나눈다. 기본 end = 예전 그대로.
 - `latentcam/utils/collision_guidance.py` · `scripts/eval_testset.py` · `conf/config.yaml` (R1125): `collision_guidance_orb_mode` — orbit 항 방식 `end` (기본, 끝 각만 → 뒤 1/4 급가속) · `profile` (프레임별 누적각) · `velocity` (프레임별 각속도) · `rotref` (처음 궤적을 subject 둘레로 누적각 비례만큼 더 돌린 목표 궤적에 위치·방향을 맞춤). 기본 end = 예전 그대로.

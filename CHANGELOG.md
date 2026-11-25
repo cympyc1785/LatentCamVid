@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- `latentcam/utils/collision_guidance.py` · `scripts/eval_testset.py` · `conf/config.yaml` (R1125): `orb_mode=interval` + `collision_guidance_orb_k` — 첫 카메라부터 일정 간격 K+1 개 카메라로 구간별 회전 증분에 목표를 걸어 (구간마다 부족분만) 끝 프레임 급가속 없이 회전을 나눈다. 기본 end = 예전 그대로.
 - `latentcam/utils/collision_guidance.py` · `scripts/eval_testset.py` · `conf/config.yaml` (R1125): `collision_guidance_orb_mode` — orbit 항 방식 `end` (기본, 끝 각만 → 뒤 1/4 급가속) · `profile` (프레임별 누적각) · `velocity` (프레임별 각속도) · `rotref` (처음 궤적을 subject 둘레로 누적각 비례만큼 더 돌린 목표 궤적에 위치·방향을 맞춤). 기본 end = 예전 그대로.
 - `latentcam/main/dataset_dl3dv.py` · `conf/config.yaml` (R1125): `start_c2w_file` (JSON {data_name: world c2w 4x4}) — 시작 카메라를 직접 지정 (Vista 목표 카메라 첫 프레임 등). 기본 null = 예전 그대로.
 - `latentcam/utils/collision_guidance.py` · `scripts/eval_testset.py` · `conf/config.yaml` (R1125): orbit guidance 항 `collision_guidance_lam_orb` · `collision_guidance_orb_target` — opt=norm 한 걸음에 λ_orb·relu(θ_t − sgn·θ)² 를 충돌 항과 같이 더한다 (θ = subject 중심 둘레 카메라 방위각 누적, θ_t = `x<k>` 처음 |θ| 의 k 배 또는 도). 기본 0 = 예전 그대로.

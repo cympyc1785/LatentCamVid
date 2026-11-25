@@ -960,6 +960,7 @@ collision_guidance_window: last   # [R917] last = 마지막 k 스텝 (예전 그
 collision_guidance_lam_orb: 0.0
 collision_guidance_orb_target: x2
 collision_guidance_orb_mode: end   # [R1125b] end = 끝 각만 (뒤에서 급가속) · profile = 프레임별 누적각 목표 (전 구간 분배)
+collision_guidance_orb_k: 4   # [R1125e] orb_mode=interval 의 구간 수 (첫 카메라부터 일정 간격 K+1 개)
 collision_guidance_lam_rotvel: 0.0   # [R916] prox: 프레임 간 상대 회전 유지 (Σ‖R_{t+1}R_tᵀ − 입력의 것‖²), 0 = 끔
 collision_guidance_norm_reg: 0   # [R1000] 1 = mpgd opt=norm 에서도 λ_f (정규화 전 J 에) · λ_vel·λ_rotvel (같은 보폭 보정 한 걸음) 적용, 0 = 예전처럼 무시; joint_acc = [R1003] joint J 한 걸음 (아래 λ_vacc·λ_wacc)
 collision_guidance_lam_vacc: 0.0   # [R1003] joint_acc: 절대 위치 가속도 Σ‖Δp_{t+1}−Δp_t‖²/S² 가중

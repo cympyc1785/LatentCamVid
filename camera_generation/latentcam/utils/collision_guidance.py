@@ -225,7 +225,7 @@ def subject_tracks(root, names, prompts_name="prompts.json"):
 
 
 def make_guide(bank, names, decode_fn, w, k_last, iters, terms, unknown=False, stats=None, stop=0, smooth=0.0, mode="mpgd", sched="const",
-               lam_z=0.0, lam_p=0.0, lam_f=0.0, frame_box=0.8, track_root=None, opt="norm", lam_vel=0.0, struct="none", final_iters=0, lam_rot=0.0, lam_rotvel=0.0, window="last", norm_reg=False, lam_vacc=0.0, lam_wacc=0.0, lam_orb=0.0, orb_target="x2", orb_mode="end", **kw):
+               lam_z=0.0, lam_p=0.0, lam_f=0.0, frame_box=0.8, track_root=None, opt="norm", lam_vel=0.0, struct="none", final_iters=0, lam_rot=0.0, lam_rotvel=0.0, window="last", norm_reg=False, lam_vacc=0.0, lam_wacc=0.0, lam_orb=0.0, orb_target="x2", orb_mode="end", orb_k=4, **kw):
     """sample(guide=...) 용 guidance. decode_fn(x0) → dict(C (B,Tp,3) world 카메라 중심, w2c (B,Tp,4,4), fx·fy (B,Tp) px, W·H (B,)).
     energy E(x0) = 표본별 scene_loss 합 (S 단위 hinge²). 적용 구간 = 마지막 k_last 스텝 중 마지막 stop 스텝 제외. sched=ramp 면 구간 안에서
     세기를 1/k → 1 로 선형 증가 (const = 일정). 손대는 표본 = 그 스텝에 들어온 x0 의 E > 0 인 표본뿐.
@@ -262,6 +262,8 @@ def make_guide(bank, names, decode_fn, w, k_last, iters, terms, unknown=False, s
                O = mean_f relu(Δθ_t(f) − sgn·Δθ(f))² · (N−1)² (각속도 단위를 총각 단위로). (smoke: 앞쪽 가속·떨림 커서 기각)
                orb_mode="rotref" [R1125d]: 처음 걸린 스텝의 궤적 (C_in, R_in) 을 subject 중심 p(f) 의 수직축 둘레로 α(f) 만큼 더 돌린 목표 궤적
                C_ref = p + Rα(C_in − p), R_ref = Rα·R_in (c2w) 에 맞춘다: O = mean_f ‖C − C_ref‖²/S² + mean_f ‖R − R_ref‖_F².
+               orb_mode="interval" [R1125e]: 첫 카메라부터 일정 간격 카메라 K+1 개 (f_0=0 … f_K=N−1) 로 구간 증분 Δθ_i = θ(f_{i+1}) − θ(f_i) 를 재고
+               목표 Δθ_t,i = θ_t · (½/K + ½·처음 스텝의 구간 몫), O = Σ_i relu(Δθ_t,i − sgn·Δθ_i)² · K — 구간마다 따로 부족분만 민다 (끝 프레임만 X, 누적 X).
                α(f) = (θ_t/|θ_in| − 1)·sgn·θ_in(f) (누적각 비례 = 원래 속도 모양 그대로, |θ_in| < 5° 면 α = sgn·θ_t·f/(N−1)). 방향도 같이 돌려 look-at 구도 유지.
     기본값 (mode=mpgd, opt=norm, sched=const, stop=0, smooth=0, λ=0) 이면 R893 첫 판과 같은 동작."""
     import torch
@@ -289,8 +291,8 @@ def make_guide(bank, names, decode_fn, w, k_last, iters, terms, unknown=False, s
             h = r - (r @ up)[:, None] * up[None]
             c = (h[1:] * h[:-1]).sum(-1); sn = (torch.cross(h[:-1], h[1:], dim=-1) * up).sum(-1)
             inc = torch.atan2(sn, c)
-            out.append(torch.cat([inc.new_zeros(1), torch.cumsum(inc, 0)]) if orb_mode == "profile" else inc if orb_mode == "velocity" else inc.sum())
-        if orb_mode in ("profile", "velocity"):
+            out.append(torch.cat([inc.new_zeros(1), torch.cumsum(inc, 0)]) if orb_mode == "profile" else inc if orb_mode in ("velocity", "interval") else inc.sum())
+        if orb_mode in ("profile", "velocity", "interval"):
             Tm = min(len(o) for o in out)
             return torch.stack([o[:Tm] for o in out])          # (B, T) 프레임별 누적각
         return torch.stack(out)
@@ -326,6 +328,21 @@ def make_guide(bank, names, decode_fn, w, k_last, iters, terms, unknown=False, s
                 out.append(((d["C"][b, :Tn] - Cr) ** 2).sum(-1).mean() / Sb ** 2 + ((Rc - Rr) ** 2).sum((-1, -2)).mean())
             return torch.stack(out)
         th = orb_theta(d)
+        if orb_mode == "interval":
+            K = int(orb_k); n_ = th.shape[1] + 1
+            idx = [round(i * (n_ - 1) / K) for i in range(K + 1)]
+            cum = torch.cat([th.new_zeros(th.shape[0], 1), torch.cumsum(th, 1)], 1)
+            seg = torch.stack([cum[:, idx[i + 1]] - cum[:, idx[i]] for i in range(K)], 1)     # (B, K)
+            for b in range(th.shape[0]):
+                if b not in orb_t:
+                    sg_ = seg[b].detach(); t0 = float(sg_.sum()); sg = 1.0 if t0 >= 0 else -1.0
+                    tt = abs(t0) * float(str(orb_target)[1:]) if str(orb_target).startswith("x") else math.radians(float(orb_target))
+                    pos = (sg * sg_).clamp(min=0)
+                    w_ = 0.5 / K + (0.5 * pos / pos.sum() if float(pos.sum()) > 1e-6 else 0.5 / K)
+                    orb_t[b] = (sg, tt * w_); st("orb_theta0_deg_sum", math.degrees(abs(t0)))
+            sg = torch.tensor([orb_t[b][0] for b in range(th.shape[0])], device=th.device, dtype=th.dtype).view(-1, 1)
+            tt = torch.stack([orb_t[b][1] for b in range(th.shape[0])])
+            return (torch.relu(tt - sg * seg) ** 2).sum(1) * K
         if orb_mode == "velocity":
             for b in range(th.shape[0]):
                 if b not in orb_t:

@@ -524,7 +524,7 @@ def main():
                       norm_reg=str(getattr(cfg, 'collision_guidance_norm_reg', 0) or 0),   # [R1000] 1 = norm 에서 λ_f·λ_vel·λ_rotvel 보정 걸음 · [R1003] joint_acc = joint J 한 걸음 (기본 0 = 예전처럼 무시)
                       lam_vacc=float(getattr(cfg, 'collision_guidance_lam_vacc', 0.0)), lam_wacc=float(getattr(cfg, 'collision_guidance_lam_wacc', 0.0)),
                       window=str(getattr(cfg, 'collision_guidance_window', 'last')),
-                      lam_orb=float(getattr(cfg, 'collision_guidance_lam_orb', 0.0)), orb_target=str(getattr(cfg, 'collision_guidance_orb_target', 'x2')), orb_mode=str(getattr(cfg, 'collision_guidance_orb_mode', 'end')))   # [R1125] orbit 항 (기본 0 = 예전)
+                      lam_orb=float(getattr(cfg, 'collision_guidance_lam_orb', 0.0)), orb_target=str(getattr(cfg, 'collision_guidance_orb_target', 'x2')), orb_mode=str(getattr(cfg, 'collision_guidance_orb_mode', 'end')), orb_k=int(getattr(cfg, 'collision_guidance_orb_k', 4)))   # [R1125] orbit 항 (기본 0 = 예전)
         print(f"[R893 guidance] w={_cg_w} k={_cg_k} iters={_cg_it} terms={_cg_terms} unknown={_cg_unk} margins={_cg_kw} cache={cfg.collision_guidance_cache}", flush=True)
     for _seed in (_seeds or [_seed]):                                # [R867] --sample-seeds 면 시드마다, 아니면 한 번 (예전과 같음)
         if _seeds:

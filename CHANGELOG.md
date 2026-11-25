@@ -10,6 +10,8 @@
 ## [Unreleased]
 
 ### Added
+- `latentcam/utils/collision_guidance.py` · `scripts/eval_testset.py` · `conf/config.yaml` (R1125): `collision_guidance_orb_mode` — orbit 항 방식 `end` (기본, 끝 각만 → 뒤 1/4 급가속) · `profile` (프레임별 누적각) · `velocity` (프레임별 각속도) · `rotref` (처음 궤적을 subject 둘레로 누적각 비례만큼 더 돌린 목표 궤적에 위치·방향을 맞춤). 기본 end = 예전 그대로.
+- `latentcam/main/dataset_dl3dv.py` · `conf/config.yaml` (R1125): `start_c2w_file` (JSON {data_name: world c2w 4x4}) — 시작 카메라를 직접 지정 (Vista 목표 카메라 첫 프레임 등). 기본 null = 예전 그대로.
 - `latentcam/utils/collision_guidance.py` · `scripts/eval_testset.py` · `conf/config.yaml` (R1125): orbit guidance 항 `collision_guidance_lam_orb` · `collision_guidance_orb_target` — opt=norm 한 걸음에 λ_orb·relu(θ_t − sgn·θ)² 를 충돌 항과 같이 더한다 (θ = subject 중심 둘레 카메라 방위각 누적, θ_t = `x<k>` 처음 |θ| 의 k 배 또는 도). 기본 0 = 예전 그대로.
 - `dataset/cinesync/build_extra.py` (R1125): 데이터셋 `vista_eval` (Vista4D 평가 53 영상) 을 CineSync 빌드 원본으로 추가.
 - `latentcam/main/dataset_dl3dv.py` · `conf/config.yaml` (R1125): `start_orbit_file` (JSON {data_name: yaw_deg}) — 주어진 시작 시점 G 에서 생성. 소스 frame-s 카메라를 subject 중심 (track frame 0) 둘레로 카메라 y 축 기준 yaw 만큼 돌린 자세를 G 로 두고 target 을 G 반복 (dummy) 으로 바꿔, track·box·dense depth 카메라·first_extrinsic 조건 좌표계를 통째로 G 로 다시 잡는다 (eval 은 E0=G 로 world 궤적을 쓴다, GT 지표는 무의미). 기본 null = 예전 그대로.

@@ -2135,6 +2135,14 @@ class CamDataset(torch.utils.data.Dataset):
                 M = torch.eye(4); M[:3, :3] = Ry; M[:3, 3] = p - Ry @ p                              # 새 시작 c2w (frame-s 좌표) = p 둘레 회전
                 G = torch.linalg.inv(M) @ E_s
                 extrinsics = G[None].expand(extrinsics.shape[0], 4, 4).clone().to(extrinsics.dtype)
+        # [R1125] 시작 카메라를 world c2w (OpenCV, 코퍼스 pose 와 같은 world) 로 직접 준다 — cfg.start_c2w_file = JSON {data_name: 4x4}. 나머지는 start_orbit_file 과 같다.
+        if getattr(self.cfg, 'start_c2w_file', None):
+            if not hasattr(self, '_start_c2w'):
+                self._start_c2w = json.load(open(self.cfg.start_c2w_file))
+            c2w = self._start_c2w.get(str(data_name))
+            if c2w is not None:
+                G = torch.linalg.inv(torch.tensor(c2w, dtype=torch.float64)).to(extrinsics.dtype)
+                extrinsics = G[None].expand(extrinsics.shape[0], 4, 4).clone()
 
         _scale_mode = resolve_scale_mode(self.cfg)
         if _scale_mode == 'avg_scale':

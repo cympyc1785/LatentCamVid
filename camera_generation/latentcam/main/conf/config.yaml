@@ -357,6 +357,8 @@ dpo_hinge_keep: false
 dpo_pairs_file: null
 # [R1125] 주어진 시작 시점 G 에서 생성 (eval 용): JSON {data_name: yaw_deg} — subject 중심 둘레로 소스 frame-s 카메라를 돌린 자세에서 시작. null = 기존 동작.
 start_orbit_file: null
+# [R1125] 시작 카메라 world c2w (OpenCV) 직접 지정: JSON {data_name: 4x4}. null = 기존 동작.
+start_c2w_file: null
 # [R361] subject 3D 점 집합 (CoTracker3 · GT mask, frame-s 카메라 / norm_scale) 을 set encoder (점별 MLP + max·mean pool) 로 프레임마다
 #   subject_pts_dim 특징 → cam latent 에 concat. <scene>/da3/subject_points.npz 필요 (dataset/fit/bank/export_subject_points.py). false = 예전.
 subject_pts_cond: false
@@ -957,6 +959,7 @@ collision_guidance_window: last   # [R917] last = 마지막 k 스텝 (예전 그
 # [R1125] orbit guidance 항 (opt=norm): λ_orb·relu(θ_t − sgn·θ)², θ = subject 둘레 방위각 누적, θ_t = orb_target (x<k> = 처음 |θ| 의 k 배 · 숫자 = 도). 0 = 꺼짐.
 collision_guidance_lam_orb: 0.0
 collision_guidance_orb_target: x2
+collision_guidance_orb_mode: end   # [R1125b] end = 끝 각만 (뒤에서 급가속) · profile = 프레임별 누적각 목표 (전 구간 분배)
 collision_guidance_lam_rotvel: 0.0   # [R916] prox: 프레임 간 상대 회전 유지 (Σ‖R_{t+1}R_tᵀ − 입력의 것‖²), 0 = 끔
 collision_guidance_norm_reg: 0   # [R1000] 1 = mpgd opt=norm 에서도 λ_f (정규화 전 J 에) · λ_vel·λ_rotvel (같은 보폭 보정 한 걸음) 적용, 0 = 예전처럼 무시; joint_acc = [R1003] joint J 한 걸음 (아래 λ_vacc·λ_wacc)
 collision_guidance_lam_vacc: 0.0   # [R1003] joint_acc: 절대 위치 가속도 Σ‖Δp_{t+1}−Δp_t‖²/S² 가중

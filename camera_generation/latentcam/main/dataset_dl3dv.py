@@ -103,6 +103,7 @@ import os
 import os.path as osp
 import csv
 import json
+import math
 import hashlib
 import random
 
@@ -2117,6 +2118,23 @@ class CamDataset(torch.utils.data.Dataset):
             sel = self._even_indices(extrinsics.shape[0], self.num_frames)
             extrinsics = extrinsics[sel]
             intrinsics = intrinsics[sel]
+
+        # [R1125] 주어진 시작 시점 G 에서 생성 (기본 꺼짐 = 기존 동작). cfg.start_orbit_file = JSON {data_name: yaw_deg}.
+        #   소스 frame-s 카메라를 subject 중심 (track frame 0) 둘레로 카메라 y 축 기준 yaw 만큼 돌린 자세를 G 로 두고,
+        #   target 을 G 반복 (dummy) 으로 바꾼다 — 아래 조건 (track·box·dense depth 카메라·first_extrinsic) 이 전부 extrinsics[0] 기준이라
+        #   좌표계가 통째로 G 로 다시 잡히고, eval 의 out_to_trajectory(E0=G) 가 world 궤적을 그대로 쓴다. GT 지표는 의미 없음 (dummy).
+        if getattr(self.cfg, 'start_orbit_file', None):
+            if not hasattr(self, '_start_orbit'):
+                self._start_orbit = json.load(open(self.cfg.start_orbit_file))
+            yaw = self._start_orbit.get(str(data_name))
+            if yaw is not None:
+                track, valid = self._target_track(scene_idx, data_name.split('_')[-1])
+                assert valid, f"start_orbit: subject track 없음 {data_name}"
+                E_s = extrinsics[0].float(); p = E_s[:3, :3] @ track[0].float() + E_s[:3, 3]    # subject 중심, frame-s 카메라 좌표
+                a = math.radians(float(yaw)); Ry = torch.tensor([[math.cos(a), 0., math.sin(a)], [0., 1., 0.], [-math.sin(a), 0., math.cos(a)]])
+                M = torch.eye(4); M[:3, :3] = Ry; M[:3, 3] = p - Ry @ p                              # 새 시작 c2w (frame-s 좌표) = p 둘레 회전
+                G = torch.linalg.inv(M) @ E_s
+                extrinsics = G[None].expand(extrinsics.shape[0], 4, 4).clone().to(extrinsics.dtype)
 
         _scale_mode = resolve_scale_mode(self.cfg)
         if _scale_mode == 'avg_scale':

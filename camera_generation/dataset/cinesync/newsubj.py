@@ -204,12 +204,12 @@ def st_corpus():
                             ("subject_box_oc.npz", "axes_world", "axes"), ("subject_box.npz", "axes_world", "axes")):
             if not os.path.exists(f"{d}/{f}"): continue
             z = dict(np.load(f"{d}/{f}", allow_pickle=True)); new = np.stack([A[f"{kind}__{it['anchor']}"] for it in its])
-            z[nm] = np.concatenate([z[nm], new.astype(z[nm].dtype)]); z["valid"] = np.concatenate([z["valid"], np.ones(len(its), bool)])
+            z[nm] = np.concatenate([z[nm], new.astype(z[nm].dtype)]); z["valid"] = np.concatenate([z["valid"], np.array([not (it.get("free") and f.endswith("_oc.npz")) for it in its], bool)])   # [R1125] item "free": true = free-moving — 학습과 같이 *_oc 의 valid False (track·box 조건 없음)
             z["keys"] = np.array([str(x) for x in z["keys"]] + [it["key"] for it in its]); z["anchor_id"] = np.array([str(x) for x in z["anchor_id"]] + [it["anchor"] for it in its])
             np.savez(f"{d}/{f}", **z)
         for it in its:
             e = json.loads(json.dumps(base)); e.update(preset=it["preset"], preset_raw=it["preset"], variant_id=f"{it['anchor']}__{it['preset']}__newsubj",
-                                                       aim="look_at", anchor_label=it["anchor"]); e["prompt_camera_with_scene_video"] = {"concise": T[it["name"]]["text"]}
+                                                       aim="free" if it.get("free") else "look_at", anchor_label=it["anchor"]); e["prompt_camera_with_scene_video"] = {"concise": T[it["name"]]["text"]}
             P[it["key"]] = e; ST[it["key"]] = dict(text=T[it["name"]]["subject"], anchor=it["anchor"], layer="newsubj")
             for sd in ("avg_scale", "avg_scale_context_first_cam"):
                 q = f"{d}/{sd}"; z0 = sorted(os.listdir(q))[0]; shutil.copy(f"{q}/{z0}", f"{q}/{it['key']}.json")

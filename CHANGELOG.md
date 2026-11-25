@@ -28,6 +28,7 @@
 - `viz/pptx_layers.py`: 비교·ablation 영상과 같은 배치를 PowerPoint 요소로 (글자 · 금색 강조 · 테두리 · 칸별 영상 자동 재생 · 사건 표시 상자·글자 띠가 그 시각에 나타났다 사라지는 애니메이션). `build` 로 층 폴더 여러 개 → 슬라이드 덱 (python-pptx 필요) (R1114).
 
 ### Changed
+- `dataset/cinesync/newsubj.py` (R1125): ours·ours_seeds 생성의 umT5 를 CPU 고정 → GPU 기본 (`NEWSUBJ_T5_DEVICE=cpu` 면 예전 그대로). CPU 인코딩이 seed 마다 문장을 다시 인코딩해 GPU util 0 % 로 묶였다 — dv_ef51 31 문장 seed 당 sampling 128 s → 21.7 s. 같은 seed 결과는 bf16 수치 차로 위치 차 중앙 0.0098 · 최대 0.080 (정규화 단위).
 - `viz/compose_compare_video.py` · `viz/compose_ablation_video.py`: 설정 `layers_out` (있으면 mp4 대신 PPT 층 = layers.json + 칸별 clip, 같은 좌표·사건 멈춤 시간축. 없으면 예전 그대로) (R1114).
 - `lbm/render.py` · `viz/viser_cloud.py`: `--border_trim` (화면 가장자리 띠 = 높이·너비 비율의 static·dynamic·sky 점 제거, 검은 테두리 영상용, 기본 0 = 예전 그대로) (R1113).
 - `viz/compose_compare_video.py`: 설정 `good_dashed` (true 면 사건 표시 때 초록 테두리도 점선, 기본 = 예전처럼 초록 실선) (R1112).

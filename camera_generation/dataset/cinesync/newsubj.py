@@ -26,6 +26,10 @@ GL = np.diag([1.0, -1.0, -1.0, 1.0]); W3 = np.diag([1.0, -1.0, -1.0]); KEY0 = 10
 a = None
 
 
+# [R1125] umT5 기본 = GPU (CPU 인코딩이 seed 마다 31 문장을 다시 인코딩해 생성이 CPU 에 묶였다, GPU util 0 %). NEWSUBJ_T5_DEVICE=cpu 면 예전 그대로.
+T5ENV = {"EVAL_T5_DEVICE": os.environ["NEWSUBJ_T5_DEVICE"]} if os.environ.get("NEWSUBJ_T5_DEVICE") else {}
+
+
 def log(m):
     m = time.strftime("[%m-%d %H:%M] ") + m; print(m, flush=True); open(f"{W()}/run.log", "a").write(m + "\n")
 
@@ -220,7 +224,7 @@ def st_ours():
     C = W("corpus"); sets = [f"dl3dv_root={C}", f"meta_csv={C}/meta_dynpose.csv", f"train_seg_list={C}/segs.txt", f"test_seg_list={C}/segs.txt", "prompts_file=prompts_vlmfin.json",
                             "text_emb_cache_path=null", "prompts_file_mix=null", "text_emb_cache_mix_path=null"]
     sh("ours", [PL, "scripts/eval_testset.py", "--run", RUN, "--ckpt", "last.pth", "--sample-seed", "42", "--gpu", a.gpu, "--out", W("eval", "ours_s42"), "--skip-clatr",
-                *sum([["--set", s] for s in sets], [])], cwd=LC, env={"EVAL_T5_DEVICE": "cpu"})
+                *sum([["--set", s] for s in sets], [])], cwd=LC, env=T5ENV)
 
 
 def st_seeds():
@@ -228,7 +232,7 @@ def st_seeds():
     C = W("corpus"); sets = [f"dl3dv_root={C}", f"meta_csv={C}/meta_dynpose.csv", f"train_seg_list={C}/segs.txt", f"test_seg_list={C}/segs.txt", "prompts_file=prompts_vlmfin.json",
                             "text_emb_cache_path=null", "prompts_file_mix=null", "text_emb_cache_mix_path=null"]
     sh("ours_seeds", [PL, "scripts/eval_testset.py", "--run", RUN, "--ckpt", "last.pth", "--sample-seeds", a.seeds, "--gpu", a.gpu, "--out", W("eval", "ours_s{seed}"), "--skip-clatr",
-                      *sum([["--set", s] for s in sets], [])], cwd=LC, env={"EVAL_T5_DEVICE": "cpu"})
+                      *sum([["--set", s] for s in sets], [])], cwd=LC, env=T5ENV)
     T = json.load(open(W("text.json"))); out = f"{REPO}/results/keeper/{a.tag}"
     for it in items():
         n = it["name"]; m = json.load(open(f"{ROOT}/{ds(it)}/{it['video']}/meta.json")); cloud = (m.get("src") or {}).get("cloud"); extra = ds(it) != "v6"

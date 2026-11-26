@@ -23,7 +23,8 @@ import numpy as np
 sys.path.insert(0, "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/scripts/eval"); import evsrc as _E   # [11-14] 기본 = 매니페스트 (LCV_NOLINK=0 이면 예전 symlink)
 
 R = "/data1/cympyc1785/LatentCamVid"; M = f"{R}/tmp/ms5"; RUNPY = f"{R}/camera_generation/pipelines/ms5/run.py"; DS = f"{R}/camera_generation/dataset"; LC = f"{R}/camera_generation/latentcam"
-DL = "/data1/cympyc1785/data/DynPose-LBM"; C6 = f"{DL}/latentcam_dynpose_v6_full"; EM = f"{LC}/eval_my"
+sys.path.insert(0, f"{DS}/cinesync"); import cs_paths as CSP   # [11-26] CineSync 이전 경로표
+DL = "/data1/cympyc1785/data/DynPose-LBM"; C6 = CSP.CORPUS; EM = f"{LC}/eval_my"   # [11-26] 옛 C6 = {DL}/latentcam_dynpose_v6_full
 PG, PV, PL = (f"/data1/cympyc1785/miniconda3/envs/{e}/bin/python" for e in ("GenDoP", "vista4d", "latentcam"))
 RUN_OURS = "20261109_223712_dsv6only_vlm_nodyn_nodrop_TSG_molmo2_l21_noprobe_fm_vaeCrepenclin_zstd_track3d_box3d_mmdit_dense_dp_trackxattn_oc"
 OURS_TRU = f"{EM}/{RUN_OURS}__last__seed42__truall_vlm"
@@ -62,6 +63,8 @@ SETS = {
                  title="CineScene x2100 확장분 2 (새 장면 1050 세그)", prio=20, port=22056, r981="_csx2"),
     "tru": dict(out=f"{R}/results/20261114_multiseed_tru6k", title="TRUMANS trackh01 6k subset (ptworld)", prio=23, port=22053, r981="_tru6k"),
 }
+for _k, _v in CSP.SETS.items():   # [11-26] CineSync 로 옮긴 세트: 입력은 CineSync, B 는 work/ 출력 자리로만 남음
+    SETS[_k].update(cor=_v["corpus"], graph=_v["graph"], evr=_v["eval"], tag_td=_v["tag_td"], clip=_v["clip"])
 ARMS = {"rc": ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "pm3", "vlmfit"], "cs": ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "pm3", "vlmfit"],
         "tru": ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "pm3"]}
 ARMS["csx"] = ARMS["rcx"] = ARMS["csx2"] = ARMS["rcx2"] = ARMS["cxk"] = ["ours", "et_rel", "et_ss300", "gd_rel", "gdv54", "vlmfit"]   # [R1030] pm3 제외 (11-15 사용자)
@@ -192,9 +195,9 @@ def vk(n):
 
 
 # ------------------------------------------------------------------ 세트 정의 (세그 목록 · REF · subject-centric · look_at)
-def COR(): return f"{S['B']}/corpus"
-def GRAPH(): return f"{S['B']}/graph"
-def EVR(): return f"{S['B']}/eval"
+def COR(): return S.get("cor") or f"{S['B']}/corpus"   # [11-26] rcx2·csx2·cxk = CineSync (cs_paths.SETS)
+def GRAPH(): return S.get("graph") or f"{S['B']}/graph"
+def EVR(): return S.get("evr") or f"{S['B']}/eval"
 def SEG():
     sys.path.insert(0, f"{R}/camera_generation/dataset/cinesync"); import source as _CS
     if _CS.use():   # [11-14] 기본 = CineSync split. tru = trackh01 전체 10,914 (사용자 "TRUMANS는 6K subset 쓰지 말고 전체"), LCV_DATA_SRC=legacy 면 예전 (tru = 6k)
@@ -481,8 +484,8 @@ def st_score():
                      "--ckpts", "v6vlm", "--sif", "0", "--mesh", "1", "--clatr_full", "0", "--coll", "esdf", "--gpu", a.gpu, "--scene_workers", "8", "--seg_list", sl], cwd=R, gpu=False)
         open(f"{sc}/arms_box.txt", "w").write(f"{L_}={e}\n")
         sh("boxsif", [PV, "-u", "eval/box_sif.py", "--arms_file", f"{sc}/arms_box.txt", "--entries", es, "--out", f"{sc}/boxsif", "--workers", "16"], gpu=False)
-        sh("meshsif", [PV, "-u", "eval/scene_score.py", "--arm", f"{L_}@vlm={e}", "--out", f"{sc}/meshsif", "--mesh_meta_recon", "1", "--graph_root", f"{DS}/out_trumans",
-                       "--eval_data", "/data1/cympyc1785/data/TRUMANS-Lite", "--corpus", C6, "--prompts_name", "prompts_vlmfin.json", "--ref_eval_dir", OURS_TRU, "--coll", "",
+        sh("meshsif", [PV, "-u", "eval/scene_score.py", "--arm", f"{L_}@vlm={e}", "--out", f"{sc}/meshsif", "--mesh_meta_recon", "1", "--graph_root", CSP.TRU["graph"],
+                       "--eval_data", CSP.TRU["eval"], "--corpus", C6, "--prompts_name", "prompts_vlmfin.json", "--ref_eval_dir", OURS_TRU, "--coll", "",
                        "--sif", "mesh", "--entries", es, "--workers", "8"], env={"OMP_NUM_THREADS": "8"})
         return
     sh("scene", [PV, "-u", "eval/scene_score.py", "--arm", f"{L_}={d}", "--out", f"{sc}/scene", "--graph_root", GRAPH(), "--eval_data", EVR(), "--corpus", COR(),
@@ -527,7 +530,7 @@ def st_inv():
     if not ch:
         return
     ef = f"{d}/ents_{a.part}of{a.nparts}.txt"; open(ef, "w").write("\n".join(ch) + "\n")
-    ex = (["--tru", "1", "--cloud_source", "memory", "--graph_root", f"{DS}/out_trumans", "--eval_data", "/data1/cympyc1785/data/TRUMANS-Lite"] if a.set == "tru" else
+    ex = (["--tru", "1", "--cloud_source", "memory", "--graph_root", CSP.TRU["graph"], "--eval_data", CSP.TRU["eval"]] if a.set == "tru" else
           ["--graph_root", GRAPH(), "--eval_data", EVR(), "--corpus", COR(), "--prompts_name", S["prompts"], "--cloud_source", "memory"])
     sh(f"inv{a.part}", [PV, "-u", "eval/subject_inview.py", "--arm", f"{lab()}={e}", "--ref_eval_dir", REF(), "--entries", ef, "--out", f"{d}/c{a.part}", "--gpu", a.gpu,
                         "--workers", "1", "--threads", "4", *ex], env={"OMP_NUM_THREADS": "4"}, gpu=False)
@@ -563,8 +566,8 @@ def st_scoreall():
                      "--stages", "split,scene,table", "--ckpts", "v6vlm", "--sif", "0", "--mesh", "1", "--clatr_full", "0", "--coll", "esdf", "--gpu", a.gpu, "--scene_workers", "16",
                      "--seg_list", SEG()], cwd=R, gpu=False)
     sh("boxsif_all", [PV, "-u", "eval/box_sif.py", "--arms_file", f"{sc}/arms_box.txt", "--entries", ents("sc"), "--out", f"{sc}/boxsif", "--workers", "24"], gpu=False)
-    sh("meshsif_all", [PV, "-u", "eval/scene_score.py", "--arms_file", f"{sc}/arms_vlm.txt", "--out", f"{sc}/meshsif", "--mesh_meta_recon", "1", "--graph_root", f"{DS}/out_trumans",
-                       "--eval_data", "/data1/cympyc1785/data/TRUMANS-Lite", "--corpus", C6, "--prompts_name", "prompts_vlmfin.json", "--ref_eval_dir", OURS_TRU, "--coll", "",
+    sh("meshsif_all", [PV, "-u", "eval/scene_score.py", "--arms_file", f"{sc}/arms_vlm.txt", "--out", f"{sc}/meshsif", "--mesh_meta_recon", "1", "--graph_root", CSP.TRU["graph"],
+                       "--eval_data", CSP.TRU["eval"], "--corpus", C6, "--prompts_name", "prompts_vlmfin.json", "--ref_eval_dir", OURS_TRU, "--coll", "",
                        "--sif", "mesh", "--entries", ents("sc"), "--workers", "16"], env={"OMP_NUM_THREADS": "4"})
 
 
@@ -580,7 +583,7 @@ def st_invall():
     if os.path.isfile(f"{d}/c{a.part}/rows.csv"):
         log(f"invall c{a.part} 있음"); return
     ef = f"{d}/ents_{a.part}of{a.nparts}.txt"; open(ef, "w").write("\n".join(ch) + "\n")
-    ex = (["--tru", "1", "--cloud_source", "memory", "--graph_root", f"{DS}/out_trumans", "--eval_data", "/data1/cympyc1785/data/TRUMANS-Lite"] if a.set == "tru" else
+    ex = (["--tru", "1", "--cloud_source", "memory", "--graph_root", CSP.TRU["graph"], "--eval_data", CSP.TRU["eval"]] if a.set == "tru" else
           ["--graph_root", GRAPH(), "--eval_data", EVR(), "--corpus", COR(), "--prompts_name", S["prompts"], "--cloud_source", "memory"])
     log(f"invall c{a.part}/{a.nparts}: 영상 {len(mine)} · 세그 {len(ch)} · arm {len(arms) // 2}")
     sh(f"invall{a.part}", [PV, "-u", "eval/subject_inview.py", *arms, "--ref_eval_dir", REF(), "--entries", ef, "--out", f"{d}/c{a.part}", "--gpu", a.gpu,

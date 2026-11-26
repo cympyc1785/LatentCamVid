@@ -21,6 +21,7 @@ import numpy as np
 
 DS = osp.dirname(osp.dirname(osp.abspath(__file__)))
 sys.path.insert(0, osp.join(DS, "eval")); sys.path.insert(0, DS)
+sys.path.insert(0, osp.join(DS, "cinesync")); import cs_paths as CSP   # [11-26] CineSync 이전 경로표
 A = None
 
 
@@ -92,8 +93,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--arm", action="append", required=True); ap.add_argument("--ref_eval_dir", required=True); ap.add_argument("--entries", required=True)
     ap.add_argument("--out", required=True); ap.add_argument("--gpu", default="0"); ap.add_argument("--workers", type=int, default=4); ap.add_argument("--threads", type=int, default=4)
-    ap.add_argument("--graph_root", default=osp.join(DS, "out_dynpose_v5nd")); ap.add_argument("--eval_data", default="/data1/cympyc1785/data/DynPose-100K-nd")
-    ap.add_argument("--corpus", default="/data1/cympyc1785/data/DynPose-LBM/latentcam_dynpose_v6_full"); ap.add_argument("--prompts_name", default="prompts_vlmfin.json")
+    ap.add_argument("--graph_root", default=CSP.V6["graph"]); ap.add_argument("--eval_data", default=CSP.V6["eval"])   # [11-26] 옛 out_dynpose_v5nd · DynPose-100K-nd
+    ap.add_argument("--corpus", default=CSP.CORPUS); ap.add_argument("--prompts_name", default="prompts_vlmfin.json")
     ap.add_argument("--occlusion", type=int, default=1); ap.add_argument("--occl_down", type=int, default=4); ap.add_argument("--frame_stride", type=int, default=4)
     ap.add_argument("--tru", type=int, default=0)
     ap.add_argument("--occl_cols", type=int, default=0)   # [R1092] 1 = rows.csv 에 occl_max · occl_mean (프레임별 가려진 subject 비율의 최대·평균, --occlusion 1 일 때). 0 = 예전 열 그대로

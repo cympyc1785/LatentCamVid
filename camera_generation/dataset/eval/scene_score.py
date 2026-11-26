@@ -45,6 +45,7 @@ import numpy as np
 
 HERE = osp.dirname(osp.abspath(__file__))
 DS = osp.dirname(HERE)
+sys.path.insert(0, osp.join(DS, "cinesync")); import cs_paths as CSP   # [11-26] CineSync 이전 경로표
 for p in (DS, HERE):
     if p not in sys.path:
         sys.path.insert(0, p)
@@ -210,7 +211,7 @@ def score_job(scenes):
                 try:
                     if A.mesh_only:     # [R894] 점군·recon 안 올림 — K·해상도만 cloud.npz meta 에서 (open_scene 의 파일 검사와 같은 사유)
                         gp = osp.join(ns.cloud_root, scene, "scene_graph.json")
-                        if osp.isfile(gp) and osp.isfile(osp.join(ns.cloud_root, scene, "cloud.npz")):
+                        if osp.isfile(gp) and osp.isfile(CSP.cloud_npz(ns.cloud_root, scene)):   # [11-26]
                             graph, renderer, recon, why = json.load(open(gp)), sif.mesh_screen_meta(ns.cloud_root, scene), None, None
                         elif A.mesh_meta_recon and osp.isfile(gp):   # [R891] cloud.npz 없는 scene: 같은 meta (K·해상도·프레임 수) 를 recon 에서 (cloud.py 와 같은 식, K 는 float32 저장값과 같게)
                             from types import SimpleNamespace
@@ -342,7 +343,7 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--graph_root", required=True)                      # = pcr --graph_root = SiF --cloud_root (절대 경로)
     ap.add_argument("--eval_data", required=True)
-    ap.add_argument("--corpus", default="/data1/cympyc1785/data/DynPose-LBM/latentcam_dynpose_v6_full")   # SiF --corpus_root
+    ap.add_argument("--corpus", default=CSP.CORPUS)   # SiF --corpus_root  [11-26] 옛 기본 latentcam_dynpose_v6_full
     ap.add_argument("--prompts_name", default=None)                     # SiF --prompts_name (None = 그 parser 기본)
     ap.add_argument("--name_prefix", default="dynpose")
     ap.add_argument("--coll", default="shell,esdf,knn")                 # 충돌 method (pcr --method), 빈 문자열 = 안 잼

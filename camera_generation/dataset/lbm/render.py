@@ -21,6 +21,7 @@ from os import makedirs, path
 import numpy as np
 import torch
 
+import sys as _sys, os.path as _osp; _sys.path.insert(0, _osp.join(_osp.dirname(_osp.dirname(_osp.abspath(__file__))), "cinesync")); import cs_paths as CSP   # [11-26] CineSync 이전 경로표
 from .cloud import CINEMATRAJ_ROOT, VISTA4D_ROOT_DEFAULT, import_vista4d, load_cloud
 
 
@@ -414,7 +415,7 @@ def open_renderer(args, out_root: str, graph: dict = None, want_recon: bool = Tr
 
     if source == "npz":
         assert not getattr(args, "dyn_mask_dir", None), "--dyn_mask_dir 는 --cloud_source memory 에서만 먹는다 (cloud.npz 는 이미 구워져 있다)"
-        cloud_path = path.join(out_root, video, "cloud.npz")
+        cloud_path = CSP.cloud_npz(out_root, video)   # [11-26] v6 cloud.npz 는 CineSync 로 안 옮김 → 없으면 옛 out_dynpose_v5nd
         assert path.isfile(cloud_path), (
             f"cloud.npz 가 없다. 먼저 `python -m lbm.cloud --video {video}` "
             f"(또는 `--cloud_source memory`)")

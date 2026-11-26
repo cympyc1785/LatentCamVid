@@ -25,13 +25,14 @@ import numpy as np
 R = "/data1/cympyc1785/LatentCamVid"; DS = f"{R}/camera_generation/dataset"; LC = f"{R}/camera_generation/latentcam"
 sys.path.insert(0, f"{LC}/scripts/eval")
 import evsrc   # [11-14 nolink] env LCV_NOLINK=1 이면 split 이 symlink 대신 evsrc.json (기본 = 예전처럼 symlink)
-C = "/data1/cympyc1785/data/DynPose-LBM/latentcam_dynpose_v6_full"; SA = f"{C}/seg_list_dynpose_test.txt"
+sys.path.insert(0, f"{DS}/cinesync"); import cs_paths as CSP   # [11-26] CineSync 이전 경로표
+C = CSP.CORPUS; SA = f"{C}/seg_list_dynpose_test.txt"
 PL, PV = (f"/data1/cympyc1785/miniconda3/envs/{e}/bin/python" for e in ("latentcam", "vista4d"))
 RES0 = f"{R}/results/20261107_v6full_eval"
-PARTS = {"v6": dict(graph=f"{DS}/out_dynpose_v5nd", eval_data="/data1/cympyc1785/data/DynPose-100K-nd"),   # camera_generation/pipelines/r844/run.py PARTS 그대로
-         "tru": dict(graph=f"{DS}/out_trumans", eval_data="/data1/cympyc1785/data/TRUMANS-Lite")}
-TEXTS = {"vlm": ("prompts_vlmfin.json", f"{C}/umt5_cache/text_len128_vlmfin.pt"),
-         "rule": ("prompts_v3ffin.json", f"{C}/umt5_cache/text_len128_v3ffin.pt")}
+PARTS = {"v6": dict(graph=CSP.V6["graph"], eval_data=CSP.V6["eval"]),   # [11-26] CineSync (옛 out_dynpose_v5nd · DynPose-100K-nd), v6 cloud.npz 는 cs_paths.cloud_npz 가 옛 자리에서   # camera_generation/pipelines/r844/run.py PARTS 그대로
+         "tru": dict(graph=CSP.TRU["graph"], eval_data=CSP.TRU["eval"])}
+TEXTS = {"vlm": ("prompts_vlmfin.json", CSP.remap_path(f"{CSP.OLD_V6_FULL}/umt5_cache/text_len128_vlmfin.pt")),   # [11-26] vlmfin 만 CineSync 로 옮김
+         "rule": ("prompts_v3ffin.json", CSP.remap_path(f"{CSP.OLD_V6_FULL}/umt5_cache/text_len128_v3ffin.pt"))}
 CL = f"{LC}/main/evaluate/CLaTr/results"
 CKPTS = {"v6vlm": f"{CL}/clatr_dynpose_v6_full_vlm/2026-11-06-15-42-37/trajectory-clip/70aw7py9/checkpoints/last.ckpt",   # camera_generation/pipelines/r844/run.py CKPTS 그대로
          "v6mix": f"{CL}/clatr_dynpose_v6_full_mix/2026-11-06-17-00-02/trajectory-clip/6vatxl7s/checkpoints/last.ckpt",

@@ -186,6 +186,9 @@ def undo():
     L = [l.rstrip("\n").split("\t") for l in open(f"{WORK}/moves.log")]
     for k, s, d in reversed(L):
         if k == "mv" and os.path.lexists(d) and not os.path.lexists(s): os.rename(d, s)
+        elif k == "remv" and os.path.lexists(d) and not os.path.lexists(s):   # [11-26] 이전 뒤 재배치 (v6/corpus→corpus, tru_* 합치기)
+            os.makedirs(os.path.dirname(s), exist_ok=True); os.rename(d, s)
+        # unmv (副本 되돌림) · rmdir 은 할 일 없음: unmv 는 이미 원래 자리, rmdir 한 폴더는 remv 가 다시 만든다
         elif k == "link" and os.path.isfile(d): os.remove(d)
         elif k == "mkdir" and os.path.isdir(d) and not os.listdir(d): os.rmdir(d)
     print("undo", len(L))

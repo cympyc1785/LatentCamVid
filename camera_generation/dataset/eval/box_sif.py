@@ -33,6 +33,7 @@ from multiprocessing import Pool
 import numpy as np
 
 HERE = osp.dirname(osp.abspath(__file__))
+sys.path.insert(0, osp.join(osp.dirname(HERE), "cinesync")); import cs_paths as CSP   # [11-26] CineSync 이전 경로표
 for p in (osp.dirname(HERE), HERE):
     if p not in sys.path:
         sys.path.insert(0, p)
@@ -180,7 +181,7 @@ def main():
     ap.add_argument("--only", default="", help="쉼표로 label 부분집합 (순서 유지). 빈 값 = 파일의 전 arm")
     ap.add_argument("--entries", required=True, help="한 줄에 dynpose_<scene>_<idx>")
     ap.add_argument("--ref_eval_dir", default="", help="GT·K 를 읽을 eval 폴더. 빈 값 = 첫 arm 폴더")
-    ap.add_argument("--corpus", default="/data1/cympyc1785/data/DynPose-LBM/latentcam_dynpose_v6_full")
+    ap.add_argument("--corpus", default=CSP.CORPUS)   # [11-26] 옛 latentcam_dynpose_v6_full
     ap.add_argument("--name_prefix", default="dynpose")
     ap.add_argument("--track_file", default="target_track_oc.npz")
     ap.add_argument("--box_file", default="subject_box_oc.npz")

@@ -46,6 +46,9 @@ def _finalize_dict(d):
     d['data_dir'] = osp.join(_LATENTCAM, 'data')
     d['ckpt_root'] = osp.join(_LATENTCAM, 'checkpoints')
     d['dataset_dir_list'] = _build_dataset_dir_list()
+    # [11-26] CineSync 이전: 옛 v6_full corpus 경로 (저장된 run config 포함) → CineSync/corpus. LCV_LEGACY_PATHS=1 이면 그대로.
+    sys.path.insert(0, osp.join(_LATENTCAM, '..', 'dataset', 'cinesync')); import cs_paths
+    cs_paths.remap_cfg(d)
     return d
 
 

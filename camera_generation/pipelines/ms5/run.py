@@ -20,7 +20,8 @@ import numpy as np
 sys.path.insert(0, "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/scripts/eval"); import evsrc as _E   # [11-14] 기본 = 매니페스트 (LCV_NOLINK=0 이면 예전 symlink)
 
 R = "/data1/cympyc1785/LatentCamVid"; M = f"{R}/tmp/ms5"; DS = f"{R}/camera_generation/dataset"; LC = f"{R}/camera_generation/latentcam"
-DL = "/data1/cympyc1785/data/DynPose-LBM"; C6 = f"{DL}/latentcam_dynpose_v6_full"; V6 = f"{C6}/seg_list_dynpose_test_v6.txt"
+sys.path.insert(0, f"{DS}/cinesync"); import cs_paths as CSP   # [11-26] CineSync 이전 경로표
+DL = "/data1/cympyc1785/data/DynPose-LBM"; C6 = CSP.CORPUS; V6 = f"{C6}/seg_list_dynpose_test_v6.txt"
 PG, PV, PL = (f"/data1/cympyc1785/miniconda3/envs/{e}/bin/python" for e in ("GenDoP", "vista4d", "latentcam"))
 OUT = f"{R}/results/20261113_multiseed_v6"
 RUN = "20261109_223712_dsv6only_vlm_nodyn_nodrop_TSG_molmo2_l21_noprobe_fm_vaeCrepenclin_zstd_track3d_box3d_mmdit_dense_dp_trackxattn_oc"

@@ -54,6 +54,7 @@ env: `vista4d` (CloudRenderer).
 """
 import json
 import sys
+import sys as _sys, os.path as _osp; _sys.path.insert(0, _osp.join(_osp.dirname(_osp.dirname(_osp.abspath(__file__))), "cinesync")); import cs_paths as CSP   # [11-26] CineSync 이전 경로표
 from argparse import ArgumentParser
 from collections import defaultdict
 from glob import glob
@@ -196,7 +197,7 @@ def mesh_screen_meta(cloud_root: str, scene: str):
     """[R894] mesh 전용 (`scene_score.py --sif mesh`): `mesh_columns` 가 렌더러에서 쓰는 값 (K_src · width · height · num_frames) 만
     cloud.npz 의 meta 에서 읽는다 — 점군을 GPU 에 올리지 않는다 (npz 는 키 단위로 읽혀 meta 만 ~0.5 s)."""
     from types import SimpleNamespace
-    z = np.load(path.join(cloud_root, scene, "cloud.npz"), allow_pickle=False)
+    z = np.load(CSP.cloud_npz(cloud_root, scene), allow_pickle=False)   # [11-26]
     return SimpleNamespace(K_src=np.asarray(z["meta_K"], dtype=np.float64), width=int(z["meta_width"]),
                            height=int(z["meta_height"]), num_frames=int(z["meta_num_frames"]))
 
@@ -347,7 +348,7 @@ def open_scene(args, scene, recon=None):
     [R879] main 에서 떼어냄. `recon` = 호출자가 이미 읽은 raw recon (`open_renderer(recon=)`, 디스크 재읽기 없음). None = 예전 그대로."""
     graph_path = path.join(args.cloud_root, scene, "scene_graph.json")
     # npz 모드는 cloud.npz 가 있어야 하고, memory 모드는 recon 만 있으면 된다.
-    needed = [graph_path] + ([path.join(args.cloud_root, scene, "cloud.npz")]
+    needed = [graph_path] + ([CSP.cloud_npz(args.cloud_root, scene)]   # [11-26] v6 cloud.npz 옛 자리
                              if args.cloud_source == "npz" else [])
     if not all(path.isfile(p) for p in needed):
         return None, None, None, "cloud/graph 없음"

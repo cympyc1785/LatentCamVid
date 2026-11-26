@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- `dataset/cinesync/cs_paths.py` (11-26): CineSync 이전 뒤 경로표 한 곳 (CORPUS = CineSync/corpus [v6+TRUMANS 11,329편] · V6/TRU graph·eval·blend · rcx2/csx2/cxk corpus·graph·eval·gt·tag·clip) + `cloud_npz` (v6 cloud.npz 는 안 옮김 → 옛 out_dynpose_v5nd) + `remap_cfg` (옛 v6_full corpus 경로 → CineSync, `LCV_LEGACY_PATHS=1` 이면 그대로).
 - `dataset/cinesync/migrate_move.py` (11-26): v6 (train+test)·TRUMANS (+Blender)·ReCam rcx2·CineScene csx2·CamxTime cxk 의 필요한 파일 (da3 화이트리스트·images_4·graph·eval_data·gt·GenDoP clip·tag 문장·umT5 캐시) 을 CineSync 로 `--stage plan|check|apply|undo` 이동 (os.rename, symlink 안 남김 — 사용자 지시), 가중치는 `_weights/` 로 복사. moves.log 로 되돌리기.
 - `dataset/fit/ingest/dynpose_dynamic_mask_from_seg.py` (R1125): `--fill_holes k` — 합집합 mask 에 closing(k×k) + fill_holes (instance 사이 틈·조각 분할 구멍). 기본 0 = 예전 그대로.
 - `dataset/cinesync/build_extra.py` (R1125): `--src_eval` (이 실행만 소스 루트 교체, 예 고친 seg_instances 루트 Vista4D-Eval-Data-fix — seg 링크도 새 소스로) · `--mask_extra` (mask 단계 dynmask 추가 인자). 기본 = 예전 그대로.
@@ -32,6 +33,7 @@
 - `viz/pptx_layers.py`: 비교·ablation 영상과 같은 배치를 PowerPoint 요소로 (글자 · 금색 강조 · 테두리 · 칸별 영상 자동 재생 · 사건 표시 상자·글자 띠가 그 시각에 나타났다 사라지는 애니메이션). `build` 로 층 폴더 여러 개 → 슬라이드 덱 (python-pptx 필요) (R1114).
 
 ### Changed
+- CineSync 이전 경로 반영 (11-26): `latentcam/main/hydra_cfg._finalize_dict` 가 `cs_paths.remap_cfg` 로 dl3dv_root·seg_list·umT5 캐시를 CineSync/corpus 로 (저장된 run config 도). `ms5/xset.py`·`ms5/run.py`·`r878/run.py` 의 C6·PARTS·rcx2/csx2/cxk 입력 (COR/GRAPH/EVR·tag·clip) · TRUMANS graph/eval, `eval/{scene_score,subject_inview,box_sif}.py` --corpus·--graph_root·--eval_data 기본값, `lbm/blender_raycast.py` BLEND_ROOT → CineSync. `lbm/render.py`·`eval_subject_in_frame.py`·`scene_score.py` cloud.npz 는 `cs_paths.cloud_npz` 로 (없으면 옛 자리).
 - `dataset/cinesync/newsubj.py` (R1125): ours·ours_seeds 생성의 umT5 를 CPU 고정 → GPU 기본 (`NEWSUBJ_T5_DEVICE=cpu` 면 예전 그대로). CPU 인코딩이 seed 마다 문장을 다시 인코딩해 GPU util 0 % 로 묶였다 — dv_ef51 31 문장 seed 당 sampling 128 s → 21.7 s. 같은 seed 결과는 bf16 수치 차로 위치 차 중앙 0.0098 · 최대 0.080 (정규화 단위).
 - `viz/compose_compare_video.py` · `viz/compose_ablation_video.py`: 설정 `layers_out` (있으면 mp4 대신 PPT 층 = layers.json + 칸별 clip, 같은 좌표·사건 멈춤 시간축. 없으면 예전 그대로) (R1114).
 - `lbm/render.py` · `viz/viser_cloud.py`: `--border_trim` (화면 가장자리 띠 = 높이·너비 비율의 static·dynamic·sky 점 제거, 검은 테두리 영상용, 기본 0 = 예전 그대로) (R1113).

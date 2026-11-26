@@ -27,7 +27,7 @@ import numpy as np
 HERE = path.dirname(path.dirname(path.abspath(__file__)))                 # camera_generation/dataset
 SERVER = path.join(HERE, "fit", "ingest", "blender_raycast_server.py")
 BLENDER = "/data1/cympyc1785/tools/blender/blender-4.5.9-linux-x64/blender"
-BLEND_ROOT = "/data1/cympyc1785/data/trumans/Data_release/Recordings_blend"
+BLEND_ROOT = "/data1/cympyc1785/data/CineSync/trumans/blend"   # [11-26] CineSync 이전 (옛 trumans/Data_release/Recordings_blend, 副本 사본 폴더는 옛 자리에 남음)
 REG_DIR = "/data1/cympyc1785/LatentCamVid/tmp/blender_srv"
 
 

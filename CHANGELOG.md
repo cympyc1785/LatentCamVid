@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- `dataset/cinesync/migrate_move.py` (11-26): v6 (train+test)·TRUMANS (+Blender)·ReCam rcx2·CineScene csx2·CamxTime cxk 의 필요한 파일 (da3 화이트리스트·images_4·graph·eval_data·gt·GenDoP clip·tag 문장·umT5 캐시) 을 CineSync 로 `--stage plan|check|apply|undo` 이동 (os.rename, symlink 안 남김 — 사용자 지시), 가중치는 `_weights/` 로 복사. moves.log 로 되돌리기.
 - `dataset/fit/ingest/dynpose_dynamic_mask_from_seg.py` (R1125): `--fill_holes k` — 합집합 mask 에 closing(k×k) + fill_holes (instance 사이 틈·조각 분할 구멍). 기본 0 = 예전 그대로.
 - `dataset/cinesync/build_extra.py` (R1125): `--src_eval` (이 실행만 소스 루트 교체, 예 고친 seg_instances 루트 Vista4D-Eval-Data-fix — seg 링크도 새 소스로) · `--mask_extra` (mask 단계 dynmask 추가 인자). 기본 = 예전 그대로.
 - `dataset/cinesync/newsubj.py` (R1125): item `"free": true` — free-moving 항목은 `target_track_oc`·`subject_box_oc` 의 valid False · aim free (학습 free 세그와 같이 subject 조건 없음). 필드 없으면 예전 그대로 (look_at).

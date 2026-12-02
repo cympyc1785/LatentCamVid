@@ -18,7 +18,9 @@ v6 코퍼스에 있는 DynPose 영상 하나를 골라, 그 영상의 기준 세
 import argparse, csv, json, os, os.path as osp, re, shutil, subprocess, sys, time
 
 R = "/data1/cympyc1785/LatentCamVid"; LC = f"{R}/camera_generation/latentcam"; DS = f"{R}/camera_generation/dataset"
-C6 = "/data1/cympyc1785/data/DynPose-LBM/latentcam_dynpose_v6_full"; MV = "/dev/shm/molmo2_v6full_l21"; PREFILL = f"{MV}/prefill_v6fin.pt"
+sys.path.insert(0, f"{DS}/cinesync"); import cs_paths as CSP   # [12-02] corpus·Molmo2 캐시 = CineSync/corpus
+C6 = CSP.CORPUS; _SHM = "/dev/shm/molmo2_v6full_l21"     # /dev/shm 에 올려 둔 게 있으면 그것, 없으면 CineSync/corpus/molmo2_cache
+MV = _SHM if osp.isdir(_SHM) else f"{C6}/molmo2_cache/video"; PREFILL = f"{_SHM}/prefill_v6fin.pt" if osp.isdir(_SHM) else f"{C6}/molmo2_cache/prefill_v6fin.pt"
 MAIN_RUN = "20261108_123720_dsv6only_vlm_nodyn_molmo2_l21_noprobe_fm_vaeCrepenclin_zstd_track3d_box3d_mmdit_dense_dp_trackxattn_oc"; MAIN_CK = "last.pth"
 PL, PV = (f"/data1/cympyc1785/miniconda3/envs/{e}/bin/python" for e in ("latentcam", "vista4d"))
 OUT_DEFAULT = f"{R}/results/run_main"

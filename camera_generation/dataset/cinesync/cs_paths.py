@@ -11,7 +11,7 @@
 2026-11-26 `migrate_move.py` 로 필요 파일만 mv. 옛 → 새:
 | 옛 | 새 |
 |---|---|
-| DynPose-LBM/latentcam_dynpose_v6_full (dynpose/<v>/da3·images_4, meta, seg_list_*, umt5_cache) | CS/corpus (v6 10,106 + tru 1,223) |
+| DynPose-LBM/latentcam_dynpose_v6_full (dynpose/<v>/da3·images_4, meta, seg_list_*, umt5_cache, molmo2_cache [12-02]) | CS/corpus (v6 10,106 + tru 1,223) |
 | dataset/out_dynpose_v5nd/<v> (v6 test) | CS/v6/graph/<v> — cloud.npz 는 안 옮김 (`cloud_npz`, 없으면 recon 에서 memory) |
 | DynPose-100K-nd (/eval_data) · TRUMANS-Lite (/eval_data) | CS/v6 · CS/trumans |
 | dataset/out_trumans/<v> · Recordings_blend | CS/trumans/graph · CS/trumans/blend |
@@ -155,7 +155,7 @@ def remap_path(p):
         return CORPUS
     if p.startswith(OLD_V6_FULL + "/"):
         q = CORPUS + p[len(OLD_V6_FULL):]
-        if osp.exists(q) and not osp.exists(rebase(p)):      # molmo2_cache 등 안 옮긴 것은 옛 자리 그대로
+        if osp.exists(q) and not osp.exists(rebase(p)):      # 안 옮긴 것은 옛 자리 그대로 (molmo2_cache 는 12-02 에 corpus 로 옮김)
             return q
     return rebase(p)
 

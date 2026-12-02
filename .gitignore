@@ -271,3 +271,4 @@ hcfull_*.txt
 
 # 작업용 임시 파일 — /tmp 대신 여기를 쓴다 (CLAUDE.md "임시 파일은 <repo>/tmp/")
 /tmp/
+/keep/

@@ -128,7 +128,7 @@ PV = "/data1/cympyc1785/miniconda3/envs/vista4d/bin/python"
 HELD = f"{O}/val512_heldout_v6_notfrac50.txt"; EM = f"{LC}/eval_my/datascale"; RES = f"{R}/results/20261115_datascale"
 CKV6 = f"{LC}/main/evaluate/CLaTr/results/clatr_dynpose_v6_full_vlm/2026-11-06-15-42-37/trajectory-clip/70aw7py9/checkpoints/last.ckpt"
 OURS42 = f"{LC}/eval_my/20261109_223712_dsv6only_vlm_nodyn_nodrop_TSG_molmo2_l21_noprobe_fm_vaeCrepenclin_zstd_track3d_box3d_mmdit_dense_dp_trackxattn_oc__last__seed42__v6full_vlm"
-OC = f"{R}/tmp/r891/entries_oc_v6test.txt"; CS6 = "/data1/cympyc1785/data/CineSync/v6"
+OC = f"{R}/tmp/r891/entries_oc_v6test.txt"; CS6 = "/data1/cympyc1785/data/CineSync/_v1/v6"   # [12-02] v1 store
 
 
 def run_dir(frac):

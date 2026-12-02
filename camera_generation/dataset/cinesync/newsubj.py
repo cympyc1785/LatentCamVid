@@ -15,7 +15,9 @@ import argparse, glob, json, os, random, re, shutil, subprocess, sys, time
 
 import numpy as np
 
-ROOT = "/data1/cympyc1785/data/CineSync"; REPO = "/data1/cympyc1785/LatentCamVid"; DS = f"{REPO}/camera_generation/dataset"; LC = f"{REPO}/camera_generation/latentcam"
+import sys as _s_, os.path as _o_; _s_.path.insert(0, _o_.dirname(_o_.abspath(__file__))); import cs_paths as CSP   # [12-02]
+ROOT = CSP.V1; REPO = CSP.REPO;   # [12-02] v1 store = CineSync/_v1
+DS = f"{REPO}/camera_generation/dataset"; LC = f"{REPO}/camera_generation/latentcam"
 C6 = "/data1/cympyc1785/data/DynPose-LBM/latentcam_dynpose_v6_full"
 PL, PV, PG = (f"/data1/cympyc1785/miniconda3/envs/{e}/bin/python" for e in ("latentcam", "vista4d", "GenDoP"))
 RUN = "results/20261109_223712_dsv6only_vlm_nodyn_nodrop_TSG_molmo2_l21_noprobe_fm_vaeCrepenclin_zstd_track3d_box3d_mmdit_dense_dp_trackxattn_oc"

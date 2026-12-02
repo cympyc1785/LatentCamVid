@@ -12,10 +12,10 @@ from concurrent.futures import ThreadPoolExecutor
 
 R = "/data1/cympyc1785/LatentCamVid"
 CORPUS = "/data1/cympyc1785/data/DynPose-LBM/latentcam_dynpose_v6_full/dynpose"
-SPLIT = "/data1/cympyc1785/data/CineSync/splits/v6_test.txt"
+SPLIT = "/data1/cympyc1785/data/CineSync/_v1/splits/v6_test.txt"
 SETS = {"vlm": "prompts_vlmfin.json", "rule": "prompts_v3ffin.json", "tag": "prompts_tagtext.json"}
 MODEL = "Qwen3-30B-A3B-Instruct-2507"
-ALIAS = {p["preset"]: p["alias_of"] for p in json.load(open("/data1/cympyc1785/data/CineSync/vocab/presets.json"))["presets"] if p.get("alias_of")}
+ALIAS = {p["preset"]: p["alias_of"] for p in json.load(open("/data1/cympyc1785/data/CineSync/_v1/vocab/presets.json"))["presets"] if p.get("alias_of")}
 
 GLOSSARY = """Camera pattern primitives:
 dolly_in = move forward; dolly_out = move backward
@@ -145,7 +145,7 @@ def vocab():
     return IP.PresetVocab(terms="v2")
 
 
-CS = "/data1/cympyc1785/data/CineSync"
+CS = "/data1/cympyc1785/data/CineSync/_v1"   # [12-02] v1 store
 TAGTEXT = "/data1/cympyc1785/data/DynPose-LBM/tagtext_r10m/dynpose"
 TRU_CORPUS = "/data1/cympyc1785/data/TRUMANS-Lite/latentcam_trumans_g20/dynpose"
 SPLITS = {"v6_test": "v6_test.txt", "v6_train": "v6_train.txt", "trumans": "trumans_all.txt"}

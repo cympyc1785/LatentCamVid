@@ -2,7 +2,7 @@
  "_why": "11-14 v6 영상의 graph 를 동적 노드 상한만 올려 다시 (사용자: 4f76ed25 subject 를 cyclist 로 — 원 graph 는 상한 6 에 밀려 cyclist 노드 없음). 출력은 CineSync/_build/out_v6x 에만, 원 out_dynpose_v5nd 는 안 건드림.",
  "extends": "v5f_nd.json",
  "generation": "cinesync_v6x",
- "output_root": "/data1/cympyc1785/data/CineSync/_build/out_v6x",
+ "output_root": "/data1/cympyc1785/data/CineSync/_v1/_build/out_v6x",
  "stages": [
   "graph"
  ],

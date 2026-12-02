@@ -15,7 +15,8 @@ import argparse, glob, json, os, random, subprocess, sys
 REPO = "/data1/cympyc1785/LatentCamVid"; DS = f"{REPO}/camera_generation/dataset"; O = f"{REPO}/tmp/userstudy_cf2"
 PV = "/data1/cympyc1785/miniconda3/envs/vista4d/bin/python"
 FF = "/data1/cympyc1785/miniconda3/envs/latentcam/lib/python3.12/site-packages/imageio_ffmpeg/binaries/ffmpeg-linux-x86_64-v7.0.2"
-CS = "/data1/cympyc1785/data/CineSync"; C6 = "/data1/cympyc1785/data/DynPose-LBM/latentcam_dynpose_v6_full"
+import sys as _s_, os.path as _o_; _s_.path.insert(0, _o_.dirname(_o_.abspath(__file__))); import cs_paths as CSP   # [12-02]
+CS = CSP.V1; C6 = CSP.rebase("/data1/cympyc1785/data/DynPose-LBM/latentcam_dynpose_v6_full")   # [12-02] CS = v1 store
 VGEN = "/data1/cympyc1785/data/Vista4D-Eval-Data/eval_data/gen"; VRES = f"{REPO}/results/20261114_userstudy_final/vista"
 ARMS = ["ours", "et", "gdv", "gdrel"]; GAP = 4
 ATTN = ["71c36119_0", "dcd2c751_0"]

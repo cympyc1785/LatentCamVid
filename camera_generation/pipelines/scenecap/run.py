@@ -10,7 +10,8 @@
 import argparse, glob, json, os, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
 
-R = "/data1/cympyc1785/LatentCamVid"; CS = "/data1/cympyc1785/data/CineSync"; WT = "/data1/cympyc1785/data/worldtraj/dynamicverse/dynpose-100k"
+import sys as _s_, os.path as _o_; _s_.path.insert(0, _o_.join(_o_.dirname(_o_.abspath(__file__)), "..", "..", "dataset", "cinesync")); import cs_paths as CSP   # [12-02]
+R = CSP.REPO; CS = CSP.V1; WT = "/data1/cympyc1785/data/worldtraj/dynamicverse/dynpose-100k"
 DV = "/data1/cympyc1785/pipeline/DynamicVerse/dynamicgen/batch_process_scene_caption.py"; W = f"{R}/tmp/scenecap"
 MODEL = "Qwen/Qwen3-VL-30B-A3B-Instruct"; MPATH = "/data1/cympyc1785/pipeline/DynamicVerse/preprocess/pretrained/Qwen3-VL-30B-A3B-Instruct"
 sys.path.insert(0, f"{R}/camera_generation/dataset")

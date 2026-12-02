@@ -11,11 +11,12 @@
 GPU = --gpu (기본 3 = user study 예약).
 """
 import argparse, base64, glob, io, json, os, subprocess, sys, time
+import sys as _s_, os.path as _o_; _s_.path.insert(0, _o_.dirname(_o_.abspath(__file__))); import cs_paths as CSP   # [12-02]
 
 REPO = "/data1/cympyc1785/LatentCamVid"; DS = f"{REPO}/camera_generation/dataset"; PV = "/data1/cympyc1785/miniconda3/envs/vista4d/bin/python"
 VED = "/data1/cympyc1785/data/Vista4D-Eval-Data/eval_data/recon_and_seg"
 RECON = ["/data1/cympyc1785/LatentCamVid/DATA/DynPose-100K/eval_data/recon_and_seg", "/data1/cympyc1785/data/DynPose-100K/eval_data/recon_and_seg",
-         "/data1/cympyc1785/data/CineSync/_build/data/eval_data/recon_and_seg"]
+         CSP.V1 + "/_build/data/eval_data/recon_and_seg"]
 VLM_PATH = "/data1/cympyc1785/pipeline/DynamicVerse/preprocess/pretrained/Qwen3-VL-30B-A3B-Instruct"; VLM_NAME = "Qwen/Qwen3-VL-30B-A3B-Instruct"
 ARMS4 = [("ours", "Ours"), ("et", "E.T. CineSync A+OBB (ss ep300)"), ("gdv", "GenDoP video CineSync (train54)"), ("gdrel", "GenDoP release (tag)")]
 O = f"{REPO}/tmp/usvista"; a = None

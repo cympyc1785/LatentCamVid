@@ -6,11 +6,13 @@
 - 출력: results/keeper/<tag>/<video>/ (warp mp4 · sheet) + index.json. 이미 mp4 가 있는 영상은 건너뛴다 (이어하기).
 - 장면 정보 (점군 위치 · subject 지칭구 · preset) 는 CineSync meta.json · segments.json 에서 읽는다.
 
-사용: python camera_generation/dataset/cinesync/keeper.py --list /data1/cympyc1785/data/CineSync/splits/keep_1114.txt --tag keep_1114 --gpu 1 [--videos a,b]
+사용: python camera_generation/dataset/cinesync/keeper.py --list /data1/cympyc1785/data/CineSync/_v1/splits/keep_1114.txt --tag keep_1114 --gpu 1 [--videos a,b]
 """
 import argparse, glob, json, os, subprocess, sys, time
 
-ROOT = "/data1/cympyc1785/data/CineSync"; REPO = "/data1/cympyc1785/LatentCamVid"; DS = f"{REPO}/camera_generation/dataset"
+import sys as _s_, os.path as _o_; _s_.path.insert(0, _o_.dirname(_o_.abspath(__file__))); import cs_paths as CSP   # [12-02]
+ROOT = CSP.V1; REPO = CSP.REPO;   # [12-02] v1 store = CineSync/_v1
+DS = f"{REPO}/camera_generation/dataset"
 PV = "/data1/cympyc1785/miniconda3/envs/vista4d/bin/python"
 OURS = f"{REPO}/camera_generation/latentcam/eval_my/20261109_223712_dsv6only_vlm_nodyn_nodrop_TSG_molmo2_l21_noprobe_fm_vaeCrepenclin_zstd_track3d_box3d_mmdit_dense_dp_trackxattn_oc__last__seed42__v6full_vlm"
 ARMS_V6 = [   # 표 순서 (SPECS §2 · 메모리 sota-table-row-order). 레지스트리 (표준화 6·7번) 가 생기면 그 파일로 대체

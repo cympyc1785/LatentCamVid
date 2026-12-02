@@ -28,6 +28,7 @@ BASE = osp.abspath(os.environ.get("LCV_BASE") or osp.dirname(REPO))
 CS = osp.abspath(os.environ.get("CINESYNC_ROOT") or osp.join(BASE, "data", "CineSync"))
 CONDA_ENVS = os.environ.get("LCV_CONDA") or osp.join(BASE, "miniconda3", "envs")
 CORPUS = f"{CS}/corpus"
+V1 = f"{CS}/_v1"   # [12-02] 옛 per-video schema (prep.py "CineSync v1": meta·segments·subjects·scene_caption) + splits·vocab·itw _build/_runs·extra 세트
 WEIGHTS = f"{CS}/_weights"
 DS = f"{REPO}/camera_generation/dataset"
 LC = f"{REPO}/camera_generation/latentcam"
@@ -44,7 +45,26 @@ def rebase(p):
         return p
     for old, new in ((f"{LEGACY_BASE}/data/CineSync", CS), (f"{LEGACY_BASE}/LatentCamVid", REPO), (LEGACY_BASE, BASE)):
         if p == old or p.startswith(old + "/"):    # 가장 구체적인 규칙 하나만 (CS 가 옛 자리 그대로면 그대로)
-            return new + p[len(old):]
+            return _cs_layout(new + p[len(old):]) if old.endswith("/CineSync") else new + p[len(old):]
+    return p
+
+
+_NEW = {"corpus", "graph", "eval_data", "gt", "baseline", "select.json", "blend"}
+_V1_TOP = {"splits", "vocab", "_build", "_runs", "dp100k_extra", "dv_extra", "vista_eval", "index.tsv", "SCHEMA_VERSION", ".locks"}
+
+
+def _cs_layout(p):
+    """[12-02] CineSync 재배치 전 경로 → 지금 자리. CS/{recam,cinescene,camxtime}/<새 항목> → CS/unseen/..,
+    CS/<ds>/<per-video 옛 schema> · CS/{splits,vocab,_build,_runs,...} → CS/_v1/.. (파일 존재는 안 본다, 규칙만)."""
+    r = p[len(CS) + 1:].split("/") if p.startswith(CS + "/") else None
+    if not r or r[0] in ("corpus", "unseen", "_v1", "_weights", "_migrate"):
+        return p
+    if r[0] in _V1_TOP:
+        return f"{V1}/" + "/".join(r)
+    if r[0] in ("recam", "cinescene", "camxtime", "v6", "trumans") and len(r) > 1:
+        if r[1] in _NEW:
+            return (f"{CS}/unseen/" if r[0] in ("recam", "cinescene", "camxtime") else f"{CS}/") + "/".join(r)
+        return f"{V1}/" + "/".join(r)
     return p
 
 

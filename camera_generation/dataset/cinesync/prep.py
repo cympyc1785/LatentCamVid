@@ -18,7 +18,8 @@ from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 
-ROOT = "/data1/cympyc1785/data/CineSync"
+import sys as _s_, os.path as _o_; _s_.path.insert(0, _o_.dirname(_o_.abspath(__file__))); import cs_paths as CSP   # [12-02]
+ROOT = CSP.V1   # [12-02] v1 store = CineSync/_v1
 SCHEMA = 1
 REPO = "/data1/cympyc1785/LatentCamVid"
 SRC = {   # dataset → 원본 위치 (읽기만)

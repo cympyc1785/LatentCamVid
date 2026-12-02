@@ -222,8 +222,8 @@ def detect_events_trumans(d, arms_tags, max_events=3, hold_s=3.0, fps=10):   # [
     from lbm.mesh_collision import MeshClearance, mesh_behind_profile
     M = json.load(open(f"{d}/meta.json")); v, k = M["video"], M["key"]
     mesh = MeshClearance(f"{DSD}/out_trumans/{v}/mesh_grid.npz"); S = json.load(open(f"{DSD}/out_trumans/{v}/scene_graph.json"))["scale"]["S"]
-    segs = {x["key"]: x for x in json.load(open(f"/data1/cympyc1785/data/CineSync/trumans/{v}/segments.json"))["segments"]}; an = segs[k].get("anchor") or "dyn_0"
-    sj = np.load(f"/data1/cympyc1785/data/CineSync/trumans/{v}/subjects.npz"); tr, ax = sj[f"track__{an}"], sj[f"axes__{an}"]; A = mesh.anchor_c2w
+    segs = {x["key"]: x for x in json.load(open(f"/data1/cympyc1785/data/CineSync/_v1/trumans/{v}/segments.json"))["segments"]}; an = segs[k].get("anchor") or "dyn_0"
+    sj = np.load(f"/data1/cympyc1785/data/CineSync/_v1/trumans/{v}/subjects.npz"); tr, ax = sj[f"track__{an}"], sj[f"axes__{an}"]; A = mesh.anchor_c2w
     W_, H_ = 480, 270; fx = W_ * 25 / 36
     def vis(Pb):   # Pb: blend world c2w (OpenCV 축)
         out = []
@@ -303,7 +303,7 @@ def framing_events(V, ev=None, max_events=3, hold_s=3.0, fps=10, good=6, lost=2)
 def config_from_picked(d):
     """results/trumans_sota_candidate/picked/<세그> → 설정 (meta.json VLM 문장 · source 프레임 · 가운데 = anim_<arm>/ (움직이는 4D 장면 + 누적 frustum, render_fig --animate) 가 있으면 그것, 없으면 fig_<arm>.png · blender/<arm>/rgb)."""
     M = json.load(open(f"{d}/meta.json")); v = M["video"]
-    src = json.load(open(f"/data1/cympyc1785/data/CineSync/trumans/{v}/meta.json"))["src"]["frames"]
+    src = json.load(open(f"/data1/cympyc1785/data/CineSync/_v1/trumans/{v}/meta.json"))["src"]["frames"]
     tag = os.path.basename(os.path.normpath(d))
     return dict(out=f"{d}/compare_video.mp4", still=f"{d}/compare_still.png", still_frame=48, fps=10, input=src, instruction=M["vlm_text"], highlights=None,
                 row_labels=ROW_LABELS, arms=[dict(name=nm, fig=(f"{d}/anim_{a}" if os.path.isdir(f"{d}/anim_{a}") else f"{d}/fig_{a}.png"), video=f"{d}/blender/{a}/rgb", box=None) for nm, a in ARMS_DEFAULT], _from=tag)

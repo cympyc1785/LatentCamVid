@@ -8,7 +8,8 @@ v6_test · recam_test · cinescene_test 는 예전 코퍼스 목록과 줄 순�
 """
 import os
 
-ROOT = "/data1/cympyc1785/data/CineSync"; OUT = "/data1/cympyc1785/LatentCamVid/tmp/cinesync/seglists"
+import sys as _s_, os.path as _o_; _s_.path.insert(0, _o_.dirname(_o_.abspath(__file__))); import cs_paths as CSP   # [12-02]
+ROOT = CSP.V1; OUT = f"{CSP.REPO}/tmp/cinesync/seglists"   # [12-02] splits 는 CineSync/_v1/splits
 
 
 def use():

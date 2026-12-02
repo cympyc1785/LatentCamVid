@@ -9,7 +9,7 @@ env latentcam (spconv · torch_scatter). 사용: python cache_utonia_static.py -
 import argparse, json, os, sys, time
 import numpy as np
 
-C6 = "/data1/cympyc1785/data/DynPose-LBM/latentcam_dynpose_v6_full"; CS = "/data1/cympyc1785/data/CineSync/v6"
+C6 = "/data1/cympyc1785/data/DynPose-LBM/latentcam_dynpose_v6_full"; CS = "/data1/cympyc1785/data/CineSync/_v1/v6"   # [12-02] v1 store
 UT = "/data1/cympyc1785/pipeline/utonia"
 
 

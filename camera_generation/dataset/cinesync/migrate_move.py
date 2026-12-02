@@ -182,8 +182,53 @@ def apply(cats):
     print("끝", dict(c))
 
 
-def undo():
-    L = [l.rstrip("\n").split("\t") for l in open(f"{WORK}/moves.log")]
+NM_DROP = ["jerk", "mspost_probe", "r1030seen", "r1056", "r557", "r577", "r588", "r614", "r641", "r642", "r645", "r649", "r700",
+           "r719", "r789", "r912", "r942", "r949", "r976", "scenecap", "vae_viser", "viser", "viser798"]   # tmp_classify drop-candidate (pred 0)
+NM_AGENT = ["_ck_*.tsv", "_evalmy_inodes.txt", "_tmpcode.txt", "_tc_files.txt", "_evsrc_list.txt"]
+
+
+def plan_nomove():
+    """[12-02] 사용자 "지우진 말고 한 곳에 옮겨놔줘. 그것만 안 옮기면 되니까" — 이전에서 뺄 것을 cs_paths.NOMOVE 아래
+    BASE 기준 같은 상대 경로로. v6 images_4 (dynpose-100k video_input.mp4 에서 재생성) · v6 cloud.npz (recon 에서 memory 재생성) ·
+    tmp 정리 후보 · tmp 낱개 로그 · agent 부산물. symlink 는 대상이 아니라 링크 자체를 옮긴다 (추론 카메라 원본 안 건드림)."""
+    import glob, cs_paths as P
+    M = []
+    add = lambda s, c: M.append(dict(src=s, dst=P.nomove_mirror(s), cat=c))
+    for v in sorted(os.listdir(f"{P.CORPUS}/dynpose")):
+        if not v.startswith("tru_") and os.path.lexists(f"{P.CORPUS}/dynpose/{v}/images_4"): add(f"{P.CORPUS}/dynpose/{v}/images_4", "images_v6")
+    for v in sorted(os.listdir(P.OLD_V6_GRAPH)):
+        if os.path.lexists(f"{P.OLD_V6_GRAPH}/{v}/cloud.npz"): add(f"{P.OLD_V6_GRAPH}/{v}/cloud.npz", "cloud_v6")
+    T = f"{P.REPO}/tmp"
+    for d in NM_DROP:
+        if os.path.lexists(f"{T}/{d}"): add(f"{T}/{d}", "tmp_drop")
+    for x in sorted(os.listdir(T)):
+        if os.path.isfile(f"{T}/{x}") and not os.path.islink(f"{T}/{x}") and (x.endswith((".log", ".out", ".png", ".tar")) or ".bak" in x):
+            add(f"{T}/{x}", "tmp_loose")
+    for g in NM_AGENT:
+        for x in sorted(glob.glob(f"{T}/agent/{g}")): add(x, "agent_side")
+    os.makedirs(f"{P.NOMOVE}/_log", exist_ok=True)
+    with open(f"{P.NOMOVE}/_log/manifest.jsonl", "w") as f:
+        for m in M: f.write(json.dumps(m) + "\n")
+    import collections; print(dict(collections.Counter(m["cat"] for m in M)), "항목", len(M))
+
+
+def apply_nomove():
+    import collections, cs_paths as P
+    M = [json.loads(l) for l in open(f"{P.NOMOVE}/_log/manifest.jsonl")]; c = collections.Counter()
+    with open(f"{P.NOMOVE}/_log/moves.log", "a") as log:
+        for i, m in enumerate(M):
+            s, d = m["src"], m["dst"]
+            if "worldtraj" in s: raise RuntimeError(f"worldtraj 금지 {s}")
+            if not os.path.lexists(s): c["missing"] += 1; continue
+            if os.path.lexists(d): c["exists"] += 1; continue
+            os.makedirs(os.path.dirname(d), exist_ok=True); os.rename(s, d)       # 링크면 링크 자체 (realpath 아님)
+            log.write(f"mv\t{s}\t{d}\n"); log.flush(); c[m["cat"]] += 1
+            if i % 2000 == 0: print(i, len(M), dict(c), flush=True)
+    print("끝", dict(c))
+
+
+def undo(log=None):
+    L = [l.rstrip("\n").split("\t") for l in open(log or f"{WORK}/moves.log")]
     for k, s, d in reversed(L):
         if k == "mv" and os.path.lexists(d) and not os.path.lexists(s): os.rename(d, s)
         elif k == "remv" and os.path.lexists(d) and not os.path.lexists(s):   # [11-26] 이전 뒤 재배치 (v6/corpus→corpus, tru_* 합치기)
@@ -195,7 +240,10 @@ def undo():
 
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(); ap.add_argument("--stage", required=True, choices=["plan", "check", "apply", "undo"])
+    ap = argparse.ArgumentParser(); ap.add_argument("--stage", required=True, choices=["plan", "check", "apply", "undo", "plan_nomove", "apply_nomove", "undo_nomove"])
     ap.add_argument("--sample", type=int, default=0); ap.add_argument("--cats", default="")
     a = ap.parse_args()
-    {"plan": plan, "check": lambda: check(a.sample), "apply": lambda: apply([x for x in a.cats.split(",") if x]), "undo": undo}[a.stage]()
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    {"plan": plan, "check": lambda: check(a.sample), "apply": lambda: apply([x for x in a.cats.split(",") if x]), "undo": undo,
+     "plan_nomove": plan_nomove, "apply_nomove": apply_nomove,
+     "undo_nomove": lambda: (lambda P: undo(f"{P.NOMOVE}/_log/moves.log"))(__import__("cs_paths"))}[a.stage]()

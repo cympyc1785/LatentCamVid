@@ -30,6 +30,8 @@ CONDA_ENVS = os.environ.get("LCV_CONDA") or osp.join(BASE, "miniconda3", "envs")
 CORPUS = f"{CS}/corpus"
 V1 = f"{CS}/_v1"   # [12-02] 옛 per-video schema (prep.py "CineSync v1": meta·segments·subjects·scene_caption) + splits·vocab·itw _build/_runs·extra 세트
 WEIGHTS = f"{CS}/_weights"
+# [12-02] 옮기지 않을 것 (v6 images_4 · v6 cloud.npz · tmp 정리 후보) 을 BASE 아래 같은 상대 경로로 모은 곳. 이전할 때 이 폴더만 빼면 된다.
+NOMOVE = osp.abspath(os.environ.get("LCV_NOMOVE") or osp.join(BASE, "_nomove"))
 DS = f"{REPO}/camera_generation/dataset"
 LC = f"{REPO}/camera_generation/latentcam"
 
@@ -85,12 +87,26 @@ SETS = {k: dict(corpus=f"{_ds_dir(d)}/corpus", graph=f"{_ds_dir(d)}/graph", eval
         for k, d in (("rcx2", "recam"), ("csx2", "cinescene"), ("cxk", "camxtime"))}
 
 
+def nomove_mirror(p):
+    """BASE 아래 경로 p 의 NOMOVE 쪽 자리 (BASE 밖이면 None)."""
+    p = osp.abspath(p)
+    return NOMOVE + p[len(BASE):] if p.startswith(BASE + "/") else None
+
+
+def nomove(p):
+    """p 가 없고 NOMOVE 쪽에 있으면 그 경로, 아니면 p 그대로 (이전 뒤 NOMOVE 를 안 가져왔으면 p 그대로 = 없음)."""
+    if _OFF or not isinstance(p, str) or osp.exists(p):
+        return p
+    q = nomove_mirror(p)
+    return q if q and osp.exists(q) else p
+
+
 def cloud_npz(cloud_root, scene):
     """<cloud_root>/<scene>/cloud.npz, 없으면 v6 옛 자리 (cloud.npz 는 CineSync 로 안 옮겼다)."""
     p = osp.join(cloud_root, scene, "cloud.npz")
     if osp.isfile(p):
         return p
-    q = osp.join(OLD_V6_GRAPH, scene, "cloud.npz")
+    q = nomove(osp.join(OLD_V6_GRAPH, scene, "cloud.npz"))     # [12-02] v6 cloud.npz 는 NOMOVE 로 옮김
     return q if osp.isfile(q) else p
 
 

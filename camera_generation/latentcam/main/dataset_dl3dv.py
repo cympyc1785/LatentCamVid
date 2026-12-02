@@ -141,7 +141,20 @@ def scene_image_dir(scene_dir, names=IMAGE_DIR_NAMES):
         p = osp.join(scene_dir, cand)
         if osp.isdir(p):
             return p
+    for cand in names:                       # [12-02] v6 images_4 는 _nomove 로 옮김 (cs_paths.nomove) — 없으면 거기서
+        p = _cs_nomove(osp.join(scene_dir, cand))
+        if osp.isdir(p):
+            return p
     return None
+
+
+def _cs_nomove(p):
+    import sys
+    d = osp.join(osp.dirname(osp.abspath(__file__)), '..', '..', 'dataset', 'cinesync')
+    if d not in sys.path:
+        sys.path.insert(0, d)
+    import cs_paths
+    return cs_paths.nomove(p)
 
 
 def frustum_cover_select(centers, faxis, w2c, K, w, h, anchor, seg_scale,

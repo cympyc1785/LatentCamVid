@@ -20,12 +20,12 @@ seed: 각 arm 의 seed 하나는 기존 SOTA 행 결과 재사용 (EXIST — Our
 출력: tmp/ms5/<set>/<arm>/s<seed>/{eval|...,mir,score,inv} · results/20261114_multiseed_{rc,cs,tru6k}/ (raw_arm_seed.csv · summary_mean_std.csv · diversity.json · config.json)"""
 import argparse, collections, csv, glob, importlib.util, itertools, json, os, subprocess, sys, time
 import numpy as np
-sys.path.insert(0, "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/scripts/eval"); import evsrc as _E   # [11-14] 기본 = 매니페스트 (LCV_NOLINK=0 이면 예전 symlink)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "dataset", "cinesync")); import cs_paths as CSP   # [12-02] 루트 하나 (LCV_BASE) — 경로는 cs_paths 에서
+sys.path.insert(0, f"{CSP.LC}/scripts/eval"); import evsrc as _E   # [11-14] 기본 = 매니페스트 (LCV_NOLINK=0 이면 예전 symlink)
 
-R = "/data1/cympyc1785/LatentCamVid"; M = f"{R}/tmp/ms5"; RUNPY = f"{R}/camera_generation/pipelines/ms5/run.py"; DS = f"{R}/camera_generation/dataset"; LC = f"{R}/camera_generation/latentcam"
-sys.path.insert(0, f"{DS}/cinesync"); import cs_paths as CSP   # [11-26] CineSync 이전 경로표
-DL = "/data1/cympyc1785/data/DynPose-LBM"; C6 = CSP.CORPUS; EM = f"{LC}/eval_my"   # [11-26] 옛 C6 = {DL}/latentcam_dynpose_v6_full
-PG, PV, PL = (f"/data1/cympyc1785/miniconda3/envs/{e}/bin/python" for e in ("GenDoP", "vista4d", "latentcam"))
+R = CSP.REPO; M = f"{R}/tmp/ms5"; RUNPY = f"{R}/camera_generation/pipelines/ms5/run.py"; DS = f"{R}/camera_generation/dataset"; LC = f"{R}/camera_generation/latentcam"
+DL = CSP.rebase("/data1/cympyc1785/data/DynPose-LBM"); C6 = CSP.CORPUS; EM = f"{LC}/eval_my"   # [11-26] 옛 C6 = {DL}/latentcam_dynpose_v6_full
+PG, PV, PL = (CSP.py(e) for e in ("GenDoP", "vista4d", "latentcam"))
 RUN_OURS = "20261109_223712_dsv6only_vlm_nodyn_nodrop_TSG_molmo2_l21_noprobe_fm_vaeCrepenclin_zstd_track3d_box3d_mmdit_dense_dp_trackxattn_oc"
 OURS_TRU = f"{EM}/{RUN_OURS}__last__seed42__truall_vlm"
 CLATR = f"{LC}/main/evaluate/CLaTr/results/clatr_dynpose_v6_full_vlm/2026-11-06-15-42-37/trajectory-clip/70aw7py9/checkpoints/last.ckpt"
@@ -41,24 +41,24 @@ SEEDS = _seeds(); OURS_BS = 32
 TRACK, BOX = "target_track_oc_relab.npz", "subject_box_oc_relab.npz"
 X_RC, X_CS = "r998_rc_first49_x600", "cs_first49_x600"
 SETS = {
-    "rc": dict(B=f"/data1/cympyc1785/data/{X_RC}", E=f"{EM}/{X_RC}_relab", prompts="prompts_vlm_relab.json", tag_td=f"{R}/tmp/r998/sota_{X_RC}/text_tag",
+    "rc": dict(B=CSP.BASE + f"/data/{X_RC}", E=f"{EM}/{X_RC}_relab", prompts="prompts_vlm_relab.json", tag_td=f"{R}/tmp/r998/sota_{X_RC}/text_tag",
                clip=f"{R}/tmp/r998/sota_{X_RC}_relab/clip8x8", out=f"{R}/results/20261114_multiseed_rc", title="ReCamMaster (x600 relab)", prio=90, port=22051, r981="_rc"),
-    "cs": dict(B=f"/data1/cympyc1785/data/{X_CS}", E=f"{EM}/{X_CS}", prompts="prompts_vlm.json", tag_td=f"{R}/tmp/r998/sota_{X_CS}/text_tag",
+    "cs": dict(B=CSP.BASE + f"/data/{X_CS}", E=f"{EM}/{X_CS}", prompts="prompts_vlm.json", tag_td=f"{R}/tmp/r998/sota_{X_CS}/text_tag",
                clip=f"{R}/tmp/gdv54/cs/clip8x8", out=f"{R}/results/20261114_multiseed_cs", title="CineScene (n600 relabel2)", prio=90, port=22052, r981="_cs"),
     # [R1030] 확장분 세트 (새 장면만, 기존 x600 과 세그별 병합해 x1050 표) — 규약은 cs·rc 그대로, 폴더·결과만 새로
-    "csx": dict(B="/data1/cympyc1785/data/cs_first49_x1000_add", E=f"{EM}/cs_first49_x1000_add", prompts="prompts_vlm.json",
+    "csx": dict(B=CSP.BASE + f"/data/cs_first49_x1000_add", E=f"{EM}/cs_first49_x1000_add", prompts="prompts_vlm.json",
                 tag_td=f"{R}/tmp/r998/sota_cs_first49_x1000_add/text_tag", clip=f"{R}/tmp/gdv54/csx/clip8x8", out=f"{R}/results/20261116_multiseed_csx",
                 title="CineScene x1050 확장분 (새 96 장면 450 세그)", prio=20, port=22054, r981="_csx"),
-    "rcx": dict(B="/data1/cympyc1785/data/rc_first49_x1050_add", E=f"{EM}/rc_first49_x1050_add_relab", prompts="prompts_vlm_relab.json",
+    "rcx": dict(B=CSP.BASE + f"/data/rc_first49_x1050_add", E=f"{EM}/rc_first49_x1050_add_relab", prompts="prompts_vlm_relab.json",
                 tag_td=f"{R}/tmp/r998/sota_rc_first49_x1050_add_relab/text_tag", clip=f"{R}/tmp/r998/sota_rc_first49_x1050_add_relab/clip8x8", out=f"{R}/results/20261116_multiseed_rcx",
                 title="ReCamMaster x1050 확장분 (새 198 장면 450 세그, relab)", prio=20, port=22055, r981="_rcx"),
-    "rcx2": dict(B="/data1/cympyc1785/data/rc_first49_x2100_all", E=f"{EM}/rc_first49_x2100_all_relab", prompts="prompts_vlm_relab.json",
+    "rcx2": dict(B=CSP.BASE + f"/data/rc_first49_x2100_all", E=f"{EM}/rc_first49_x2100_all_relab", prompts="prompts_vlm_relab.json",
                  tag_td=f"{R}/tmp/r998/sota_rc_first49_x2100_all_relab/text_tag", clip=f"{R}/tmp/r998/sota_rc_first49_x2100_all_relab/clip8x8", out=f"{R}/results/20261117_multiseed_rcx2",
                  title="ReCamMaster x2100 확장분 (1·2 차 다운로드 합본 1050 세그, relab)", prio=20, port=22057, r981="_rcx2"),   # [R1031]
-    "cxk": dict(B="/data1/cympyc1785/data/cx1k_first49", E=f"{EM}/cx1k_first49_relab", prompts="prompts_vlm_relab.json",
+    "cxk": dict(B=CSP.BASE + f"/data/cx1k_first49", E=f"{EM}/cx1k_first49_relab", prompts="prompts_vlm_relab.json",
                 tag_td=f"{R}/tmp/r998/sota_cx1k_first49_relab/text_tag", clip=f"{R}/tmp/r998/sota_cx1k_first49_relab/clip8x8", out=f"{R}/results/20261120_multiseed_cxk",
                 title="CamxTime 1k (R997 labels_final 997 카메라 · 694 unit, R1083 VLM 문장)", prio=20, port=22058, r981="_cxk"),   # [R1083] pipelines/cx1k (rc relab 규약)
-    "csx2": dict(B="/data1/cympyc1785/data/cs_first49_x2100_add", E=f"{EM}/cs_first49_x2100_add", prompts="prompts_vlm.json",
+    "csx2": dict(B=CSP.BASE + f"/data/cs_first49_x2100_add", E=f"{EM}/cs_first49_x2100_add", prompts="prompts_vlm.json",
                  tag_td=f"{R}/tmp/r998/sota_cs_first49_x2100_add/text_tag", clip=f"{R}/tmp/gdv54/csx2/clip8x8", out=f"{R}/results/20261117_multiseed_csx2",
                  title="CineScene x2100 확장분 2 (새 장면 1050 세그)", prio=20, port=22056, r981="_csx2"),
     "tru": dict(out=f"{R}/results/20261114_multiseed_tru6k", title="TRUMANS trackh01 6k subset (ptworld)", prio=23, port=22053, r981="_tru6k"),
@@ -306,11 +306,11 @@ def st_subset():
 # ------------------------------------------------------------------ vlm (VLM 서버 하나 · seed 5 개, rules 1 · temperature 서버 기본 · 목록 밖 2 회 재질의)
 def st_vlm():
     """= camera_generation/pipelines/r1002/vlm_multiseed_job.sh (v6) 의 seed 루프를 이 세트 입력 (camera_generation/pipelines/r1002/vlm_job.sh 의 rc·cs 인자 · tru 는 6k 목록) 으로."""
-    V = "/data1/cympyc1785/miniconda3/envs/vllm"; port = str(S["port"]); os.makedirs(P("logs"), exist_ok=True)
-    srv = subprocess.Popen([f"{V}/bin/python", "-m", "vllm.entrypoints.openai.api_server", "--model", "/data1/cympyc1785/pipeline/DynamicVerse/preprocess/pretrained/Qwen3-VL-30B-A3B-Instruct",
+    V = CSP.osp.join(CSP.CONDA_ENVS, "vllm"); port = str(S["port"]); os.makedirs(P("logs"), exist_ok=True)
+    srv = subprocess.Popen([f"{V}/bin/python", "-m", "vllm.entrypoints.openai.api_server", "--model", CSP.rebase("/data1/cympyc1785/pipeline/DynamicVerse/preprocess/pretrained/Qwen3-VL-30B-A3B-Instruct"),
                             "--served-model-name", "Qwen/Qwen3-VL-30B-A3B-Instruct", "--tensor-parallel-size", "1", "--mm-encoder-tp-mode", "data", "--host", "127.0.0.1", "--port", port,
                             "--dtype", "bfloat16", "--gpu-memory-utilization", "0.90", "--max-model-len", "8192", "--max-num-seqs", "48", "--distributed-executor-backend", "mp"],
-                           cwd="/data1/cympyc1785/pipeline/DynamicVerse/dynamicgen", stdout=open(P("logs", "vlm_server.log"), "w"), stderr=subprocess.STDOUT,
+                           cwd=CSP.rebase("/data1/cympyc1785/pipeline/DynamicVerse/dynamicgen"), stdout=open(P("logs", "vlm_server.log"), "w"), stderr=subprocess.STDOUT,
                            env={**os.environ, "CUDA_VISIBLE_DEVICES": a.gpu, "VLLM_USE_V1": "0", "PATH": f"{V}/bin:" + os.environ["PATH"]})
     try:
         for _ in range(120):

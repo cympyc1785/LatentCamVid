@@ -19,6 +19,15 @@ import os
 import os.path as osp
 
 MANIFEST = "evsrc.json"
+import sys as _sys
+_sys.path.insert(0, osp.join(osp.dirname(osp.abspath(__file__)), "..", "..", "..", "dataset", "cinesync")); import cs_paths as _CSP   # [12-02]
+
+
+def _fix(d, x):
+    """[12-02] 매니페스트 안 경로: 상대면 매니페스트 폴더 기준, 옛 절대경로면 cs_paths.rebase (프로젝트 이전 뒤에도 같은 파일)."""
+    if not isinstance(x, str) or x == ".":
+        return x
+    return _CSP.rebase(x) if osp.isabs(x) else osp.normpath(osp.join(d, x))
 SUF = {"pred": "_transforms_pred.json", "ref": "_transforms_ref.json", "caption": "_caption.json"}
 _cache = {}
 
@@ -69,7 +78,7 @@ def _srcs(d, m, kind):
     s = m.get(kind)
     if s is None:
         return [d]
-    return [d if x == "." else x for x in ([s] if isinstance(s, str) else s)]
+    return [d if x == "." else _fix(d, x) for x in ([s] if isinstance(s, str) else s)]
 
 
 def path(d, name, kind):
@@ -79,7 +88,7 @@ def path(d, name, kind):
         return own
     f = m.get("files", {}).get(name, {}).get(kind)
     if f:
-        return f
+        return _fix(d, f)
     cands = _srcs(d, m, kind); first = None
     for c in cands:
         p = own if osp.abspath(c) == d else path(c, name, kind)
@@ -104,7 +113,7 @@ def relpath(d, rel):
 def feat_dir(d):
     """CLIP caption feature (seq/ · token/) 를 읽고 쓸 폴더. 기본 = d (예전 그대로)."""
     m = load(d)
-    return (m.get("feat") or str(d)) if m else str(d)
+    return _fix(osp.abspath(str(d)), m.get("feat") or str(d)) if m else str(d)
 
 
 def all_names(d):

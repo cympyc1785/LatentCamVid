@@ -685,7 +685,7 @@ def build_parser():
     ap.add_argument("--gt_from", default=None)                         # GT 를 잴 arm 라벨 (기본 첫 arm)
     ap.add_argument("--eval_data", default=EVAL_DATA)
     ap.add_argument("--graph_root", default=GRAPH)
-    ap.add_argument("--vista4d_root", default="/data1/cympyc1785/LatentCamVid/video_generation/models/Vista4D")
+    ap.add_argument("--vista4d_root", default=osp.join(osp.dirname(osp.dirname(HERE)), "..", "video_generation", "models", "Vista4D"))   # [12-02] repo 상대
     ap.add_argument("--name_prefix", default="dynpose")
     ap.add_argument("--margin_frac", type=float, default=0.02)         # 뱅크 --behind_margin_frac 기본
     ap.add_argument("--min_zcam_frac", type=float, default=0.02)       # 뱅크 --behind_min_zcam

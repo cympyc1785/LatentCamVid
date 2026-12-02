@@ -17,12 +17,12 @@ arm (기존 드라이버를 _load 해서 seed·출력 폴더만 바꿔 끼운다
 사용: python camera_generation/pipelines/ms5/run.py --arm ours --seed 1 --stage infer --part 0 --nparts 3 --gpu 0 [--limit 30 = smoke: tmp/ms5/smoke/ 아래로만]"""
 import argparse, csv, glob, importlib.util, json, os, shutil, subprocess, sys, time
 import numpy as np
-sys.path.insert(0, "/data1/cympyc1785/LatentCamVid/camera_generation/latentcam/scripts/eval"); import evsrc as _E   # [11-14] 기본 = 매니페스트 (LCV_NOLINK=0 이면 예전 symlink)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "dataset", "cinesync")); import cs_paths as CSP   # [12-02] 루트 하나 (LCV_BASE) — 경로는 cs_paths 에서
+sys.path.insert(0, f"{CSP.LC}/scripts/eval"); import evsrc as _E   # [11-14] 기본 = 매니페스트 (LCV_NOLINK=0 이면 예전 symlink)
 
-R = "/data1/cympyc1785/LatentCamVid"; M = f"{R}/tmp/ms5"; DS = f"{R}/camera_generation/dataset"; LC = f"{R}/camera_generation/latentcam"
-sys.path.insert(0, f"{DS}/cinesync"); import cs_paths as CSP   # [11-26] CineSync 이전 경로표
-DL = "/data1/cympyc1785/data/DynPose-LBM"; C6 = CSP.CORPUS; V6 = f"{C6}/seg_list_dynpose_test_v6.txt"
-PG, PV, PL = (f"/data1/cympyc1785/miniconda3/envs/{e}/bin/python" for e in ("GenDoP", "vista4d", "latentcam"))
+R = CSP.REPO; M = f"{R}/tmp/ms5"; DS = f"{R}/camera_generation/dataset"; LC = f"{R}/camera_generation/latentcam"
+DL = CSP.rebase("/data1/cympyc1785/data/DynPose-LBM"); C6 = CSP.CORPUS; V6 = f"{C6}/seg_list_dynpose_test_v6.txt"
+PG, PV, PL = (CSP.py(e) for e in ("GenDoP", "vista4d", "latentcam"))
 OUT = f"{R}/results/20261113_multiseed_v6"
 RUN = "20261109_223712_dsv6only_vlm_nodyn_nodrop_TSG_molmo2_l21_noprobe_fm_vaeCrepenclin_zstd_track3d_box3d_mmdit_dense_dp_trackxattn_oc"
 OURS42 = f"{LC}/eval_my/{RUN}__last__seed42__v6full_vlm"
@@ -108,7 +108,7 @@ def _load(name, path):   # = camera_generation/pipelines/gdv54/run.py _load (__m
 
 
 def v6_lines():
-    sys.path.insert(0, "/data1/cympyc1785/LatentCamVid/camera_generation/dataset/cinesync"); import source as _CS   # [11-14] 기본 = CineSync splits/v6_test (줄 순서까지 같음), LCV_DATA_SRC=legacy 면 예전 목록
+    sys.path.insert(0, f"{CSP.DS}/cinesync"); import source as _CS   # [11-14] 기본 = CineSync splits/v6_test (줄 순서까지 같음), LCV_DATA_SRC=legacy 면 예전 목록
     return [l.strip() for l in open(_CS.seg_file("v6_test") if _CS.use() else V6) if l.strip()]
 
 

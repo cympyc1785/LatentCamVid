@@ -22,12 +22,12 @@ import argparse, csv, glob, json, os, subprocess, time
 import sys
 import numpy as np
 
-R = "/data1/cympyc1785/LatentCamVid"; DS = f"{R}/camera_generation/dataset"; LC = f"{R}/camera_generation/latentcam"
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "dataset", "cinesync")); import cs_paths as CSP   # [12-02] 루트 하나 (LCV_BASE) — 경로는 cs_paths 에서
+R = CSP.REPO; DS = f"{R}/camera_generation/dataset"; LC = f"{R}/camera_generation/latentcam"
 sys.path.insert(0, f"{LC}/scripts/eval")
 import evsrc   # [11-14 nolink] env LCV_NOLINK=1 이면 split 이 symlink 대신 evsrc.json (기본 = 예전처럼 symlink)
-sys.path.insert(0, f"{DS}/cinesync"); import cs_paths as CSP   # [11-26] CineSync 이전 경로표
 C = CSP.CORPUS; SA = f"{C}/seg_list_dynpose_test.txt"
-PL, PV = (f"/data1/cympyc1785/miniconda3/envs/{e}/bin/python" for e in ("latentcam", "vista4d"))
+PL, PV = (CSP.py(e) for e in ("latentcam", "vista4d"))
 RES0 = f"{R}/results/20261107_v6full_eval"
 PARTS = {"v6": dict(graph=CSP.V6["graph"], eval_data=CSP.V6["eval"]),   # [11-26] CineSync (옛 out_dynpose_v5nd · DynPose-100K-nd), v6 cloud.npz 는 cs_paths.cloud_npz 가 옛 자리에서   # camera_generation/pipelines/r844/run.py PARTS 그대로
          "tru": dict(graph=CSP.TRU["graph"], eval_data=CSP.TRU["eval"])}

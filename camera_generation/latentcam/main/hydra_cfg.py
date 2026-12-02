@@ -21,8 +21,9 @@ from hydra.core.global_hydra import GlobalHydra
 
 _MAIN = osp.dirname(osp.abspath(__file__))
 _CONF = osp.join(_MAIN, 'conf')
+sys.path.insert(0, osp.join(_MAIN, '..', '..', 'dataset', 'cinesync')); from cs_paths import rebase as _os_rebase   # [12-02] 루트 하나
 _LATENTCAM = osp.abspath(osp.join(_MAIN, '..'))
-_DL3DV_DATA_PATH = '/data1/cympyc1785/SceneData/DL3DV/scenes'   # (mirrors config.build_dataset_dir_list)
+_DL3DV_DATA_PATH = _os_rebase('/data1/cympyc1785/SceneData/DL3DV/scenes')   # (mirrors config.build_dataset_dir_list)
 _OVERRIDE_RE = re.compile(r'^\+{0,2}[A-Za-z_][\w.]*=')                 # hydra override token (not argparse --flag)
 
 

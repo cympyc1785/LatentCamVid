@@ -31,6 +31,7 @@ eval_meta.json, test/ (per-sample caption + ref/pred transforms = the inputs), s
 import argparse
 import contextlib
 import datetime
+import glob
 import json
 import os
 import os.path as osp
@@ -207,7 +208,14 @@ def main():
 
     run_dir = args.run if osp.isabs(args.run) else osp.join(REPO, args.run)
     run_dir = osp.normpath(run_dir)
+    if not osp.isdir(run_dir):   # [12-02] 프로젝트 이전 뒤: results/<run> 이 없으면 CineSync/_weights/<group>/<run> (run 이름만 같으면 됨)
+        sys.path.insert(0, osp.join(REPO, '..', 'dataset', 'cinesync')); import cs_paths
+        hit = sorted(glob.glob(osp.join(cs_paths.WEIGHTS, '*', osp.basename(run_dir))))
+        if hit:
+            print(f"[eval] run -> {hit[0]}"); run_dir = hit[0]
     ckpt_path = osp.join(run_dir, 'ckpts', args.ckpt)
+    if not osp.isfile(ckpt_path) and osp.isfile(osp.join(run_dir, args.ckpt)):   # [12-02] _weights 는 ckpts/ 없이 평평하게
+        ckpt_path = osp.join(run_dir, args.ckpt)
     for p in (osp.join(run_dir, 'config.yaml'), ckpt_path):
         if not osp.isfile(p):
             raise SystemExit(f"missing: {p}")
